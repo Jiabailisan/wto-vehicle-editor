@@ -1186,6 +1186,97 @@ export default {
         return jsonResponse({ ok: true, importedCount, patchStats: stats });
       }
 
+      // POST /api/batch (apply bulk economy preset or reset to currently filtered vehicles)
+      if (req.method === 'POST' && apiPath === '/batch') {
+        const payload = parseJsonBody(req.body);
+        if (!payload || typeof payload.action !== 'string') {
+          return jsonResponse({ ok: false, error: 'INVALID_BATCH_PAYLOAD' }, 400);
+        }
+        const action = payload.action;
+        const filterObj = (payload.filter && typeof payload.filter === 'object' && !Array.isArray(payload.filter))
+          ? (payload.filter as Record<string, unknown>)
+          : {};
+        const q = typeof filterObj.q === 'string' ? filterObj.q.trim().toLowerCase() : '';
+        const country = typeof filterObj.country === 'string' ? filterObj.country.trim() : '';
+        const unitClass = typeof filterObj.unitClass === 'string' ? filterObj.unitClass.trim() : '';
+        const rankFilter = filterObj.rank ? Number(filterObj.rank) : 0;
+        const onlyModified = filterObj.onlyModified === true || filterObj.onlyModified === '1' || filterObj.onlyModified === 'true';
+        const rawFactor = Number(payload.rewardFactor);
+        const rewardFactor = Number.isFinite(rawFactor) ? Math.min(100, Math.max(0.1, rawFactor)) : 2;
+
+        const targets: IndexedVehicle[] = [];
+        for (const item of indexedList) {
+          const isModified = Boolean(store.vehicles[item.id]);
+          if (onlyModified && !isModified) continue;
+          if (country && item.country !== country) continue;
+          if (unitClass && item.unitClass !== unitClass) continue;
+          const eff = getEffectiveValues(item);
+          if (rankFilter > 0 && eff.rank !== rankFilter) continue;
+          if (q) {
+            const tokens = cleanLocalizedName(q).toLowerCase().split(/\s+/).filter(Boolean);
+            let hit = true;
+            for (const tk of tokens) {
+              const tkCompact = compactSearchKey(tk);
+              const matchedTk = item.searchText.includes(tk)
+                || (tkCompact.length > 0 && item.searchCompact.includes(tkCompact));
+              if (!matchedTk) { hit = false; break; }
+            }
+            if (!hit) continue;
+          }
+          targets.push(item);
+        }
+
+        let affectedCount = 0;
+        for (const item of targets) {
+          if (action === 'resetFiltered') {
+            if (!store.vehicles[item.id]) continue;
+            const baseline = store.baselines[item.id] ?? item.currentValues;
+            delete store.vehicles[item.id];
+            applyOverridesToCatalogueEntry(item.catalogueRef, baseline);
+            applyOverridesToLiveEconomy(economyVehicles, item.id, baseline);
+            affectedCount += 1;
+            continue;
+          }
+
+          if (!store.baselines[item.id]) {
+            store.baselines[item.id] = { ...item.currentValues };
+          }
+          const base = store.baselines[item.id]!;
+          const existing = store.vehicles[item.id] ?? { wpcost: {}, wpcostRaw: [], aces: [] };
+          const nextWpcost: Record<string, number> = { ...existing.wpcost };
+
+          if (action === 'freeRepair') {
+            nextWpcost.repairCostArcade = 0;
+            nextWpcost.repairCostHistorical = 0;
+            nextWpcost.repairCostSimulation = 0;
+          } else if (action === 'cheapBuy') {
+            nextWpcost.reqExp = 0;
+            nextWpcost.value = 1;
+          } else if (action === 'rewardMul') {
+            nextWpcost.expMul = Math.round((base.expMul ?? 1) * rewardFactor * 100) / 100;
+            nextWpcost.rewardMulArcade = Math.round((base.rewardMulArcade ?? 1) * rewardFactor * 100) / 100;
+            nextWpcost.rewardMulHistorical = Math.round((base.rewardMulHistorical ?? 1) * rewardFactor * 100) / 100;
+            nextWpcost.rewardMulSimulation = Math.round((base.rewardMulSimulation ?? 1) * rewardFactor * 100) / 100;
+          } else {
+            return jsonResponse({ ok: false, error: 'UNKNOWN_BATCH_ACTION' }, 400);
+          }
+
+          store.vehicles[item.id] = {
+            wpcost: sanitizeWpcostOverrides(nextWpcost),
+            wpcostRaw: existing.wpcostRaw,
+            aces: existing.aces,
+          };
+          const effective = getEffectiveValues(item);
+          applyOverridesToCatalogueEntry(item.catalogueRef, effective);
+          applyOverridesToLiveEconomy(economyVehicles, item.id, effective);
+          affectedCount += 1;
+        }
+
+        const stats = persistAndSync();
+        ctx.logger.info(`batch action "${action}" applied to ${affectedCount} vehicles`);
+        return jsonResponse({ ok: true, action, affectedCount, patchStats: stats });
+      }
+
       return jsonResponse({ ok: false, error: 'NOT_FOUND' }, 404);
     });
   },

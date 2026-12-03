@@ -13,8 +13,8 @@
 - 支持按名称、ID、国家、兵种、等级（Rank I–IX）及修改状态筛选载具，支持中英文界面切换。
 - **常用经济与分房权重**：修改科技树等级、街机/历史/全真/陆战对地分房权重（含 `mrank ↔ BR` 换算）、研发点、银狮/金鹰价、收益倍率、维修费及免费维修次数。
 - **常用载具参数修改**：按地面载具、固定翼、直升机、水面载具分别归类常用物理与武器参数，自动关联气动 `fm/*.blk` 与主/副武器 BLK，附带单位换算与共享武器提示。
-- **完整载具参数 / 完整经济分房参数**：读取 `aces.vromfs.bin` 与 `char.vromfs.bin -> config/wpcost.blk` 中的全部参数，按模块分区展示并支持搜索。
-- 配置保存在独立模组存储中（不修改 `profile.blk`），自动生成客户端增量 `.blk.patch.jsonc` 补丁，支持 JSON 导入/导出、单车还原与全部还原。
+- **完整载具参数 / 完整经济分房参数**：读取 `aces.vromfs.bin`（含机体、气动 FM 与炮弹/导弹武器 BLK）及 `char.vromfs.bin -> config/wpcost.blk` 中的全部参数，按陆/空/直/海四类精准分区展示，提供全游 98%+ 上下文中文参数释义与修改效果说明。
+- 支持**批量操作**（按当前筛选条件一键 0 维修费、自定义收益倍率、1 银狮购车/0 研发、批量还原）、`Ctrl+S` 快捷保存、一键复制外置浏览器地址、JSON 导入/导出、单车还原与全部还原；所有配置保存在独立模组存储中（不修改 `profile.blk`），自动生成客户端增量 `.blk.patch.jsonc` 补丁。
 
 ## 安装与使用
 
@@ -31,8 +31,8 @@
 - Filter vehicles by name, ID, country, class, rank (Rank I–IX), or modified status, with `EN / 中文` UI toggle.
 - **Common Economy & BR**: edit tech tree rank, AB/RB/SB/Ground-RB BR (`mrank ↔ BR` conversion), RP/SL/GE costs, reward multipliers, repair costs, and free repairs.
 - **Common Vehicle Params**: grouped by Ground, Fixed-Wing, Helicopter, and Naval, automatically loading linked flight model (`fm/*.blk`) and weapon BLKs with unit conversions and shared-weapon indicators.
-- **Full Vehicle BLK / Full `wpcost.blk`**: inspect and edit all parameters from `aces.vromfs.bin` and `char.vromfs.bin -> config/wpcost.blk` with section grouping and search.
-- Saves overrides in isolated mod storage without modifying `profile.blk`, generates additive `*.blk.patch.jsonc` files automatically, and supports JSON export/import and per-vehicle or full reset.
+- **Full Vehicle BLK / Full `wpcost.blk`**: inspect and edit all parameters from `aces.vromfs.bin` (unit hull, FM, and weapon/shell/missile BLKs) and `char.vromfs.bin -> config/wpcost.blk`, with 4-domain section grouping and 98%+ context-aware parameter descriptions.
+- Supports **Batch Operations** (zero repair, custom reward multiplier, 1 SL / 0 RP, and batch reset on filtered vehicles), `Ctrl+S` quick save, external browser URL copy, JSON export/import, and per-vehicle or full reset, stored in isolated mod storage without modifying `profile.blk`.
 
 ## Installation & Usage
 

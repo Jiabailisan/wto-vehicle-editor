@@ -267,6 +267,8 @@ export function renderPanelHtml(): string {
       <span class="badge" id="statPatches">0 wpcost / 0 aces</span>
     </div>
     <div class="header-actions">
+      <button class="small" id="btnCopyUrl" title="复制本地面板地址以在 Chrome/Edge 外置浏览器打开">外置浏览器地址</button>
+      <button class="small" id="btnBatchModal">批量操作</button>
       <button class="small" id="btnLang">EN / 中文</button>
       <button class="small" id="btnExport">导出配置</button>
       <button class="small" id="btnImport">导入配置</button>
@@ -445,6 +447,27 @@ export function renderPanelHtml(): string {
     <div class="modal-actions">
       <button id="confirmCancel">取消</button>
       <button class="danger" id="confirmOk">确认执行</button>
+    </div>
+  </div>
+</div>
+
+<!-- Batch operations modal -->
+<div class="modal-backdrop" id="batchModal">
+  <div class="modal-card" style="width:470px">
+    <h3 id="batchTitle">批量操作（作用于当前左侧筛选结果）</h3>
+    <p id="batchDesc">当前筛选条件共匹配 0 辆载具。请选择要批量应用的操作：</p>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px">
+      <button class="small" id="btnBatchFreeRepair">全部设为 0 维修费（AB / RB / SB）</button>
+      <button class="small" id="btnBatchCheapBuy">全部设为 1 银狮购车 / 0 研发点</button>
+      <div style="display:flex;gap:6px;align-items:center">
+        <span style="font-size:12px;color:var(--muted);white-space:nowrap">收益倍率倍数:</span>
+        <input id="batchRewardFactor" type="number" step="0.5" min="0.1" max="100" value="2" style="width:80px">
+        <button class="small primary" id="btnBatchRewardMul" style="flex:1">批量应用银狮与研发倍率</button>
+      </div>
+      <button class="small danger" id="btnBatchResetFiltered">还原当前筛选范围内的全部已修改载具</button>
+    </div>
+    <div class="modal-actions">
+      <button id="btnBatchClose">关闭</button>
     </div>
   </div>
 </div>
@@ -664,6 +687,22 @@ function describeParam(p) {
     return {
       zh: '升力→俯仰力矩马赫修正节点 ' + clCmM[1],
       effect: '定义高速跨音速下气动焦点移动产生低头/抬头力矩的第 ' + clCmM[1] + ' 个马赫节点。',
+    };
+  }
+
+  const hitPowM = /^HitPower(\\d+)m$/i.exec(name);
+  if (hitPowM) {
+    return {
+      zh: '距离 ' + hitPowM[1] + ' 米处动能毁伤威力 [倍率, 距离m]',
+      effect: '定义炮弹飞行至 ' + hitPowM[1] + ' 米时的剩余杀伤威力倍率；调大第 1 个数可增强远程伤害！',
+    };
+  }
+
+  const armPowM = /^ArmorPower(\\d+)m$/i.exec(name);
+  if (armPowM) {
+    return {
+      zh: '距离 ' + armPowM[1] + ' 米处垂直穿深 [穿深mm, 距离m]',
+      effect: '定义炮弹在 ' + armPowM[1] + ' 米处的垂直穿甲厚度（mm）；调大第 1 个数可直接增加穿深！',
     };
   }
 
@@ -2150,6 +2189,84 @@ document.getElementById('btnLang').addEventListener('click', () => {
     if (activeTab === 'commonPhys') renderCommonPhysView();
     if (activeTab === 'aces') renderAcesBlkView();
     if (activeTab === 'wpcostRaw') renderWpcostRawView();
+  }
+});
+
+// External browser URL copy helper
+document.getElementById('btnCopyUrl').addEventListener('click', async () => {
+  const fullUrl = window.location.origin + '/mods/jiabailisan.vehicle-editor/panel' + (selectedId ? ('?vehicle=' + encodeURIComponent(selectedId)) : '');
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(fullUrl);
+      showToast((lang === 'zh' ? '已复制外置浏览器地址：' : 'Copied external URL: ') + fullUrl, 'ok');
+      return;
+    }
+  } catch {
+    // Fallback below
+  }
+  showToast((lang === 'zh' ? '请在系统浏览器打开：' : 'Open in browser: ') + fullUrl, 'ok');
+});
+
+// Batch operations modal wiring
+const batchModal = document.getElementById('batchModal');
+function getCurrentFilterPayload() {
+  return {
+    q: document.getElementById('searchInput').value.trim(),
+    country: document.getElementById('countryFilter').value,
+    unitClass: document.getElementById('classFilter').value,
+    rank: document.getElementById('rankFilter').value,
+    onlyModified: document.getElementById('onlyModCheck').checked,
+  };
+}
+document.getElementById('btnBatchModal').addEventListener('click', () => {
+  const totalText = document.getElementById('listCount').textContent || '';
+  document.getElementById('batchDesc').textContent = (lang === 'zh'
+    ? '当前左侧筛选条件（' + totalText + '）。请选择要批量应用的操作：'
+    : 'Applies to currently filtered vehicles (' + totalText + '). Choose an action:');
+  batchModal.classList.add('open');
+});
+document.getElementById('btnBatchClose').addEventListener('click', () => batchModal.classList.remove('open'));
+
+async function runBatchAction(action, labelZh, labelEn) {
+  const filter = getCurrentFilterPayload();
+  const rewardFactor = Number(document.getElementById('batchRewardFactor').value) || 2;
+  batchModal.classList.remove('open');
+  const ok = await showConfirmModal(
+    lang === 'zh' ? '确认批量操作' : 'Confirm Batch Operation',
+    lang === 'zh'
+      ? ('确定要对当前筛选结果执行「' + labelZh + '」吗？')
+      : ('Apply "' + labelEn + '" to all currently filtered vehicles?')
+  );
+  if (!ok) return;
+  const res = await apiPost('/batch', { action, filter, rewardFactor });
+  if (res.ok) {
+    await loadList(false);
+    if (selectedId) await selectVehicle(selectedId, true);
+    showToast(
+      lang === 'zh'
+        ? ('批量操作完成，共处理 ' + res.affectedCount + ' 辆载具！')
+        : ('Batch completed: ' + res.affectedCount + ' vehicles updated.'),
+      'ok'
+    );
+  } else {
+    showToast('批量操作失败: ' + (res.error || 'error'), 'err');
+  }
+}
+document.getElementById('btnBatchFreeRepair').addEventListener('click', () => runBatchAction('freeRepair', '全部 0 维修费', 'Zero Repair Cost'));
+document.getElementById('btnBatchCheapBuy').addEventListener('click', () => runBatchAction('cheapBuy', '1 银狮购车 / 0 研发点', '1 SL Buy / 0 RP'));
+document.getElementById('btnBatchRewardMul').addEventListener('click', () => {
+  const f = Number(document.getElementById('batchRewardFactor').value) || 2;
+  runBatchAction('rewardMul', f + '× 银狮与研发收益倍率', f + 'x SL & RP Multipliers');
+});
+document.getElementById('btnBatchResetFiltered').addEventListener('click', () => runBatchAction('resetFiltered', '还原当前筛选范围内的已修改载具', 'Reset Filtered Vehicles'));
+
+// Ctrl+S / Cmd+S quick save shortcut
+window.addEventListener('keydown', (ev) => {
+  if ((ev.ctrlKey || ev.metaKey) && String(ev.key || '').toLowerCase() === 's') {
+    ev.preventDefault();
+    if (selectedId) {
+      document.getElementById('btnSaveVehicle').click();
+    }
   }
 });
 
