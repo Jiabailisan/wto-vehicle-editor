@@ -1367,8 +1367,28 @@ export default {
           exportedAt: new Date().toISOString(),
           modId: 'jiabailisan.vehicle-editor',
           version: 1,
+          settings: store.settings,
           vehicles: store.vehicles,
         });
+      }
+
+      // POST /api/export/save (write backup JSON directly to <modDir>/backups/ for embedded CEF compatibility)
+      if (req.method === 'POST' && apiPath === '/export/save') {
+        const exportObj = {
+          exportedAt: new Date().toISOString(),
+          modId: 'jiabailisan.vehicle-editor',
+          version: 1,
+          settings: store.settings,
+          vehicles: store.vehicles,
+        };
+        const jsonText = `${JSON.stringify(exportObj, null, 2)}\n`;
+        const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+        const backupsDir = join(ctx.modDir, 'backups');
+        const fileName = `wto-vehicle-editor-backup-${stamp}.json`;
+        const absPath = join(backupsDir, fileName);
+        writeFileAtomicIfChanged(absPath, jsonText);
+        ctx.logger.info(`exported backup to ${absPath}`);
+        return jsonResponse({ ok: true, filePath: absPath, fileName, vehicleCount: Object.keys(store.vehicles).length });
       }
 
       // POST /api/import

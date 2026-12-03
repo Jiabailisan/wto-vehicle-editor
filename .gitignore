@@ -5,3 +5,4 @@ Thumbs.db
 *.swp
 node_modules/
 client/packs/aces.vromfs.bin/
+backups/

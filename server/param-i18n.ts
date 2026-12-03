@@ -1549,7 +1549,7 @@ export interface SectionRule {
 
 export const GROUND_SECTION_RULES: readonly SectionRule[] = [
   { id: 'g_engine', titleZh: '动力与发动机', titleEn: 'Engine & Powerplant', order: 10, topBlocks: ['auxiliarypowerunit'], pathKeywords: ['vehiclephys/engine'], nameKeywords: ['horsepower', 'maxrpm', 'minrpm', 'torque', 'arcadepowermult'] },
-  { id: 'g_mechanics', titleZh: '变速箱、齿比与传动', titleEn: 'Transmission, Gears & Steering', order: 20, pathKeywords: ['vehiclephys/mechanics', 'gearratios'], nameKeywords: ['gear', 'ratio', 'clutch', 'brake', 'steer', 'drivegearradius'] },
+  { id: 'g_mechanics', titleZh: '变速箱、齿比与传动', titleEn: 'Transmission, Gears & Steering', order: 20, pathKeywords: ['vehiclephys/mechanics', 'gearratios'], nameKeywords: ['gearratio', 'maingearratio', 'sidegearratio', 'neutralgearratio', 'clutch', 'brake', 'steer', 'drivegearradius'] },
   { id: 'g_mass', titleZh: '质量、燃油与重心', titleEn: 'Mass, Fuel & Center of Gravity', order: 30, pathKeywords: ['vehiclephys/mass', 'fueltanks'], nameKeywords: ['empty', 'fuel', 'centerofgravity', 'momentofinertia', 'mass'] },
   { id: 'g_mobility', titleZh: '履带、车轮与悬挂', titleEn: 'Tracks, Wheels & Suspension', order: 40, topBlocks: ['physsys', 'controldevices'], pathKeywords: ['vehiclephys/tracks', 'vehiclephys/suspension', 'vehiclephys/wheels', 'vehiclephys'], nameKeywords: ['fric', 'track', 'wheel', 'spring', 'damp', 'suspension', 'maxfwdspeed', 'maxrevspeed', 'maxaccel', 'maxdecel', 'maxangspeed'] },
   { id: 'g_turret', titleZh: '炮塔转速、射界与稳定器', titleEn: 'Turret Traverse, Limits & Stabilizer', order: 50, pathKeywords: ['gunstabilizer', 'stabilizer', 'limits', 'limitstable', '/turret'], nameKeywords: ['speedyaw', 'speedpitch', 'defaultyaw', 'defaultpitch', 'hasvertical', 'hashorizontal', 'speedlimit', 'yaw', 'pitch', 'turretspeed'] },
@@ -1604,11 +1604,21 @@ export const NAVAL_SECTION_RULES: readonly SectionRule[] = [
   { id: 'n_other', titleZh: '基础属性与其他参数', titleEn: 'General & Other Parameters', order: 99, pathKeywords: [], nameKeywords: [] },
 ];
 
+export const WEAPON_SECTION_RULES: readonly SectionRule[] = [
+  { id: 'w_gun', titleZh: '火炮射速、装填、散布与过热', titleEn: 'RoF, Reload, Spread & Overheat', order: 10, pathKeywords: ['overheat'], nameKeywords: ['shotfreq', 'reloadtime', 'bulletscartridge', 'maxdeltaangle', 'spread', 'shotstomax', 'cooldown', 'overheat', 'cannon', 'aimmindist', 'aimmaxdist', 'tracefreq'] },
+  { id: 'w_ballistic', titleZh: '弹丸初速、口径、装药与引信', titleEn: 'Muzzle Velocity, Caliber, HE & Fuse', order: 20, pathKeywords: ['stabilityricochetmodifier'], nameKeywords: ['speed', 'caliber', 'mass', 'cx', 'maxdistance', 'bullettype', 'bulletname', 'explosive', 'fuse', 'explodeonrendinst', 'normalization', 'ricochetpreset', 'slopeeffect', 'stability'] },
+  { id: 'w_pen', titleZh: '穿深曲线、破片与毁伤威力', titleEn: 'Penetration, Shatter & Damage', order: 30, pathKeywords: ['armorpower', 'hitpower', 'damage/kinetic', 'damage/shatter', 'cumulativedamage', 'pressuredamage', 'shatterdamage', 'damageeffects'], nameKeywords: ['demarre', 'penetration', 'damagescale', 'radiusscale', 'countportion', 'angles', 'armorpower', 'hitpower', 'shatter', 'hitpowermult', 'breachcone', 'splashfall'] },
+  { id: 'w_missile', titleZh: '导弹动力、射程、过载与导引头', titleEn: 'Missile Motor, Range, G-Load & Seeker', order: 40, pathKeywords: ['rocket', 'guidance', 'warhead'], nameKeywords: ['rangemax', 'rangemin', 'loadfactormax', 'endspeed', 'timefire', 'force', 'fightermach', 'targetmach', 'timemax', 'fov'] },
+  { id: 'w_fx', titleZh: '命中材质特效、曳光弹与音效', titleEn: 'Impact FX, Tracers & Audio', order: 90, pathKeywords: ['collisions', 'visual', 'tracertrail', 'explosionsmoke'], nameKeywords: ['fx', 'ricochetfx', 'piercefx', 'collisioneffect', 'ricocheteffect', 'tracer', 'trail', 'sound', 'sfx', 'emit', 'modelname', 'shellanimation', 'fresnel'] },
+  { id: 'w_other', titleZh: '其他武器与弹药参数', titleEn: 'Other Weapon Parameters', order: 99, pathKeywords: [], nameKeywords: [] },
+];
+
 export const DOMAIN_SECTION_RULES = {
   ground: GROUND_SECTION_RULES,
   aircraft: AIRCRAFT_SECTION_RULES,
   helicopter: HELI_SECTION_RULES,
   naval: NAVAL_SECTION_RULES,
+  weapon: WEAPON_SECTION_RULES,
 } as const;
 
 export interface CommonGroupRule {

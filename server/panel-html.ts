@@ -473,6 +473,40 @@ export function renderPanelHtml(): string {
   </div>
 </div>
 
+<!-- Export backup modal (CEF-safe: save to disk, copy JSON, or browser download) -->
+<div class="modal-backdrop" id="exportModal">
+  <div class="modal-card" style="width:540px">
+    <h3 id="exportTitle">导出 / 备份配置</h3>
+    <p id="exportDesc">游戏内置浏览器会拦截传统网页下载；可直接保存到模组目录 backups/ 或复制 JSON 文本：</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <button class="small primary" id="btnExportSaveDisk">保存到本地文件 (backups/)</button>
+      <button class="small" id="btnExportCopyJson">复制 JSON 文本</button>
+      <button class="small" id="btnExportDownload">浏览器下载 (.json)</button>
+    </div>
+    <div id="exportSavedPath" class="mono" style="font-size:11px;color:var(--ok);margin-bottom:8px;word-break:break-all;display:none"></div>
+    <textarea id="exportJsonArea" class="mono" readonly style="width:100%;height:200px;background:#0e141c;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:8px;font-size:11px;resize:vertical"></textarea>
+    <div class="modal-actions" style="margin-top:10px">
+      <button id="btnExportClose">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- Import backup modal (supports both file upload and direct JSON paste in CEF) -->
+<div class="modal-backdrop" id="importModal">
+  <div class="modal-card" style="width:540px">
+    <h3 id="importTitle">导入配置</h3>
+    <p id="importDesc">可选择本地备份 .json 文件，或直接把备份的 JSON 内容粘贴到下方输入框：</p>
+    <div style="display:flex;gap:8px;margin-bottom:10px">
+      <button class="small" id="btnImportPickFile">选择 .json 文件</button>
+      <button class="small primary" id="btnImportApplyText">从下方 JSON 文本导入</button>
+    </div>
+    <textarea id="importJsonArea" class="mono" placeholder='在此粘贴导出的 JSON 备份内容，例如 { "vehicles": { ... } }' style="width:100%;height:180px;background:#0e141c;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:8px;font-size:11px;resize:vertical"></textarea>
+    <div class="modal-actions" style="margin-top:10px">
+      <button id="btnImportClose">关闭</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -947,6 +981,7 @@ function describeParam(p) {
 function detectVehicleDomain(unitClass, blkPath) {
   const cls = String(unitClass || '').toLowerCase();
   const bp = String(blkPath || '').toLowerCase();
+  if (bp.includes('/weapons/') || bp.startsWith('gamedata/weapons/')) return 'weapon';
   if (cls.includes('helicopter') || cls.includes('heli')) return 'helicopter';
   // Check ground BEFORE naval so exp_tank_destroyer never matches naval destroyer!
   if (cls.includes('tank') || cls.includes('spaa') || cls.includes('wheeled') || cls.includes('ground') || cls.includes('human') || bp.includes('/tankmodels/')) {
@@ -958,6 +993,139 @@ function detectVehicleDomain(unitClass, blkPath) {
     return 'naval';
   }
   return 'aircraft';
+}
+
+function buildBlockSummaryMap(allParams) {
+  const byPath = new Map();
+  for (const p of allParams || []) {
+    const ps = p.pathStr || '';
+    if (!byPath.has(ps)) byPath.set(ps, new Map());
+    byPath.get(ps).set((p.name || '').toLowerCase(), p.value);
+  }
+  const fmtList = (v) => {
+    if (Array.isArray(v)) {
+      if (v.length <= 2) return v.join(', ');
+      return v.slice(0, 2).join(', ') + ' 等' + v.length + '项';
+    }
+    return String(v);
+  };
+  const fmtRange = (v, unit) => {
+    if (Array.isArray(v) && v.length >= 2) {
+      const a = Math.round(Number(v[0]) * 100) / 100;
+      const b = Math.round(Number(v[1]) * 100) / 100;
+      return a + (unit || '') + '~' + b + (unit || '');
+    }
+    return '';
+  };
+  const shortBlk = (s) => {
+    const str = String(s || '').replace(/\\\\/g, '/');
+    const base = str.split('/').pop() || str;
+    return base.replace(/\\.blk$/i, '');
+  };
+  const summaryMap = new Map();
+  for (const [ps, fields] of byPath.entries()) {
+    if (!ps) continue;
+    const parts = ps.split('/');
+    const lastSeg = parts[parts.length - 1] || '';
+    const idxM = /^(.+)\\[(\\d+)\\]$/.exec(lastSeg);
+    const segName = (idxM ? idxM[1] : lastSeg).toLowerCase();
+    const segNum = idxM ? (Number(idxM[2]) + 1) : null;
+    const psLow = ps.toLowerCase();
+    const hints = [];
+
+    // 1. Shatter segment angles (e.g. segment[0] -> 破片扇区 #1（角度 0°~10°）)
+    if (segName === 'segment' && psLow.includes('shatter')) {
+      const ang = fmtRange(fields.get('angles'), '°');
+      const cp = fields.get('countportion');
+      const details = [];
+      if (ang) details.push('角度 ' + ang);
+      if (cp !== undefined) details.push('占比 ' + (Math.round(Number(cp) * 100) / 100));
+      hints.push('破片扇区' + (segNum ? ' #' + segNum : '') + (details.length ? '（' + details.join(' · ') + '）' : ''));
+    }
+    // 2. DamageEffects part / onHit / onKill
+    else if (psLow.startsWith('damageeffects/')) {
+      const parentPath = parts.slice(0, 2).join('/');
+      const parentFields = byPath.get(parentPath);
+      const dmNames = parentFields ? parentFields.get('name') : fields.get('name');
+      if (segName === 'part') {
+        hints.push('毁伤部位' + (segNum ? ' #' + segNum : '') + (dmNames ? '（' + fmtList(dmNames) + '）' : ''));
+      } else if (segName === 'onhit' || segName === 'onkill' || segName === 'action') {
+        const dType = fields.get('damagetype');
+        const dmg = fields.get('damage');
+        const sub = [];
+        if (dmNames) sub.push(fmtList(dmNames));
+        if (dType) sub.push(String(dType));
+        if (dmg !== undefined) sub.push('伤害≥' + (Math.round(Number(dmg) * 10) / 10));
+        const kindZh = segName === 'onkill' ? '击毁分支' : (segName === 'action' ? '毁伤动作' : '命中分支');
+        hints.push(kindZh + (segNum ? ' #' + segNum : '') + (sub.length ? '（' + sub.join(' · ') + '）' : ''));
+      }
+    }
+    // 3. commonWeapons / WeaponSlots
+    else if (segName === 'weapon' && (psLow.includes('commonweapons') || psLow.includes('weaponslots'))) {
+      const trig = fields.get('triggergroup') || fields.get('trigger');
+      const blk = fields.get('blk');
+      const sub = [];
+      if (trig) sub.push(String(trig));
+      if (blk) sub.push(shortBlk(blk));
+      hints.push('武器' + (segNum ? ' #' + segNum : '') + (sub.length ? '（' + sub.join(' · ') + '）' : ''));
+    } else if (segName === 'weaponpreset') {
+      const nm = fields.get('name') || fields.get('icontype');
+      hints.push('挂载预设' + (segNum ? ' #' + segNum : '') + (nm ? '（' + String(nm) + '）' : ''));
+    } else if (segName === 'weaponslot') {
+      const ord = fields.get('order') ?? fields.get('index');
+      hints.push('挂架槽位' + (segNum ? ' #' + segNum : '') + (ord !== undefined ? '（序 ' + ord + '）' : ''));
+    }
+    // 4. Bullet / Shell top block
+    else if (segName === 'bullet') {
+      const bt = fields.get('bullettype');
+      const cal = fields.get('caliber');
+      const spd = fields.get('speed');
+      const sub = [];
+      if (bt) sub.push(String(bt));
+      if (cal !== undefined) sub.push(Math.round(Number(cal) * 1000) + 'mm');
+      if (spd !== undefined) sub.push(Math.round(Number(spd)) + 'm/s');
+      hints.push('弹丸主体' + (segNum ? ' #' + segNum : '') + (sub.length ? '（' + sub.join(' · ') + '）' : ''));
+    }
+    // 5. targetPriority
+    else if (segName === 'targetpriority') {
+      const prio = fields.get('priority');
+      const dist = fmtRange(fields.get('distrange'), 'm');
+      const sub = [];
+      if (prio !== undefined) sub.push('权重 ' + prio);
+      if (dist) sub.push(dist);
+      hints.push('AI 目标优先级' + (segNum ? ' #' + segNum : '') + (sub.length ? '（' + sub.join(' · ') + '）' : ''));
+    }
+    // 6. shipCover / avionics / ammoStowages / Temperature Mode / generic [N]
+    else if (psLow.includes('shipcover') && (segName === 'cover' || segName === 'part')) {
+      const pno = fields.get('partno') || fields.get('part');
+      hints.push((segName === 'cover' ? '水密隔舱' : '舱内设备') + (segNum ? ' #' + segNum : '') + (pno ? '（' + fmtList(pno) + '）' : ''));
+    } else if (segName === 'avionics') {
+      const av = fields.get('avionics');
+      hints.push('航电映射' + (segNum ? ' #' + segNum : '') + (av ? '（' + String(av) + '）' : ''));
+    } else if (segName === 'shells' && psLow.includes('ammostowages')) {
+      const em = fields.get('entitymunition');
+      const cnt = fields.get('count');
+      const sub = [];
+      if (em) sub.push(String(em));
+      if (cnt !== undefined) sub.push(cnt + '发');
+      hints.push('弹药组' + (segNum ? ' #' + segNum : '') + (sub.length ? '（' + sub.join(' · ') + '）' : ''));
+    } else if (/^mode\\d+$/i.test(segName) && psLow.includes('temperature')) {
+      const wt = fields.get('watertemperature');
+      const alt = fields.get('altitude');
+      const sub = [];
+      if (wt !== undefined) sub.push('水温 ' + wt + '°C');
+      if (alt !== undefined) sub.push(alt + 'm');
+      hints.push('温控档位 ' + lastSeg + (sub.length ? '（' + sub.join(' · ') + '）' : ''));
+    } else if (segNum !== null) {
+      const idVal = fields.get('name') || fields.get('partno') || fields.get('part') || fields.get('dm') || fields.get('node') || fields.get('type') || fields.get('blk');
+      if (idVal !== undefined) {
+        hints.push('#' + segNum + '（' + (typeof idVal === 'string' && idVal.includes('/') ? shortBlk(idVal) : fmtList(idVal)) + '）');
+      }
+    }
+
+    if (hints.length > 0) summaryMap.set(ps, hints.join(' '));
+  }
+  return summaryMap;
 }
 
 function classifyParamSection(p, rules) {
@@ -1888,10 +2056,19 @@ function renderGroupedBlkExplorer(opts) {
   });
 
   const isSharedWeaponBlk = Boolean(inspected.blkPath && inspected.blkPath.toLowerCase().includes('/weapons/'));
+  const blockSummaryMap = buildBlockSummaryMap(inspected.params);
   let html = '';
   if (isSharedWeaponBlk) {
-    html += '<div class="section" style="border-color:rgba(248,81,73,0.45);background:rgba(248,81,73,0.08);color:#ffb4ae;font-size:12px">'
-      + '⚠ ' + esc(t('sharedTip')) + ' (' + esc(inspected.blkPath) + ')</div>';
+    if (privateWeaponsEnabled) {
+      html += '<div class="section" style="border-color:rgba(63,185,80,0.45);background:rgba(63,185,80,0.08);color:#8be99c;font-size:12px">'
+        + '✓ ' + (lang === 'zh'
+          ? '已开启私有武器克隆：保存时将自动为当前载具克隆专属私有武器 BLK，不影响其他载具与 AI。'
+          : 'Private Weapon Cloning is ON: edits will be saved to a vehicle-private clone without affecting other vehicles or AI.')
+        + ' (' + esc(inspected.blkPath) + ')</div>';
+    } else {
+      html += '<div class="section" style="border-color:rgba(248,81,73,0.45);background:rgba(248,81,73,0.08);color:#ffb4ae;font-size:12px">'
+        + '⚠ ' + esc(t('sharedTip')) + ' (' + esc(inspected.blkPath) + ')</div>';
+    }
   }
   for (const { rule, rows } of grouped.values()) {
     let modInSec = 0;
@@ -1915,7 +2092,9 @@ function renderGroupedBlkExplorer(opts) {
       const subLabel = p.pathStr || '(root 根级)';
       if (subLabel !== lastSubPath) {
         lastSubPath = subLabel;
-        html += '<tr class="subblock-row"><td colspan="4" class="mono">▸ ' + esc(subLabel) + '</td></tr>';
+        const summary = blockSummaryMap.get(p.pathStr || '');
+        const summaryHtml = summary ? (' <span class="badge info" style="font-size:11px;margin-left:6px">' + esc(summary) + '</span>') : '';
+        html += '<tr class="subblock-row"><td colspan="4"><span class="mono">▸ ' + esc(subLabel) + '</span>' + summaryHtml + '</td></tr>';
       }
       const k = paramKey(p.pathStr, p.name);
       const ov = overridesMap.get(k);
@@ -2170,23 +2349,95 @@ document.getElementById('presetSyncBr').addEventListener('click', () => {
   setDirty(true); renderWpcostFields(); updateModSummaryBadges();
 });
 
+let lastExportJsonText = '';
+const exportModal = document.getElementById('exportModal');
+const importModal = document.getElementById('importModal');
+
 document.getElementById('btnExport').addEventListener('click', async () => {
-  const data = await apiGet('/export');
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = 'wto-vehicle-editor-backup.json'; a.click();
+  try {
+    const data = await apiGet('/export');
+    lastExportJsonText = JSON.stringify(data, null, 2);
+    document.getElementById('exportJsonArea').value = lastExportJsonText;
+    const savedEl = document.getElementById('exportSavedPath');
+    savedEl.style.display = 'none';
+    savedEl.textContent = '';
+    exportModal.classList.add('open');
+  } catch (err) {
+    showToast('读取导出数据失败: ' + (err && err.message ? err.message : err), 'err');
+  }
 });
-document.getElementById('btnImport').addEventListener('click', () => document.getElementById('importFile').click());
+document.getElementById('btnExportClose').addEventListener('click', () => exportModal.classList.remove('open'));
+document.getElementById('btnExportSaveDisk').addEventListener('click', async () => {
+  const res = await apiPost('/export/save', {});
+  if (res.ok) {
+    const savedEl = document.getElementById('exportSavedPath');
+    savedEl.style.display = 'block';
+    savedEl.textContent = '✓ 已保存到本地文件：' + res.filePath;
+    showToast('已导出备份到：' + res.filePath, 'ok');
+  } else {
+    showToast('保存备份文件失败: ' + (res.error || 'error'), 'err');
+  }
+});
+document.getElementById('btnExportCopyJson').addEventListener('click', async () => {
+  const area = document.getElementById('exportJsonArea');
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(lastExportJsonText);
+      showToast('已复制全部 JSON 配置到剪贴板！', 'ok');
+      return;
+    }
+  } catch {
+    // Fallback to execCommand copy
+  }
+  area.focus();
+  area.select();
+  try {
+    document.execCommand('copy');
+    showToast('已复制全部 JSON 配置到剪贴板！', 'ok');
+  } catch {
+    showToast('请按 Ctrl+C 手动复制文本框中的 JSON 内容。', 'ok');
+  }
+});
+document.getElementById('btnExportDownload').addEventListener('click', () => {
+  const blob = new Blob([lastExportJsonText], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'wto-vehicle-editor-backup.json';
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+});
+
+async function applyImportedJsonText(rawText) {
+  try {
+    const res = await apiPost('/import', JSON.parse(rawText));
+    if (res.ok) {
+      importModal.classList.remove('open');
+      await loadList(false);
+      if (selectedId) await selectVehicle(selectedId, true);
+      showToast('已导入 ' + res.importedCount + ' 辆载具配置！', 'ok');
+    } else {
+      showToast('导入失败: ' + (res.error || 'invalid'), 'err');
+    }
+  } catch {
+    showToast('JSON 文件或文本解析失败，请检查格式。', 'err');
+  }
+}
+
+document.getElementById('btnImport').addEventListener('click', () => {
+  document.getElementById('importJsonArea').value = '';
+  importModal.classList.add('open');
+});
+document.getElementById('btnImportClose').addEventListener('click', () => importModal.classList.remove('open'));
+document.getElementById('btnImportPickFile').addEventListener('click', () => document.getElementById('importFile').click());
+document.getElementById('btnImportApplyText').addEventListener('click', async () => {
+  const txt = document.getElementById('importJsonArea').value.trim();
+  if (!txt) { showToast('请先粘贴 JSON 配置内容。', 'err'); return; }
+  await applyImportedJsonText(txt);
+});
 document.getElementById('importFile').addEventListener('change', async (ev) => {
   const file = ev.target.files[0]; if (!file) return;
-  try {
-    const res = await apiPost('/import', JSON.parse(await file.text()));
-    if (res.ok) {
-      await loadList(false);
-      if (selectedId) await selectVehicle(selectedId);
-      showToast('已导入 ' + res.importedCount + ' 辆载具配置！', 'ok');
-    } else showToast('导入失败: ' + (res.error || 'invalid'), 'err');
-  } catch { showToast('JSON 文件解析失败。', 'err'); }
+  await applyImportedJsonText(await file.text());
   ev.target.value = '';
 });
 
