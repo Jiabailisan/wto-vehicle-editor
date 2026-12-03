@@ -12,7 +12,8 @@
 - 提供两个游戏内入口：在「模式选择」底栏点击 **「载具参数修改器」**（与 `official.map-selector` 兼容），或在车库槽位/科技树中 **右键任意载具 ›「载具参数修改」** 直达并自动选中该载具。
 - 支持按名称、ID、国家、兵种、等级（Rank I–IX）及修改状态筛选载具，支持中英文界面切换。
 - **常用经济与分房权重**：修改科技树等级、街机/历史/全真/陆战对地分房权重（含 `mrank ↔ BR` 换算）、研发点、银狮/金鹰价、收益倍率、维修费及免费维修次数。
-- **常用载具参数修改**：按地面载具、固定翼、直升机、水面载具分别归类常用物理与武器参数，自动关联气动 `fm/*.blk` 与主/副武器 BLK，附带单位换算与共享武器提示。
+- **快速调校（按目标值）**：直接输入想要的结果，自动反算底层参数并预览将写入的改动——目标前进极速（反算主减速比或最高转速，列出各挡极速）、待发弹架/弹架容量（平均分配到各弹位并可同步总备弹）、炮塔转速/俯仰范围（同步分区俯仰限位表）/稳定器上限/射速，以及两栖载具的喷水推力、水阻系数与推力作用高度。
+- **常用载具参数修改**：按地面载具、固定翼、直升机、水面载具分别归类常用物理与武器参数，自动关联气动 `fm/*.blk` 与主/副武器 BLK，附带单位换算与共享武器提示；改装件（如烟雾弹）携带的武器副本会与主武器合并显示、一起修改。
 - **完整载具参数 / 完整经济分房参数**：读取 `aces.vromfs.bin`（含机体、气动 FM 与炮弹/导弹武器 BLK）及 `char.vromfs.bin -> config/wpcost.blk` 中的全部参数，按陆/空/直/海四类精准分区展示，提供全游 98%+ 上下文中文参数释义与修改效果说明。
 - 支持**批量操作**（按当前筛选条件一键 0 维修费、自定义收益倍率、1 银狮购车/0 研发、批量还原）、`Ctrl+S` 快捷保存、一键复制外置浏览器地址、JSON 导入/导出、单车还原与全部还原；所有配置保存在独立模组存储中（不修改 `profile.blk`），自动生成客户端增量 `.blk.patch.jsonc` 补丁。
 
@@ -30,7 +31,8 @@
 - Provides two in-game entry points: a **Vehicle Editor** button in Mode Selection (compatible with `official.map-selector`), and a **Vehicle Parameter Editor** item in the vehicle right-click context menu (slotbar & tech tree) that opens directly with that vehicle selected.
 - Filter vehicles by name, ID, country, class, rank (Rank I–IX), or modified status, with `EN / 中文` UI toggle.
 - **Common Economy & BR**: edit tech tree rank, AB/RB/SB/Ground-RB BR (`mrank ↔ BR` conversion), RP/SL/GE costs, reward multipliers, repair costs, and free repairs.
-- **Common Vehicle Params**: grouped by Ground, Fixed-Wing, Helicopter, and Naval, automatically loading linked flight model (`fm/*.blk`) and weapon BLKs with unit conversions and shared-weapon indicators.
+- **Quick Tuning (target values)**: type the result you want and the panel derives the underlying parameters with a preview of every write: target forward speed (final drive ratio or max RPM, per-gear speeds), ready-rack / rack capacity (spread over the slots, optional total-ammo sync), turret traverse, elevation range (keeps `limitsTable` in sync), stabilizer limit and rate of fire, plus water-jet thrust, water drag coefficients and thrust height for amphibious vehicles.
+- **Common Vehicle Params**: grouped by Ground, Fixed-Wing, Helicopter, and Naval, automatically loading linked flight model (`fm/*.blk`) and weapon BLKs with unit conversions and shared-weapon indicators; weapon copies carried by modifications (e.g. smoke grenades) are merged into their main weapon and edited together.
 - **Full Vehicle BLK / Full `wpcost.blk`**: inspect and edit all parameters from `aces.vromfs.bin` (unit hull, FM, and weapon/shell/missile BLKs) and `char.vromfs.bin -> config/wpcost.blk`, with 4-domain section grouping and 98%+ context-aware parameter descriptions.
 - Supports **Batch Operations** (zero repair, custom reward multiplier, 1 SL / 0 RP, and batch reset on filtered vehicles), `Ctrl+S` quick save, external browser URL copy, JSON export/import, and per-vehicle or full reset, stored in isolated mod storage without modifying `profile.blk`.
 
