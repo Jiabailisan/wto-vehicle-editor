@@ -359,6 +359,75 @@ function loadUnitLocalizationFromLang(gameFolder: string): Map<string, UnitLangE
   return out;
 }
 
+interface WeaponLangEntry {
+  nameEn?: string;
+  nameZh?: string;
+  searchCompact: string;
+}
+
+/**
+ * Load localized weapon names from lang.vromfs.bin -> lang/units_weaponry.csv
+ * so the universal weapon replacement picker supports Chinese & English search.
+ */
+function loadWeaponLocalizationFromLang(gameFolder: string): Map<string, WeaponLangEntry> {
+  const out = new Map<string, WeaponLangEntry>();
+  if (!gameFolder) return out;
+  const stockPath = join(gameFolder, 'wtoffline', 'stock', 'lang.vromfs.bin');
+  const activePath = join(gameFolder, 'lang.vromfs.bin');
+  const chosenPath = existsSync(stockPath) ? stockPath : existsSync(activePath) ? activePath : undefined;
+  if (!chosenPath) return out;
+
+  try {
+    const archive = readArchive(readFileSync(chosenPath));
+    const wepKey = [...archive.files.keys()].find((k) => k.toLowerCase() === 'lang/units_weaponry.csv');
+    if (!wepKey) return out;
+    const text = Buffer.from(getFile(archive, wepKey)).toString('utf8');
+    const lines = text.split(/\r?\n/);
+    if (lines.length < 2) return out;
+
+    const header = parseSemicolonCsvLine(lines[0]!).map((h) => h.trim().toLowerCase());
+    const enCol = header.findIndex((h) => h === '<english>');
+    const zhCol = header.findIndex((h) => h === '<chinese>');
+    const tzhCol = header.findIndex((h) => h === '<tchinese>');
+
+    for (let i = 1; i < lines.length; i++) {
+      const line = lines[i];
+      if (!line) continue;
+      const cols = parseSemicolonCsvLine(line);
+      const rawId = cols[0];
+      if (!rawId) continue;
+      const lowerId = rawId.toLowerCase();
+      if (!lowerId.startsWith('weapons/')) continue;
+      const rest = lowerId.slice('weapons/'.length);
+      const isShort = rest.endsWith('/short');
+      const wepName = isShort ? rest.slice(0, -'/short'.length) : rest;
+      if (!wepName || wepName.includes('/')) continue;
+
+      const enVal = enCol >= 0 ? cleanLocalizedName(cols[enCol]) : '';
+      const zhVal = zhCol >= 0 ? cleanLocalizedName(cols[zhCol]) : '';
+      const tzhVal = tzhCol >= 0 ? cleanLocalizedName(cols[tzhCol]) : '';
+
+      let entry = out.get(wepName);
+      if (!entry) {
+        entry = { searchCompact: '' };
+        out.set(wepName, entry);
+      }
+      if (!isShort) {
+        if (enVal) entry.nameEn = enVal;
+        if (zhVal) entry.nameZh = zhVal;
+      } else {
+        if (enVal && !entry.nameEn) entry.nameEn = enVal;
+        if (zhVal && !entry.nameZh) entry.nameZh = zhVal;
+      }
+      const parts = [entry.searchCompact, compactSearchKey(enVal), compactSearchKey(zhVal), compactSearchKey(tzhVal)].filter(Boolean);
+      entry.searchCompact = parts.join('|');
+    }
+  } catch {
+    // Fallback gracefully if lang.vromfs.bin is unavailable
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // Helpers: validation, store I/O, BLK patch generation
 // ---------------------------------------------------------------------------
@@ -783,38 +852,50 @@ function syncClientBlkPatches(
     const entry = store.vehicles[vehId];
     if (!entry) continue;
 
-    // Resolve this vehicle's primary unit model BLK (non-FM, non-weapon) for weapon redirection
-    let primaryUnitBlk: string | undefined;
+    // Resolve this vehicle's host BLKs (primary unit model BLK + any legacy weaponPresets/*.blk)
+    const weaponHostBlks: string[] = [];
     if (usePrivateWeapons && entry.aces.some((p) => p.targetBlk.startsWith('gamedata/weapons/'))) {
       const blks = inspector.findVehicleAcesBlks(vehId);
-      primaryUnitBlk = blks.find((b) => !b.includes('/weapons/') && !b.includes('/fm/'));
+      const primaryUnitBlk = blks.find((b) => {
+        const l = b.toLowerCase();
+        return !l.includes('/weapons/') && !l.includes('/fm/') && !l.includes('/sensors/') && !l.includes('/weaponpresets/');
+      });
+      if (primaryUnitBlk) weaponHostBlks.push(primaryUnitBlk);
+      for (const b of blks) {
+        if (b.toLowerCase().includes('/weaponpresets/')) weaponHostBlks.push(b);
+      }
     }
 
-    // Track user-replaced weapon blk paths on primaryUnitBlk so swapped missiles/guns
+    // Track user-replaced weapon blk paths per host BLK so swapped missiles/guns
     // also seamlessly support private weapon cloning!
-    const userOverriddenBlkPaths = new Set<string>();
-    const userReplacedRefsByWeapon = new Map<string, string[][]>();
-    if (primaryUnitBlk) {
-      const unitPatch = entry.aces.find((p) => p.targetBlk.toLowerCase() === primaryUnitBlk!.toLowerCase());
-      if (unitPatch) {
-        for (const op of unitPatch.ops) {
+    const userOverriddenByHost = new Map<string, Set<string>>();
+    const userReplacedByHostAndWeapon = new Map<string, Map<string, string[][]>>();
+    for (const hostBlk of weaponHostBlks) {
+      const hostLower = hostBlk.toLowerCase();
+      const overriddenSet = new Set<string>();
+      const replacedMap = new Map<string, string[][]>();
+      const hostPatch = entry.aces.find((p) => p.targetBlk.toLowerCase() === hostLower);
+      if (hostPatch) {
+        for (const op of hostPatch.ops) {
           if (op.name.toLowerCase() === 'blk' && op.type === 'string' && typeof op.value === 'string') {
             const pathKey = op.path.join('/');
-            userOverriddenBlkPaths.add(pathKey);
+            overriddenSet.add(pathKey);
             const normTarget = op.value.trim().replaceAll('\\', '/').replace(/^\/+/, '').toLowerCase();
             if (normTarget.startsWith('gamedata/weapons/') && normTarget.endsWith('.blk')) {
-              const list = userReplacedRefsByWeapon.get(normTarget) ?? [];
+              const list = replacedMap.get(normTarget) ?? [];
               list.push([...op.path]);
-              userReplacedRefsByWeapon.set(normTarget, list);
+              replacedMap.set(normTarget, list);
             }
           }
         }
       }
+      userOverriddenByHost.set(hostLower, overriddenSet);
+      userReplacedByHostAndWeapon.set(hostLower, replacedMap);
     }
 
-    // Pass 1: push non-weapon patches (including user's unit blk ops) first
+    // Pass 1: push non-weapon patches (including user's unit & preset blk ops) first
     for (const patch of entry.aces) {
-      if (usePrivateWeapons && primaryUnitBlk && patch.targetBlk.startsWith('gamedata/weapons/') && patch.ops.length > 0) {
+      if (usePrivateWeapons && weaponHostBlks.length > 0 && patch.targetBlk.startsWith('gamedata/weapons/') && patch.ops.length > 0) {
         continue;
       }
       for (const op of patch.ops) {
@@ -822,34 +903,50 @@ function syncClientBlkPatches(
       }
     }
 
-    // Pass 2: clone weapon BLKs privately & redirect both stock refs and user-swapped refs
-    if (usePrivateWeapons && primaryUnitBlk) {
+    // Pass 2: clone weapon BLKs privately & redirect both stock refs and user-swapped refs across all host BLKs
+    if (usePrivateWeapons && weaponHostBlks.length > 0) {
       for (const patch of entry.aces) {
         if (!patch.targetBlk.startsWith('gamedata/weapons/') || patch.ops.length === 0) continue;
-        const stockRefs = inspector
-          .findWeaponBlkRefPaths(primaryUnitBlk, patch.targetBlk)
-          .filter((rp) => !userOverriddenBlkPaths.has(rp.join('/')));
-        const swappedRefs = userReplacedRefsByWeapon.get(patch.targetBlk.toLowerCase()) ?? [];
-        const allRefs = [...stockRefs, ...swappedRefs];
-        const stockTree = allRefs.length > 0 ? inspector.readStockAcesBlkTree(patch.targetBlk) : undefined;
-        if (allRefs.length > 0 && stockTree) {
+        const targetLower = patch.targetBlk.toLowerCase();
+        const refsByHost: Array<{ hostLower: string; refs: string[][] }> = [];
+        let totalRefCount = 0;
+        for (const hostBlk of weaponHostBlks) {
+          const hostLower = hostBlk.toLowerCase();
+          const overriddenSet = userOverriddenByHost.get(hostLower) ?? new Set<string>();
+          const stockRefs = inspector
+            .findWeaponBlkRefPaths(hostBlk, patch.targetBlk)
+            .filter((rp) => !overriddenSet.has(rp.join('/')));
+          const swappedRefs = userReplacedByHostAndWeapon.get(hostLower)?.get(targetLower) ?? [];
+          const combinedRefs = [...stockRefs, ...swappedRefs];
+          if (combinedRefs.length > 0) {
+            refsByHost.push({ hostLower, refs: combinedRefs });
+            totalRefCount += combinedRefs.length;
+          }
+        }
+        const stockTree = totalRefCount > 0 ? inspector.readStockAcesBlkTree(patch.targetBlk) : undefined;
+        if (totalRefCount > 0 && stockTree) {
           for (const op of patch.ops) {
             applyGenericOpToBlkTree(stockTree, op);
           }
           const safeVeh = vehId.toLowerCase().replace(/[^a-z0-9_-]/g, '_');
-          const baseFile = basename(patch.targetBlk).toLowerCase();
-          const privateBlkRel = `gamedata/weapons/wto_private/${safeVeh}/${baseFile}`;
-          desiredPrivateRelPaths.add(`${safeVeh}/${baseFile}`);
+          // Flatten relative subpath under gamedata/weapons/ to prevent same-basename collisions
+          const relAfterWeapons = targetLower.startsWith('gamedata/weapons/')
+            ? targetLower.slice('gamedata/weapons/'.length).replaceAll('/', '__')
+            : basename(targetLower);
+          const privateBlkRel = `gamedata/weapons/wto_private/${safeVeh}/${relAfterWeapons}`;
+          desiredPrivateRelPaths.add(`${safeVeh}/${relAfterWeapons}`);
           const absPrivatePath = join(acesRoot, ...privateBlkRel.split('/'));
           writeFileAtomicIfChangedBinary(absPrivatePath, encodeBlk(stockTree));
 
-          for (const refPath of allRefs) {
-            pushOp(primaryUnitBlk.toLowerCase(), {
-              path: refPath,
-              name: 'blk',
-              type: 'string',
-              value: privateBlkRel,
-            });
+          for (const { hostLower, refs } of refsByHost) {
+            for (const refPath of refs) {
+              pushOp(hostLower, {
+                path: refPath,
+                name: 'blk',
+                type: 'string',
+                value: privateBlkRel,
+              });
+            }
           }
         } else {
           for (const op of patch.ops) {
@@ -1029,6 +1126,12 @@ export default {
     let unitClasses: string[] = [];
     let maxRank = 9;
     let lastPatchStats = { wpcostOps: 0, acesFiles: 0, privateWeapons: 0 };
+    let weaponLangMap: Map<string, WeaponLangEntry> | undefined;
+
+    const getWeaponLangMap = (): Map<string, WeaponLangEntry> => {
+      if (!weaponLangMap) weaponLangMap = loadWeaponLocalizationFromLang(ctx.gameFolder);
+      return weaponLangMap;
+    };
 
     const rebuildCatalogIndex = (
       rawVehicles: readonly CatalogueVehicleView[],
@@ -1286,7 +1389,22 @@ export default {
       if (req.method === 'GET' && apiPath === '/blk/aces') {
         const id = (req.query.id ?? '').trim();
         const requestedPath = (req.query.path ?? '').trim();
-        const availableBlks = id ? inspector.findVehicleAcesBlks(id) : [];
+        const availableBlks = id ? [...inspector.findVehicleAcesBlks(id)] : [];
+        const saved = id ? store.vehicles[id] : undefined;
+        if (saved) {
+          const availSet = new Set(availableBlks.map((b) => b.toLowerCase()));
+          for (const patch of saved.aces) {
+            for (const op of patch.ops) {
+              if (op.name.toLowerCase() === 'blk' && op.type === 'string' && typeof op.value === 'string') {
+                const norm = op.value.trim().replaceAll('\\', '/').replace(/^\/+/, '').toLowerCase();
+                if (norm.startsWith('gamedata/weapons/') && norm.endsWith('.blk') && !availSet.has(norm)) {
+                  availSet.add(norm);
+                  availableBlks.push(norm);
+                }
+              }
+            }
+          }
+        }
         const targetPath = requestedPath
           ? sanitizeTargetBlkPath(requestedPath)
           : availableBlks[0];
@@ -1382,7 +1500,9 @@ export default {
               applyOverridesToLiveEconomy(economyVehicles, vehId, baseline);
             }
           }
+          const preservedSettings = { ...store.settings };
           store = createEmptyStore();
+          store.settings = preservedSettings;
           const stats = persistAndSync();
           ctx.logger.info('reset all vehicle parameter overrides to default');
           return jsonResponse({ ok: true, resetAll: true, patchStats: stats });
@@ -1447,6 +1567,12 @@ export default {
         const payload = parseJsonBody(req.body);
         if (!payload || !payload.vehicles || typeof payload.vehicles !== 'object' || Array.isArray(payload.vehicles)) {
           return jsonResponse({ ok: false, error: 'INVALID_IMPORT_PAYLOAD' }, 400);
+        }
+        if (payload.settings && typeof payload.settings === 'object' && !Array.isArray(payload.settings)) {
+          const s = payload.settings as Record<string, unknown>;
+          if (typeof s.privateWeapons === 'boolean') {
+            store.settings.privateWeapons = s.privateWeapons;
+          }
         }
         let importedCount = 0;
         for (const [vehId, entry] of Object.entries(payload.vehicles as Record<string, unknown>)) {
@@ -1562,23 +1688,32 @@ export default {
         return jsonResponse({ ok: true, action, affectedCount, patchStats: stats });
       }
 
-      // GET /api/weapons/catalog (universal weapon/missile/bomb/cannon picker)
+      // GET /api/weapons/catalog (universal weapon/missile/bomb/cannon picker with ZH/EN localization)
       if (req.method === 'GET' && apiPath === '/weapons/catalog') {
         const q = (req.query.q ?? '').trim().toLowerCase();
         const category = (req.query.category ?? '').trim().toLowerCase();
         const limit = Math.min(300, Math.max(20, Number(req.query.limit) || 150));
         const all = inspector.listAllWeaponBlks();
+        const wLang = getWeaponLangMap();
         const counts: Record<string, number> = { all: all.length, missile: 0, bomb: 0, air_gun: 0, ground: 0, naval: 0, pod: 0 };
         for (const w of all) counts[w.category] = (counts[w.category] ?? 0) + 1;
-        const matched: Array<{ readonly path: string; readonly name: string; readonly category: string }> = [];
-        const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+        const matched: Array<{ readonly path: string; readonly name: string; readonly nameZh: string; readonly nameEn: string; readonly category: string }> = [];
+        const tokens = q ? cleanLocalizedName(q).toLowerCase().split(/\s+/).filter(Boolean) : [];
         for (const w of all) {
           if (category && category !== 'all' && w.category !== category) continue;
+          const loc = wLang.get(w.name.toLowerCase());
+          const nameZh = loc?.nameZh || '';
+          const nameEn = loc?.nameEn || '';
           if (tokens.length > 0) {
-            const hay = `${w.name} ${w.path}`.toLowerCase();
-            if (!tokens.every((tk) => hay.includes(tk))) continue;
+            const hay = `${w.name} ${w.path} ${nameZh} ${nameEn}`.toLowerCase();
+            const hayCompact = `${compactSearchKey(w.name)}|${loc?.searchCompact || ''}`;
+            const ok = tokens.every((tk) => {
+              const tkC = compactSearchKey(tk);
+              return hay.includes(tk) || (tkC.length > 0 && hayCompact.includes(tkC));
+            });
+            if (!ok) continue;
           }
-          matched.push(w);
+          matched.push({ path: w.path, name: w.name, nameZh, nameEn, category: w.category });
         }
         return jsonResponse({
           ok: true,

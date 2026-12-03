@@ -1613,12 +1613,22 @@ export const WEAPON_SECTION_RULES: readonly SectionRule[] = [
   { id: 'w_other', titleZh: '其他武器与弹药参数', titleEn: 'Other Weapon Parameters', order: 99, pathKeywords: [], nameKeywords: [] },
 ];
 
+export const SENSOR_SECTION_RULES: readonly SectionRule[] = [
+  { id: 's_transiver', titleZh: '发射机、功率与探测距离', titleEn: 'Transceivers, Power & Range', order: 10, topBlocks: ['transivers', 'illuminationtransmitter'], pathKeywords: ['transiver', 'illumination'], nameKeywords: ['power', 'rcs', 'range', 'antenna', 'sideLobe', 'sidelobe', 'sensitivity'] },
+  { id: 's_signals', titleZh: '信号波形、多普勒与杂波滤波', titleEn: 'Signals, Doppler & Clutter', order: 20, topBlocks: ['signals'], pathKeywords: ['signals'], nameKeywords: ['doppler', 'groundclutter', 'distance', 'angle', 'absdoppler', 'speed', 'track'] },
+  { id: 's_scan', titleZh: '扫描模式、波束与量程', titleEn: 'Scan Patterns & Scope Ranges', order: 30, topBlocks: ['scanpatterns', 'scanpatternsets', 'scoperangesets'], pathKeywords: ['scanpattern', 'scoperange'], nameKeywords: ['width', 'barheight', 'bars', 'period', 'azimuth', 'elevation', 'scoperange'] },
+  { id: 's_rwr', titleZh: '告警接收机与威胁识别 (RWR/MAW)', titleEn: 'RWR Receivers & Threat Groups', order: 40, topBlocks: ['receivers', 'groups', 'targetsdirectiongroups', 'modethreatflags', 'targettypeid'], pathKeywords: ['receivers', 'groups', 'threat'], nameKeywords: ['band', 'threat', 'direction', 'detect', 'launch', 'lock'] },
+  { id: 's_fsm', titleZh: '雷达状态机与模式逻辑', titleEn: 'Radar FSM & Mode Logic', order: 80, topBlocks: ['fsms'], pathKeywords: ['fsms'], nameKeywords: [] },
+  { id: 's_other', titleZh: '基础属性与其他传感器参数', titleEn: 'General & Other Sensor Parameters', order: 99, pathKeywords: [], nameKeywords: [] },
+];
+
 export const DOMAIN_SECTION_RULES = {
   ground: GROUND_SECTION_RULES,
   aircraft: AIRCRAFT_SECTION_RULES,
   helicopter: HELI_SECTION_RULES,
   naval: NAVAL_SECTION_RULES,
   weapon: WEAPON_SECTION_RULES,
+  sensor: SENSOR_SECTION_RULES,
 } as const;
 
 export interface CommonGroupRule {

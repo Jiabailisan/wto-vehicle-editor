@@ -216,10 +216,13 @@ export class VehicleBlkInspector {
       }
     }
 
-    // Discover ALL referenced weapon BLKs (guns, missiles, rockets, bombs, pods) and sensor BLKs (radar, RWR, MAW)
+    // Discover ALL referenced weapon BLKs (guns, missiles, rockets, bombs, pods),
+    // legacy weaponPresets/*.blk (for aircraft without WeaponSlots), and sensor BLKs (radar, RWR, MAW)
     const primaryUnitBlks = [...found];
     const discoveredWeapons: string[] = [];
+    const discoveredPresets: string[] = [];
     const discoveredSensors: string[] = [];
+    const visitedPresetBlks = new Set<string>();
     for (const unitBlkPath of primaryUnitBlks) {
       try {
         const root = this.#readBlkFromPack(pack, unitBlkPath);
@@ -228,16 +231,52 @@ export class VehicleBlkInspector {
           for (const param of block.params) {
             if (param.name.toLowerCase() === 'blk' && param.value.type === 'string' && param.value.value) {
               const ref = param.value.value.replaceAll('\\', '/').replace(/^\/+/, '').toLowerCase();
-              if (!ref.endsWith('.blk') || seen.has(ref)) continue;
+              if (!ref.endsWith('.blk')) continue;
               if (ref.endsWith('/dummy_weapon.blk')) continue;
               const actual = pack.lowerToActual.get(ref);
               if (!actual) continue;
               if (ref.startsWith('gamedata/weapons/')) {
-                seen.add(actual.toLowerCase());
-                discoveredWeapons.push(actual);
+                if (!seen.has(actual.toLowerCase())) {
+                  seen.add(actual.toLowerCase());
+                  discoveredWeapons.push(actual);
+                }
               } else if (ref.startsWith('gamedata/sensors/')) {
-                seen.add(actual.toLowerCase());
-                discoveredSensors.push(actual);
+                if (!seen.has(actual.toLowerCase())) {
+                  seen.add(actual.toLowerCase());
+                  discoveredSensors.push(actual);
+                }
+              } else if (ref.startsWith('gamedata/flightmodels/weaponpresets/') && !visitedPresetBlks.has(actual.toLowerCase())) {
+                visitedPresetBlks.add(actual.toLowerCase());
+                try {
+                  const presetRoot = this.#readBlkFromPack(pack, actual);
+                  if (presetRoot) {
+                    let hasDirectWeapon = false;
+                    const scanPreset = (pb: BlkBlock): void => {
+                      for (const pp of pb.params) {
+                        if (pp.name.toLowerCase() === 'blk' && pp.value.type === 'string' && pp.value.value) {
+                          const wRef = pp.value.value.replaceAll('\\', '/').replace(/^\/+/, '').toLowerCase();
+                          if (!wRef.endsWith('.blk') || wRef.endsWith('/dummy_weapon.blk')) continue;
+                          if (wRef.startsWith('gamedata/weapons/')) {
+                            hasDirectWeapon = true;
+                            const wActual = pack.lowerToActual.get(wRef);
+                            if (wActual && !seen.has(wActual.toLowerCase())) {
+                              seen.add(wActual.toLowerCase());
+                              discoveredWeapons.push(wActual);
+                            }
+                          }
+                        }
+                      }
+                      for (const pc of pb.blocks) scanPreset(pc);
+                    };
+                    scanPreset(presetRoot);
+                    if (hasDirectWeapon && !seen.has(actual.toLowerCase())) {
+                      seen.add(actual.toLowerCase());
+                      discoveredPresets.push(actual);
+                    }
+                  }
+                } catch {
+                  // Ignore unreadable preset BLK
+                }
               }
             }
           }
@@ -245,7 +284,7 @@ export class VehicleBlkInspector {
             const cn = child.name.toLowerCase();
             if (
               cn === 'commonweapons' || cn === 'weapon' || cn === 'weaponslots' || cn === 'weaponslot'
-              || cn === 'weaponpreset' || cn === 'weapon_presets' || cn === 'weaponpilons'
+              || cn === 'weaponpreset' || cn === 'weapon_presets' || cn === 'preset' || cn === 'weaponpilons'
               || cn === 'countermeasures' || cn === 'sensors' || cn === 'sensor' || cn === 'modifications'
             ) {
               collectRefs(child);
@@ -266,8 +305,9 @@ export class VehicleBlkInspector {
       return 10; // cannons, tank guns, naval guns first
     };
     discoveredWeapons.sort((a, b) => weaponRank(a) - weaponRank(b) || a.localeCompare(b));
+    discoveredPresets.sort((a, b) => a.localeCompare(b));
     discoveredSensors.sort((a, b) => a.localeCompare(b));
-    found.push(...discoveredWeapons, ...discoveredSensors);
+    found.push(...discoveredWeapons, ...discoveredPresets, ...discoveredSensors);
 
     return found;
   }
@@ -287,7 +327,7 @@ export class VehicleBlkInspector {
     let wepAdded = 0;
     for (const blkPath of blks) {
       const l = blkPath.toLowerCase();
-      if (l.startsWith('gamedata/sensors/')) continue;
+      if (l.startsWith('gamedata/sensors/') || l.includes('/weaponpresets/')) continue;
       if (l.startsWith('gamedata/weapons/')) {
         if (wepAdded >= 6) continue;
         wepAdded++;
@@ -405,13 +445,13 @@ export class VehicleBlkInspector {
     }
     if (!root) return [];
 
-    const wantLower = targetWeaponBlk.trim().replaceAll('\\', '/').toLowerCase();
+    const wantLower = targetWeaponBlk.trim().replaceAll('\\', '/').replace(/^\/+/, '').toLowerCase();
     const matches: string[][] = [];
 
     const walk = (block: BlkBlock, currentPath: readonly string[]): void => {
       for (const param of block.params) {
         if (param.name.toLowerCase() === 'blk' && param.value.type === 'string') {
-          const valNorm = param.value.value.trim().replaceAll('\\', '/').toLowerCase();
+          const valNorm = param.value.value.trim().replaceAll('\\', '/').replace(/^\/+/, '').toLowerCase();
           if (valNorm === wantLower) {
             matches.push([...currentPath]);
           }

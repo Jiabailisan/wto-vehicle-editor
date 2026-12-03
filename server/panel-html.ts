@@ -367,8 +367,8 @@ export function renderPanelHtml(): string {
             <div class="blk-row">
               <input id="acesSearchInput" type="text" placeholder="搜索中文含义 / 英文参数名 / 块路径（如 马力、齿比、装填、推力、马赫、horsePowers）...">
               <select id="acesBlockSelect" style="max-width:240px"><option value="">全部数据块</option></select>
-              <label class="check-label"><input type="checkbox" id="acesOnlyModCheck"> 仅看已修改</label>
-              <label class="check-label"><input type="checkbox" id="acesPinModCheck"> 已修改置顶</label>
+              <label class="check-label"><input type="checkbox" id="acesOnlyModCheck"> <span id="t_acesOnlyMod">仅看已修改</span></label>
+              <label class="check-label"><input type="checkbox" id="acesPinModCheck"> <span id="t_acesPinMod">已修改置顶</span></label>
               <button class="small" id="btnAcesToggleAll">折叠/展开全部</button>
             </div>
             <div class="blk-chips" id="acesSectionChips"></div>
@@ -407,8 +407,8 @@ export function renderPanelHtml(): string {
             <div class="blk-row">
               <input id="wpSearchInput" type="text" placeholder="搜索中文含义 / 参数名（如 训练费、维修、改装件、trainCost、repairCost）...">
               <select id="wpBlockSelect" style="max-width:240px"><option value="">全部数据块</option></select>
-              <label class="check-label"><input type="checkbox" id="wpOnlyModCheck"> 仅看已修改</label>
-              <label class="check-label"><input type="checkbox" id="wpPinModCheck"> 已修改置顶</label>
+              <label class="check-label"><input type="checkbox" id="wpOnlyModCheck"> <span id="t_wpOnlyMod">仅看已修改</span></label>
+              <label class="check-label"><input type="checkbox" id="wpPinModCheck"> <span id="t_wpPinMod">已修改置顶</span></label>
               <button class="small" id="btnWpToggleAll">折叠/展开全部</button>
               <span class="badge info" id="wpSourceBadge">-</span>
             </div>
@@ -515,7 +515,7 @@ export function renderPanelHtml(): string {
     <h3 id="wpkTitle">跨车武器 / 导弹替换选择器</h3>
     <p id="wpkCurrent" class="mono" style="margin-bottom:8px;font-size:11px;word-break:break-all"></p>
     <div style="display:flex;gap:8px;margin-bottom:8px;align-items:center">
-      <input id="wpkSearch" type="text" placeholder="搜索全游任意武器/导弹/航弹/火炮（如 aim_120、rvv_sd、pl_12、fab_5000、125mm、gau_8）..." style="flex:1">
+      <input id="wpkSearch" type="text" placeholder="搜索全游任意武器中英文名或路径（如 霹雳-12、阿姆拉姆、aim_120、rvv_sd、FAB-5000、125mm）..." style="flex:1">
       <label class="check-label" style="white-space:nowrap" title="勾选后将本文件内所有使用相同原武器的挂架/槽位一并替换"><input type="checkbox" id="wpkReplaceAllSame" checked> 同步替换同款 (<span id="wpkSameCount">1</span>)</label>
     </div>
     <div class="blk-chips" id="wpkCategoryChips" style="margin-bottom:8px"></div>
@@ -543,6 +543,8 @@ const DOMAIN_LABELS = {
   aircraft: ['固定翼飞机', 'Fixed-Wing Aircraft'],
   helicopter: ['直升机', 'Helicopter'],
   naval: ['水面载具', 'Naval Vessel'],
+  weapon: ['武器 / 弹药', 'Weapon / Ordnance'],
+  sensor: ['雷达 / 传感器', 'Radar / Sensor'],
 };
 
 const PARAM_META_LOWER = Object.create(null);
@@ -1002,6 +1004,7 @@ function detectVehicleDomain(unitClass, blkPath) {
   const cls = String(unitClass || '').toLowerCase();
   const bp = String(blkPath || '').toLowerCase();
   if (bp.includes('/weapons/') || bp.startsWith('gamedata/weapons/')) return 'weapon';
+  if (bp.includes('/sensors/') || bp.startsWith('gamedata/sensors/')) return 'sensor';
   if (cls.includes('helicopter') || cls.includes('heli')) return 'helicopter';
   // Check ground BEFORE naval so exp_tank_destroyer never matches naval destroyer!
   if (cls.includes('tank') || cls.includes('spaa') || cls.includes('wheeled') || cls.includes('ground') || cls.includes('human') || bp.includes('/tankmodels/')) {
@@ -1301,6 +1304,8 @@ const UI_TEXT = {
     modalCancel: '取消', modalOk: '确认执行',
     unsavedTitle: '存在未保存修改',
     unsavedMsg: '当前载具存在未保存的参数修改，切换载具将丢弃这些未保存内容。确定继续切换吗？',
+    copyUrlBtn: '外置浏览器地址', batchBtn: '批量操作',
+    onlyModBlk: '仅看已修改', pinModBlk: '已修改置顶', allSections: '全部分区', swapWep: '🔄 换武器',
   },
   en: {
     title: 'WT-Offline Vehicle Parameter Editor',
@@ -1322,6 +1327,8 @@ const UI_TEXT = {
     modalCancel: 'Cancel', modalOk: 'Confirm',
     unsavedTitle: 'Unsaved Changes',
     unsavedMsg: 'The current vehicle has unsaved edits. Switching vehicles will discard them. Continue?',
+    copyUrlBtn: 'Browser URL', batchBtn: 'Batch Ops',
+    onlyModBlk: 'Modified Only', pinModBlk: 'Pin Modified', allSections: 'All Sections', swapWep: '🔄 Swap',
   },
 };
 
@@ -1369,6 +1376,13 @@ function applyUiLanguage() {
   document.getElementById('countrySelect').options[0].textContent = t('allCountries');
   document.getElementById('classSelect').options[0].textContent = t('allClasses');
   document.getElementById('rankSelect').options[0].textContent = t('allRanks');
+  document.getElementById('btnCopyUrl').textContent = t('copyUrlBtn');
+  document.getElementById('btnBatchModal').textContent = t('batchBtn');
+  document.getElementById('t_acesOnlyMod').textContent = t('onlyModBlk');
+  document.getElementById('t_acesPinMod').textContent = t('pinModBlk');
+  document.getElementById('t_wpOnlyMod').textContent = t('onlyModBlk');
+  document.getElementById('t_wpPinMod').textContent = t('pinModBlk');
+  if (typeof updatePrivateWeaponsBtn === 'function') updatePrivateWeaponsBtn();
   setDirty(isDirty);
 }
 const pageSize = 60;
@@ -1447,7 +1461,14 @@ function parseSingleVal(rawStr, type) {
     return s === 'true' || s === '1' || s === 'yes';
   }
   if (type === 'string' || type === 'int64') return String(rawStr);
-  if (type === 'color') return Math.trunc(Number(rawStr)) >>> 0;
+  if (type === 'color') {
+    const parts = String(rawStr).split(/[,\\s]+/).filter(Boolean).map((x) => Number(x));
+    if (parts.length === 4 && parts.every((n) => Number.isFinite(n))) {
+      return parts.map((n) => Math.max(0, Math.min(255, Math.trunc(n))));
+    }
+    const n = Number(rawStr);
+    return Number.isFinite(n) ? (Math.trunc(n) >>> 0) : NaN;
+  }
   const nums = String(rawStr).split(/[,\\s]+/).filter(Boolean).map((x) => Number(x));
   return type.startsWith('ipoint') ? nums.map((n) => Math.trunc(n)) : nums;
 }
@@ -1680,7 +1701,7 @@ function renderEditor() {
   document.getElementById('editorContent').style.display = 'flex';
 
   const v = currentDetail;
-  const domain = detectVehicleDomain(v.unitClass, acesCurrentBlkPath);
+  const domain = detectVehicleDomain(v.unitClass, v.defaultAcesTarget || '');
   const dLabel = DOMAIN_LABELS[domain] || DOMAIN_LABELS.ground;
 
   document.getElementById('vehName').textContent = (lang === 'zh' ? v.nameZh : v.nameEn) + ' (' + v.nameEn + ')';
@@ -1698,7 +1719,14 @@ function renderEditor() {
   document.getElementById('vehTags').innerHTML = tags.join('');
 
   const sel = document.getElementById('acesFileSelect');
-  const files = [...new Set([...(v.availableAcesBlks || []), ...draftAcesByFile.keys()])];
+  const seenFiles = new Set();
+  const files = [];
+  for (const f of [...(v.availableAcesBlks || []), ...draftAcesByFile.keys()]) {
+    const low = String(f).toLowerCase();
+    if (!low || seenFiles.has(low)) continue;
+    seenFiles.add(low);
+    files.push(f);
+  }
   if (files.length === 0 && v.defaultAcesTarget) files.push(v.defaultAcesTarget);
   sel.innerHTML = files.map((f) => '<option value="' + esc(f) + '"' + (f.toLowerCase() === acesCurrentBlkPath.toLowerCase() ? ' selected' : '') + '>' + esc(f) + '</option>').join('');
   document.getElementById('acesManualPath').value = acesCurrentBlkPath;
@@ -1773,13 +1801,15 @@ async function loadCommonPhysBundle() {
 }
 
 function renderCommonPhysView() {
+  const tabEl = document.getElementById('tabCommonPhys');
+  const prevScroll = tabEl ? tabEl.scrollTop : 0;
   const container = document.getElementById('commonPhysContainer');
   if (!currentDetail || !commonBundle || !commonBundle.ok) {
     container.innerHTML = '<div class="section" style="text-align:center;color:var(--muted);padding:20px">未能读取该载具的 BLK 数据包，请切换到「完整载具参数」手动指定路径。</div>';
     return;
   }
 
-  const domain = detectVehicleDomain(currentDetail.unitClass, acesCurrentBlkPath);
+  const domain = detectVehicleDomain(currentDetail.unitClass, currentDetail.defaultAcesTarget || '');
   const groups = COMMON_PARAM_GROUPS[domain] || COMMON_PARAM_GROUPS.ground;
   const files = commonBundle.files || [];
 
@@ -1928,6 +1958,7 @@ function renderCommonPhysView() {
       renderCommonPhysView();
     });
   }
+  if (tabEl) tabEl.scrollTop = prevScroll;
 }
 
 async function loadAcesBlk(blkPath) {
@@ -1985,6 +2016,9 @@ function renderGroupedBlkExplorer(opts) {
   const container = document.getElementById(containerId);
   const chipsEl = document.getElementById(chipsId);
 
+  const scrollEl = container ? container.closest('.editor-body') : null;
+  const prevScroll = scrollEl ? scrollEl.scrollTop : 0;
+
   if (!inspected || !inspected.ok) {
     chipsEl.innerHTML = '';
     container.innerHTML = '<div class="section" style="text-align:center;color:var(--muted);padding:20px">未能读取目标 BLK 文件（' + esc(inspected?.error || '未加载') + '）。</div>';
@@ -1992,13 +2026,22 @@ function renderGroupedBlkExplorer(opts) {
     return;
   }
 
-  const combined = inspected.params.map((p) => {
-    const desc = describeParam(p);
-    const sec = classifyParamSection(p, rules);
-    const isPriority = PRIORITY_SET.has(p.name.toLowerCase());
-    return { ...p, zh: desc.zh, effect: desc.effect, sec, isPriority };
-  });
-  const existingKeys = new Set(combined.map((p) => paramKey(p.pathStr, p.name)));
+  // Cache pre-described/classified params & block summary map per (inspected, rules) for snappy search/filter/paging
+  if (!inspected._cache || inspected._cache.rules !== rules) {
+    inspected._cache = {
+      rules,
+      baseCombined: inspected.params.map((p) => {
+        const desc = describeParam(p);
+        const sec = classifyParamSection(p, rules);
+        const isPriority = PRIORITY_SET.has(p.name.toLowerCase());
+        return { ...p, zh: desc.zh, effect: desc.effect, sec, isPriority };
+      }),
+      existingKeys: new Set(inspected.params.map((p) => paramKey(p.pathStr, p.name))),
+      blockSummaryMap: buildBlockSummaryMap(inspected.params),
+    };
+  }
+  const combined = [...inspected._cache.baseCombined];
+  const existingKeys = inspected._cache.existingKeys;
   for (const [k, op] of overridesMap.entries()) {
     if (!existingKeys.has(k)) {
       const p = {
@@ -2028,7 +2071,7 @@ function renderGroupedBlkExplorer(opts) {
   for (const p of baseFiltered) {
     secCounts.set(p.sec.id, (secCounts.get(p.sec.id) || 0) + 1);
   }
-  let chipsHtml = '<span class="chip' + (sectionFilter === '' ? ' active' : '') + '" data-sec="">全部分区 (' + baseFiltered.length + ')</span>';
+  let chipsHtml = '<span class="chip' + (sectionFilter === '' ? ' active' : '') + '" data-sec="">' + esc(t('allSections')) + ' (' + baseFiltered.length + ')</span>';
   for (const rule of rules) {
     const cnt = secCounts.get(rule.id) || 0;
     if (cnt === 0 && sectionFilter !== rule.id) continue;
@@ -2078,7 +2121,7 @@ function renderGroupedBlkExplorer(opts) {
   });
 
   const isSharedWeaponBlk = Boolean(inspected.blkPath && inspected.blkPath.toLowerCase().includes('/weapons/'));
-  const blockSummaryMap = buildBlockSummaryMap(inspected.params);
+  const blockSummaryMap = inspected._cache.blockSummaryMap;
   let html = '';
   if (isSharedWeaponBlk) {
     if (privateWeaponsEnabled) {
@@ -2142,12 +2185,15 @@ function renderGroupedBlkExplorer(opts) {
         const displayVal = formatBlkVal(curVal, p.type, p.repeated);
         const inputType = (!p.repeated && (p.type === 'int' || p.type === 'real')) ? 'number' : 'text';
         const stepAttr = p.type === 'real' ? ' step="any"' : p.type === 'int' ? ' step="1"' : '';
-        const isWeaponBlkField = !p.repeated && p.type === 'string' && p.name.toLowerCase() === 'blk'
-          && (String(curVal || p.value || '').toLowerCase().includes('gamedata/weapons/') || (p.pathStr || '').toLowerCase().includes('weapon'));
+        const valLower = String(curVal || p.value || '').trim().replace(/\\\\/g, '/').toLowerCase();
+        const pathLowerForWep = (p.pathStr || '').toLowerCase();
+        const isPresetRef = valLower.includes('/weaponpresets/') || pathLowerForWep.includes('weapon_presets');
+        const isWeaponBlkField = !p.repeated && p.type === 'string' && p.name.toLowerCase() === 'blk' && !isPresetRef
+          && (valLower.includes('gamedata/weapons/') || pathLowerForWep.includes('commonweapons') || pathLowerForWep.includes('weaponslots') || /^weapon(\\[\\d+\\])?$/.test(pathLowerForWep));
         if (isWeaponBlkField) {
           inputHtml = '<div style="display:flex;gap:4px;align-items:center">'
             + '<input class="mono" style="flex:1;min-width:0" type="text" data-bi="' + idx + '" value="' + esc(displayVal) + '">'
-            + '<button class="small" style="white-space:nowrap" data-pickwep="' + idx + '" title="从全游武器库选择任意导弹/航弹/火炮替换">🔄 换武器</button>'
+            + '<button class="small" style="white-space:nowrap" data-pickwep="' + idx + '" title="从全游武器库选择任意导弹/航弹/火炮替换">' + esc(t('swapWep')) + '</button>'
             + '</div>';
         } else {
           inputHtml = '<input class="mono" type="' + inputType + '"' + stepAttr + ' data-bi="' + idx + '" value="' + esc(displayVal) + '">';
@@ -2160,8 +2206,8 @@ function renderGroupedBlkExplorer(opts) {
         + (p.repeated ? '<span class="multi-tag">列表 ×' + p.count + '</span>' : '')
         + '</div></td>'
         + '<td><div class="param-effect">' + esc(p.effect) + '</div></td>'
-        + '<td>' + inputHtml + '<div class="stock-val mono">原值: ' + esc(stockStr) + '</div></td>'
-        + '<td>' + (changed ? '<button class="small danger" data-brevert="' + idx + '">↺ 还原</button>' : '<span style="color:var(--muted);font-size:11px">原版</span>') + '</td>'
+        + '<td>' + inputHtml + '<div class="stock-val mono">' + esc(t('stockValPrefix')) + esc(stockStr) + '</div></td>'
+        + '<td>' + (changed ? '<button class="small danger" data-brevert="' + idx + '">' + esc(t('revert')) + '</button>' : '<span style="color:var(--muted);font-size:11px">' + esc(t('stock')) + '</span>') + '</td>'
         + '</tr>';
     }
     html += '</tbody></table></details>';
@@ -2201,6 +2247,7 @@ function renderGroupedBlkExplorer(opts) {
       onMutate();
     });
   }
+  if (scrollEl) scrollEl.scrollTop = prevScroll;
 }
 
 function renderAcesBlkView() {
@@ -2335,10 +2382,12 @@ document.getElementById('btnAddCustomAces').addEventListener('click', () => {
   if (!n || !v) { showToast('请填写参数名与数值', 'err'); return; }
   const pathArr = p ? p.split('/').map((s) => s.trim()).filter(Boolean) : [];
   const parsed = parseSingleVal(v, t);
+  if (!isValidParsedBlkValue(parsed)) { showToast('数值格式无效，请检查后重试', 'err'); return; }
   const ovMap = getOrCreateAcesFileMap(acesCurrentBlkPath);
   ovMap.set(paramKey(pathArr.join('/'), n), { path: pathArr, name: n, type: t, value: parsed });
   document.getElementById('customAcesName').value = '';
   document.getElementById('customAcesVal').value = '';
+  setDirty(true);
   updateModSummaryBadges();
   renderAcesBlkView();
 });
@@ -2526,6 +2575,7 @@ document.getElementById('btnPrivateWeapons').addEventListener('click', async () 
     updatePrivateWeaponsBtn();
     await loadList(false);
     if (currentDetail && activeTab === 'commonPhys') renderCommonPhysView();
+    if (currentDetail && activeTab === 'aces') renderAcesBlkView();
     showToast(
       lang === 'zh'
         ? (privateWeaponsEnabled
@@ -2611,8 +2661,12 @@ async function loadWeaponCatalogList() {
   }
   listEl.innerHTML = res.items.map((w) => {
     const catLabel = WPK_CAT_LABELS[w.category] || w.category;
+    const locTitle = lang === 'zh' ? (w.nameZh || w.nameEn || '') : (w.nameEn || w.nameZh || '');
+    const titleHtml = locTitle
+      ? ('<span>' + esc(locTitle) + '</span> <span class="mono" style="color:var(--accent);font-size:11px;font-weight:400">' + esc(w.name) + '</span>')
+      : ('<span class="mono" style="color:var(--accent)">' + esc(w.name) + '</span>');
     return '<div class="veh-item" data-wpkpath="' + esc(w.path) + '" style="padding:7px 10px">'
-      + '<div class="veh-title"><span class="mono" style="color:var(--accent)">' + esc(w.name) + '</span><span class="badge" style="font-size:10px">' + esc(catLabel) + '</span></div>'
+      + '<div class="veh-title"><span style="display:flex;gap:6px;align-items:baseline;flex-wrap:wrap">' + titleHtml + '</span><span class="badge" style="font-size:10px">' + esc(catLabel) + '</span></div>'
       + '<div class="veh-sub mono" style="font-size:11px">' + esc(w.path) + '</div>'
       + '</div>';
   }).join('');
@@ -2670,10 +2724,10 @@ document.getElementById('btnCopyUrl').addEventListener('click', async () => {
 const batchModal = document.getElementById('batchModal');
 function getCurrentFilterPayload() {
   return {
-    q: document.getElementById('searchInput').value.trim(),
-    country: document.getElementById('countryFilter').value,
-    unitClass: document.getElementById('classFilter').value,
-    rank: document.getElementById('rankFilter').value,
+    q: document.getElementById('qInput').value.trim(),
+    country: document.getElementById('countrySelect').value,
+    unitClass: document.getElementById('classSelect').value,
+    rank: document.getElementById('rankSelect').value,
     onlyModified: document.getElementById('onlyModCheck').checked,
   };
 }
@@ -2690,7 +2744,7 @@ async function runBatchAction(action, labelZh, labelEn) {
   const filter = getCurrentFilterPayload();
   const rewardFactor = Number(document.getElementById('batchRewardFactor').value) || 2;
   batchModal.classList.remove('open');
-  const ok = await showConfirmModal(
+  const ok = await openConfirmModal(
     lang === 'zh' ? '确认批量操作' : 'Confirm Batch Operation',
     lang === 'zh'
       ? ('确定要对当前筛选结果执行「' + labelZh + '」吗？')

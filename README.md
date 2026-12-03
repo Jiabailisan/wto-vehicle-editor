@@ -12,9 +12,10 @@
 - 提供两个游戏内入口：在「模式选择」底栏点击 **「载具参数修改器」**（与 `official.map-selector` 兼容），或在车库槽位/科技树中 **右键任意载具 ›「载具参数修改」** 直达并自动选中该载具。
 - 支持按名称、ID、国家、兵种、等级（Rank I–IX）及修改状态筛选载具，支持中英文界面切换。
 - **常用经济与分房权重**：修改科技树等级、街机/历史/全真/陆战对地分房权重（含 `mrank ↔ BR` 换算）、研发点、银狮/金鹰价、收益倍率、维修费及免费维修次数。
-- **私有武器 BLK 自动克隆（防共享污染）**：默认开启，修改某辆车的火炮/机炮/导弹 BLK 时自动为当前载具克隆专属私有文件并重定向引用，不污染其他装备同款武器的载具或 AI；还原单车、关闭开关或卸载时自动清理零残留。
-- **完整载具参数 / 完整经济分房参数**：读取 `aces.vromfs.bin`（含机体、气动 FM 与炮弹/导弹武器 BLK）及 `char.vromfs.bin -> config/wpcost.blk` 中的全部参数，按陆/空/直/海四类精准分区展示，提供全游 98%+ 上下文中文参数释义与修改效果说明。
-- 支持**批量操作**（按当前筛选条件一键 0 维修费、自定义收益倍率、1 银狮购车/0 研发、批量还原）、`Ctrl+S` 快捷保存、一键复制外置浏览器地址、JSON 导入/导出、单车还原与全部还原；所有配置保存在独立模组存储中（不修改 `profile.blk`），自动生成客户端增量 `.blk.patch.jsonc` 补丁。
+- **私有武器 BLK 自动克隆（防共享污染）**：默认开启，修改某辆车的火炮/机炮/导弹/航弹 BLK 时自动为当前载具克隆专属私有文件并重定向引用（兼容现代 `WeaponSlots` 与老式 `weaponPresets`），不污染其他装备同款武器的载具或 AI；还原单车、关闭开关或卸载时自动清理零残留。
+- **跨车武器 / 导弹替换选择器**：在「完整载具参数」的武器 `blk` 字段旁提供「🔄 换武器」按钮，支持按中英文名搜索全游 4,600+ 款导弹、航弹、航炮、陆战炮、舰炮与吊舱并一键批量替换同款槽位，替换后可直接继续微调新武器的私有克隆参数。
+- **完整载具参数 / 完整经济分房参数**：读取 `aces.vromfs.bin`（含机体、气动 FM、全部武器/导弹/航弹及雷达/RWR 传感器 BLK）及 `char.vromfs.bin -> config/wpcost.blk` 中的全部参数，按陆/空/直/海/武器/传感器六类精准分区展示，提供全游 98%+ 上下文中文参数释义、子块身份摘要标签与「已修改置顶」开关。
+- 支持**批量操作**（按当前筛选条件一键 0 维修费、自定义收益倍率、1 银狮购车/0 研发、批量还原）、`Ctrl+S` 快捷保存、一键复制外置浏览器地址、CEF 安全备份导出（直存 `backups/` 目录或复制 JSON）与粘贴/文件导入、单车还原与全部还原；所有配置保存在独立模组存储中（不修改 `profile.blk`），自动生成客户端增量 `.blk.patch.jsonc` 补丁。
 
 ## 安装与使用
 
@@ -30,9 +31,10 @@
 - Provides two in-game entry points: a **Vehicle Editor** button in Mode Selection (compatible with `official.map-selector`), and a **Vehicle Parameter Editor** item in the vehicle right-click context menu (slotbar & tech tree) that opens directly with that vehicle selected.
 - Filter vehicles by name, ID, country, class, rank (Rank I–IX), or modified status, with `EN / 中文` UI toggle.
 - **Common Economy & BR**: edit tech tree rank, AB/RB/SB/Ground-RB BR (`mrank ↔ BR` conversion), RP/SL/GE costs, reward multipliers, repair costs, and free repairs.
-- **Common Vehicle Params & Private Weapon Cloning**: grouped by Ground, Fixed-Wing, Helicopter, and Naval with unit conversions; weapon/shell/missile BLK edits are automatically cloned to a vehicle-private path (configurable toggle) so other vehicles and AI sharing the same gun remain unaffected, with automatic orphan cleanup.
-- **Full Vehicle BLK / Full `wpcost.blk`**: inspect and edit all parameters from `aces.vromfs.bin` (unit hull, FM, and weapon/shell/missile BLKs) and `char.vromfs.bin -> config/wpcost.blk`, with 4-domain section grouping and 98%+ context-aware parameter descriptions.
-- Supports **Batch Operations** (zero repair, custom reward multiplier, 1 SL / 0 RP, and batch reset on filtered vehicles), `Ctrl+S` quick save, external browser URL copy, JSON export/import, and per-vehicle or full reset, stored in isolated mod storage without modifying `profile.blk`.
+- **Common Vehicle Params & Private Weapon Cloning**: grouped by Ground, Fixed-Wing, Helicopter, and Naval with unit conversions; weapon/shell/missile/bomb BLK edits are automatically cloned to a vehicle-private path (supporting both `WeaponSlots` and legacy `weaponPresets`) so other vehicles and AI sharing the same weapon remain unaffected, with automatic orphan cleanup.
+- **Universal Weapon / Missile Replacement Picker**: swap any weapon `blk` slot across 4,600+ weapons/missiles/bombs/guns with bilingual search and batch same-slot replacement, seamlessly integrated with private weapon cloning.
+- **Full Vehicle BLK / Full `wpcost.blk`**: inspect and edit all parameters from `aces.vromfs.bin` (unit hull, FM, weapons/ordnance, and radar/RWR sensors) and `char.vromfs.bin -> config/wpcost.blk`, with 6-domain section grouping (Ground / Aircraft / Helicopter / Naval / Weapon / Sensor), smart sub-block labels, pin-modified toggle, and 98%+ context-aware descriptions.
+- Supports **Batch Operations** (zero repair, custom reward multiplier, 1 SL / 0 RP, and batch reset on filtered vehicles), `Ctrl+S` quick save, external browser URL copy, CEF-safe JSON export (`backups/` disk save or clipboard) & paste/file import, and per-vehicle or full reset, stored in isolated mod storage without modifying `profile.blk`.
 
 ## Installation & Usage
 
