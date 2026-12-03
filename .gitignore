@@ -1,0 +1,7 @@
+.DS_Store
+Thumbs.db
+*.tmp
+*.bak
+*.swp
+node_modules/
+client/packs/aces.vromfs.bin/

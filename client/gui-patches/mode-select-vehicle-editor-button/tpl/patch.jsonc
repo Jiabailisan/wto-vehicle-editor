@@ -1,0 +1,20 @@
+// Adds a "Vehicle Editor" button to the Game Mode Select bottom-right navigation bar.
+{
+  "id": "jiabailisan-vehicle-editor/mode-select-button-tpl",
+  "title": "Add Vehicle Editor button to GameModeSelect template",
+  "features": [
+    "In-Game Vehicle Parameter Editor"
+  ],
+  "variants": [
+    {
+      "written_for": "2.61.0.58",
+      "file": "gui/gamemodeselect/gamemodeselect.tpl",
+      "edits": [
+        {
+          "find": "find-nav-right.tpl",
+          "replace": "replace-nav-right.tpl"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+// In-game Vehicle Parameter Editor Mod for WTOffline.
+// Adds an in-game editor entry in the Mode Selection screen and serves a local web panel
+// to inspect and edit vehicle economy, BR/mrank, repair, reward multipliers, and custom BLK
+// performance parameters with automatic incremental BLK patch generation.
+{
+  "format": 1,
+  "id": "jiabailisan.vehicle-editor",
+  "name": {
+    "zh-CN": "游戏内载具参数修改器",
+    "en": "In-Game Vehicle Parameter Editor"
+  },
+  "version": "1.0.0",
+  "author": "Jiabailisan",
+  "description": {
+    "zh-CN": "在游戏内提供可视化载具参数编辑器，支持搜索与修改全部载具的常用经济/分房权重、四大载具类型常用物理与武器参数（自动换算装填秒数/射速/吨位/倍率/推力）以及完整的 aces.vromfs.bin 与 wpcost.blk 原始参数。",
+    "en": "In-game visual vehicle parameter editor supporting common economy/BR, curated 4-domain physical & weapon parameters with live unit conversions, and full aces.vromfs.bin / wpcost.blk inspection with automatic incremental BLK patch generation."
+  },
+  "api_version": "0.1-experimental",
+  "game_versions": ["2.61.0.*"]
+}

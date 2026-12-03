@@ -1,0 +1,1806 @@
+/**
+ * Self-contained offline HTML/CSS/JS panel for the In-Game Vehicle Parameter Editor.
+ * Zero external CDN dependencies and zero native `alert`/`confirm`/`prompt` calls
+ * (which can freeze War Thunder's embedded Chromium browser).
+ */
+import {
+  COMMON_PARAM_GROUPS,
+  CONTEXT_PARAM_META,
+  DOMAIN_SECTION_RULES,
+  PARAM_META_EXACT,
+  PRIORITY_PARAM_NAMES,
+  WPCOST_SECTION_RULES,
+} from './param-i18n.ts';
+
+export function renderPanelHtml(): string {
+  const paramMetaJson = JSON.stringify(PARAM_META_EXACT);
+  const contextMetaJson = JSON.stringify(CONTEXT_PARAM_META);
+  const priorityJson = JSON.stringify(PRIORITY_PARAM_NAMES);
+  const domainSectionsJson = JSON.stringify(DOMAIN_SECTION_RULES);
+  const commonGroupsJson = JSON.stringify(COMMON_PARAM_GROUPS);
+  const wpcostSectionsJson = JSON.stringify(WPCOST_SECTION_RULES);
+
+  return `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WT-Offline 载具参数修改器 / Vehicle Parameter Editor</title>
+<style>
+  :root {
+    --bg: #0f141b;
+    --panel: #161d26;
+    --panel-2: #1c2531;
+    --border: #2a3647;
+    --text: #e6edf5;
+    --muted: #8fa1b8;
+    --accent: #e0a83b;
+    --accent-dim: rgba(224, 168, 59, 0.16);
+    --ok: #3fb950;
+    --danger: #f85149;
+    --info: #58a6ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg); color: var(--text);
+    font-family: "Segoe UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    font-size: 13px;
+  }
+  .app { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 9px 16px; background: #131a23; border-bottom: 1px solid var(--border);
+    gap: 12px; flex-shrink: 0;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand h1 { margin: 0; font-size: 15px; font-weight: 600; }
+  .badge {
+    display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 999px;
+    font-size: 11px; font-weight: 600; background: var(--panel-2); color: var(--muted);
+    border: 1px solid var(--border);
+  }
+  .badge.accent { background: var(--accent-dim); color: var(--accent); border-color: rgba(224,168,59,0.45); }
+  .badge.info { background: rgba(88,166,255,0.14); color: #8cc4ff; border-color: rgba(88,166,255,0.35); }
+  .badge.domain { background: rgba(63,185,80,0.15); color: #6ee787; border-color: rgba(63,185,80,0.4); }
+  .header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  button, select, input {
+    font: inherit; color: var(--text); background: var(--panel-2);
+    border: 1px solid var(--border); border-radius: 5px; padding: 5px 9px; outline: none;
+  }
+  input:focus, select:focus { border-color: var(--accent); }
+  button { cursor: pointer; transition: background 0.12s, border-color 0.12s; }
+  button:hover { background: #243040; border-color: #3d4f66; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.primary { background: var(--accent); color: #11161d; border-color: var(--accent); font-weight: 600; }
+  button.primary:hover { background: #eab74f; }
+  button.danger { color: #ff8e88; border-color: rgba(248,81,73,0.4); }
+  button.danger:hover { background: rgba(248,81,73,0.16); }
+  button.small { padding: 3px 8px; font-size: 12px; }
+
+  .main { display: grid; grid-template-columns: 330px 1fr; flex: 1; min-height: 0; }
+  .sidebar {
+    display: flex; flex-direction: column; border-right: 1px solid var(--border);
+    background: var(--panel); min-height: 0;
+  }
+  .filters { padding: 10px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 7px; }
+  .filter-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .filter-row-3 { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; align-items: center; }
+  .check-label { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); cursor: pointer; user-select: none; }
+  .list-meta {
+    padding: 6px 10px; font-size: 11px; color: var(--muted);
+    display: flex; justify-content: space-between; border-bottom: 1px solid var(--border);
+  }
+  .vehicle-list { flex: 1; overflow-y: auto; padding: 6px; }
+  .veh-item {
+    padding: 8px 9px; border-radius: 6px; border: 1px solid transparent;
+    cursor: pointer; margin-bottom: 4px; background: rgba(255,255,255,0.015);
+  }
+  .veh-item:hover { background: var(--panel-2); border-color: var(--border); }
+  .veh-item.active { background: var(--accent-dim); border-color: var(--accent); }
+  .veh-title { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-weight: 600; }
+  .veh-sub { display: flex; justify-content: space-between; gap: 6px; margin-top: 3px; font-size: 11px; color: var(--muted); }
+  .mono { font-family: Consolas, "Cascadia Code", monospace; }
+  .mod-dot {
+    display: inline-block; padding: 1px 6px; border-radius: 4px;
+    background: rgba(63,185,80,0.18); color: var(--ok); font-size: 10px; font-weight: 600;
+  }
+  .pager {
+    padding: 7px 10px; border-top: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center; font-size: 12px;
+  }
+
+  .editor-pane { display: flex; flex-direction: column; min-height: 0; background: var(--bg); }
+  .empty-state { margin: auto; text-align: center; color: var(--muted); max-width: 480px; padding: 24px; }
+  .editor-header {
+    padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+  }
+  .editor-header h2 { margin: 0 0 4px; font-size: 16px; }
+  .tags { display: flex; gap: 6px; flex-wrap: wrap; }
+  .quick-bar {
+    padding: 7px 16px; background: #131a23; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
+  }
+  .tabs {
+    display: flex; gap: 4px; padding: 7px 16px 0; background: #131a23;
+    border-bottom: 1px solid var(--border);
+  }
+  .tab-btn {
+    border-radius: 6px 6px 0 0; border-bottom: none; padding: 7px 13px;
+    background: transparent; color: var(--muted);
+  }
+  .tab-btn.active { background: var(--bg); color: var(--accent); border-color: var(--border); font-weight: 600; }
+  .editor-body { flex: 1; overflow-y: auto; padding: 12px 16px; min-height: 0; }
+
+  .section {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+    padding: 11px 13px; margin-bottom: 11px;
+  }
+  .section h3 {
+    margin: 0 0 9px; font-size: 13px; color: var(--accent);
+    display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+  }
+  .field-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 9px; }
+  .field { background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; }
+  .field.changed { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(224,168,59,0.25); }
+  .field label { display: flex; justify-content: space-between; align-items: center; font-size: 12px; margin-bottom: 5px; }
+  .field .key { font-size: 10px; color: var(--muted); }
+  .field-input-row { display: flex; align-items: center; gap: 6px; }
+  .field-input-row input { width: 100%; }
+  .br-pill {
+    min-width: 56px; text-align: center; padding: 4px 6px; border-radius: 4px;
+    background: #10161e; border: 1px solid var(--border); color: var(--accent);
+    font-weight: 600; font-size: 12px;
+  }
+  .base-hint { font-size: 11px; color: var(--muted); margin-top: 4px; display: flex; justify-content: space-between; }
+
+  /* Grouped Section BLK Explorer */
+  .blk-toolbar {
+    display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
+  }
+  .blk-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .blk-row input[type="text"] { flex: 1; min-width: 180px; }
+  .blk-chips { display: flex; gap: 5px; flex-wrap: wrap; }
+  .chip {
+    padding: 3px 9px; border-radius: 999px; font-size: 11px; background: var(--panel-2);
+    border: 1px solid var(--border); color: var(--muted); cursor: pointer; user-select: none;
+  }
+  .chip:hover, .chip.active { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+
+  .blk-section {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+    margin-bottom: 10px; overflow: hidden;
+  }
+  .blk-section > summary {
+    list-style: none; cursor: pointer; padding: 9px 13px; background: #141c26;
+    border-bottom: 1px solid var(--border); display: flex; justify-content: space-between;
+    align-items: center; gap: 10px; user-select: none;
+  }
+  .blk-section > summary::-webkit-details-marker { display: none; }
+  .blk-section:not([open]) > summary { border-bottom: none; }
+  .sec-title { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--accent); font-size: 13px; }
+  .sec-title .sec-en { color: var(--muted); font-weight: 400; font-size: 11px; }
+  .sec-arrow { display: inline-block; width: 12px; color: var(--muted); font-size: 11px; transition: transform 0.12s; }
+  .blk-section[open] .sec-arrow { transform: rotate(90deg); }
+
+  .blk-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .blk-table th, .blk-table td {
+    border-bottom: 1px solid rgba(42,54,71,0.6); padding: 6px 9px; text-align: left; vertical-align: middle;
+    word-break: break-word;
+  }
+  .blk-table tr:last-child td { border-bottom: none; }
+  .blk-table th { background: #121821; font-size: 11px; color: var(--muted); font-weight: 600; }
+  .blk-table tr.subblock-row td {
+    background: #121a24; color: #9db4ce; font-size: 11px; font-weight: 600; padding: 4px 10px;
+    border-top: 1px solid rgba(42,54,71,0.9); border-bottom: 1px solid rgba(42,54,71,0.8);
+  }
+  .blk-table tr.changed { background: rgba(224,168,59,0.09); }
+  .blk-table tr.changed td:first-child { border-left: 3px solid var(--accent); }
+  .blk-table input, .blk-table select { width: 100%; padding: 4px 6px; font-size: 12px; }
+  .param-zh { font-weight: 600; color: var(--text); font-size: 12.5px; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  .star-tag {
+    display: inline-block; padding: 0px 5px; border-radius: 3px; font-size: 10px; font-weight: 600;
+    background: rgba(224,168,59,0.2); color: var(--accent); border: 1px solid rgba(224,168,59,0.45);
+  }
+  .param-key { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .param-effect { font-size: 11.5px; color: #b7c8dc; line-height: 1.45; }
+  .type-tag {
+    display: inline-block; padding: 1px 5px; border-radius: 4px; font-size: 10px;
+    background: #10161e; border: 1px solid var(--border); color: #8cc4ff; margin-left: 4px;
+  }
+  .multi-tag {
+    display: inline-block; padding: 1px 5px; border-radius: 4px; font-size: 10px; margin-left: 4px;
+    background: rgba(224,168,59,0.15); border: 1px solid rgba(224,168,59,0.4); color: var(--accent);
+  }
+  .shared-tag {
+    display: inline-block; padding: 1px 5px; border-radius: 4px; font-size: 10px; margin-left: 4px;
+    background: rgba(248,81,73,0.14); border: 1px solid rgba(248,81,73,0.4); color: #ff9f9a;
+    cursor: help;
+  }
+  .dirty-pill {
+    display: none; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+    background: rgba(224,168,59,0.18); color: var(--accent); border: 1px solid rgba(224,168,59,0.5);
+  }
+  .dirty-pill.show { display: inline-flex; align-items: center; }
+  .stock-val { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .blk-pager {
+    display: flex; justify-content: space-between; align-items: center; padding: 8px 12px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+    font-size: 12px; color: var(--muted); margin-top: 8px;
+  }
+  .footer-bar {
+    padding: 9px 16px; background: var(--panel); border-top: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+  }
+  .toast {
+    position: fixed; right: 18px; bottom: 56px; max-width: 480px;
+    padding: 10px 14px; border-radius: 7px; background: #1e2a38;
+    border: 1px solid var(--accent); color: var(--text);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.45); display: none; z-index: 50; line-height: 1.45;
+  }
+  .toast.ok { border-color: var(--ok); }
+  .toast.err { border-color: var(--danger); }
+
+  /* In-page modal (safe inside War Thunder embedded Chromium, never freezes!) */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(7, 10, 15, 0.72);
+    display: none; align-items: center; justify-content: center; z-index: 100;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal-card {
+    width: 420px; max-width: 92vw; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 10px; padding: 18px 20px; box-shadow: 0 14px 40px rgba(0,0,0,0.6);
+  }
+  .modal-card h3 { margin: 0 0 8px; font-size: 15px; color: var(--accent); }
+  .modal-card p { margin: 0 0 16px; color: var(--muted); line-height: 1.5; font-size: 13px; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <h1 id="t_title">WT-Offline 载具参数修改器</h1>
+      <span class="badge accent" id="statModified">0 辆已修改</span>
+      <span class="badge" id="statPatches">0 wpcost / 0 aces</span>
+    </div>
+    <div class="header-actions">
+      <button class="small" id="btnLang">EN / 中文</button>
+      <button class="small" id="btnExport">导出配置</button>
+      <button class="small" id="btnImport">导入配置</button>
+      <input type="file" id="importFile" accept=".json" style="display:none">
+      <button class="small danger" id="btnResetAll">全部还原</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <aside class="sidebar">
+      <div class="filters">
+        <input id="qInput" type="text" placeholder="搜索载具 ID / 中文名 / 英文名...">
+        <div class="filter-row">
+          <select id="countrySelect"><option value="">全部国家</option></select>
+          <select id="classSelect"><option value="">全部兵种</option></select>
+        </div>
+        <div class="filter-row-3">
+          <select id="rankSelect">
+            <option value="">全部等级</option>
+            <option value="1">Rank I</option><option value="2">Rank II</option>
+            <option value="3">Rank III</option><option value="4">Rank IV</option>
+            <option value="5">Rank V</option><option value="6">Rank VI</option>
+            <option value="7">Rank VII</option><option value="8">Rank VIII</option>
+            <option value="9">Rank IX</option>
+          </select>
+          <label class="check-label"><input type="checkbox" id="onlyModCheck"> <span id="t_onlyMod">仅已修改</span></label>
+          <button class="small" id="btnClearFilter">重置</button>
+        </div>
+      </div>
+      <div class="list-meta">
+        <span id="listCount">加载中...</span>
+        <span id="pageInfo">1 / 1</span>
+      </div>
+      <div class="vehicle-list" id="vehicleList"></div>
+      <div class="pager">
+        <button class="small" id="btnPrev">上一页</button>
+        <button class="small" id="btnNext">下一页</button>
+      </div>
+    </aside>
+
+    <section class="editor-pane" id="editorPane">
+      <div class="empty-state" id="emptyState">
+        <h2 style="color:var(--text);margin-top:0" id="t_emptyTitle">请从左侧选择一辆载具</h2>
+        <p id="t_emptyDesc">选中载具后将自动识别其所属大类（<strong>地面载具 / 固定翼 / 直升机 / 水面载具</strong>），按专属功能分区列出全部可修改参数，并将高频参数置顶标注。</p>
+      </div>
+
+      <div id="editorContent" style="display:none;flex-direction:column;height:100%;min-height:0">
+        <div class="editor-header">
+          <div>
+            <h2 id="vehName">-</h2>
+            <div class="tags" id="vehTags"></div>
+          </div>
+          <div class="tags" id="vehModSummary"></div>
+        </div>
+
+        <div class="quick-bar">
+          <span style="color:var(--muted);font-size:12px" id="t_presetsLabel">快捷预设:</span>
+          <button class="small" id="presetFreeRepair">0 维修费</button>
+          <button class="small" id="presetDoubleReward">2× 收益倍率</button>
+          <button class="small" id="presetCheapBuy">1 银狮购车 / 0 研发</button>
+          <button class="small" id="presetSyncBr">三模式 BR 同步为历史</button>
+        </div>
+
+        <div class="tabs">
+          <button class="tab-btn active" data-tab="wpcost" id="t_tabWpcost">常用经济与分房权重</button>
+          <button class="tab-btn" data-tab="commonPhys" id="t_tabCommonPhys">常用载具参数修改</button>
+          <button class="tab-btn" data-tab="aces" id="t_tabAces">完整载具参数</button>
+          <button class="tab-btn" data-tab="wpcostRaw" id="t_tabWpcostRaw">完整经济分房参数</button>
+        </div>
+
+        <!-- TAB 1: Friendly wpcost -->
+        <div class="editor-body" id="tabWpcost"></div>
+
+        <!-- TAB 2: Curated Common Vehicle Parameters (auto-merged across model + FM + weapons) -->
+        <div class="editor-body" id="tabCommonPhys" style="display:none">
+          <div class="blk-toolbar">
+            <div class="blk-row">
+              <span style="font-size:12px;color:var(--muted)" id="commonPhysSummary">自动提取当前载具的高频核心参数（涵盖本体、气动与主/副武器 BLK）</span>
+              <button class="small" id="btnCommonToggleAll">折叠/展开全部</button>
+            </div>
+          </div>
+          <div id="commonPhysContainer"></div>
+        </div>
+
+        <!-- TAB 3: Full aces.vromfs.bin BLK Inspector & Editor (4-Domain Grouped Sections) -->
+        <div class="editor-body" id="tabAces" style="display:none">
+          <div class="blk-toolbar">
+            <div class="blk-row">
+              <span style="color:var(--muted);font-size:12px">目标 BLK:</span>
+              <select id="acesFileSelect" style="min-width:250px;max-width:400px" class="mono"></select>
+              <input id="acesManualPath" type="text" class="mono" placeholder="自定义路径，如 gamedata/units/tankmodels/jp_type_10.blk">
+              <button class="small" id="btnLoadAcesPath">读取 BLK</button>
+              <span class="badge info" id="acesSourceBadge">-</span>
+            </div>
+            <div class="blk-row">
+              <input id="acesSearchInput" type="text" placeholder="搜索中文含义 / 英文参数名 / 块路径（如 马力、齿比、装填、推力、马赫、horsePowers）...">
+              <select id="acesBlockSelect" style="max-width:240px"><option value="">全部数据块</option></select>
+              <label class="check-label"><input type="checkbox" id="acesOnlyModCheck"> 仅看已修改</label>
+              <button class="small" id="btnAcesToggleAll">折叠/展开全部</button>
+            </div>
+            <div class="blk-chips" id="acesSectionChips"></div>
+          </div>
+
+          <div id="acesSectionsContainer"></div>
+
+          <div class="blk-pager">
+            <span id="acesParamStats">请选择载具...</span>
+            <div style="display:flex;gap:6px;align-items:center">
+              <button class="small" id="acesPrevBtn">上一页</button>
+              <span id="acesPageLabel">1 / 1</span>
+              <button class="small" id="acesNextBtn">下一页</button>
+            </div>
+          </div>
+
+          <details style="margin-top:10px" class="section">
+            <summary style="cursor:pointer;color:var(--accent);font-weight:600">+ 手动添加自定义参数（原版 BLK 中不存在的新字段）</summary>
+            <div class="blk-row" style="margin-top:8px">
+              <input id="customAcesPath" type="text" class="mono" placeholder="块路径（可留空，如 VehiclePhys/engine）">
+              <input id="customAcesName" type="text" class="mono" placeholder="参数名（如 horsePowers）">
+              <select id="customAcesType" style="width:100px">
+                <option value="real">real</option><option value="int">int</option>
+                <option value="bool">bool</option><option value="string">string</option>
+                <option value="point2">point2</option><option value="point3">point3</option>
+              </select>
+              <input id="customAcesVal" type="text" class="mono" placeholder="数值">
+              <button class="small primary" id="btnAddCustomAces">添加</button>
+            </div>
+          </details>
+        </div>
+
+        <!-- TAB 3: Full char.vromfs.bin -> config/wpcost.blk (Grouped Sections) -->
+        <div class="editor-body" id="tabWpcostRaw" style="display:none">
+          <div class="blk-toolbar">
+            <div class="blk-row">
+              <input id="wpSearchInput" type="text" placeholder="搜索中文含义 / 参数名（如 训练费、维修、改装件、trainCost、repairCost）...">
+              <select id="wpBlockSelect" style="max-width:240px"><option value="">全部数据块</option></select>
+              <label class="check-label"><input type="checkbox" id="wpOnlyModCheck"> 仅看已修改</label>
+              <button class="small" id="btnWpToggleAll">折叠/展开全部</button>
+              <span class="badge info" id="wpSourceBadge">-</span>
+            </div>
+            <div class="blk-chips" id="wpSectionChips"></div>
+          </div>
+
+          <div id="wpSectionsContainer"></div>
+
+          <div class="blk-pager">
+            <span id="wpParamStats">加载中...</span>
+            <div style="display:flex;gap:6px;align-items:center">
+              <button class="small" id="wpPrevBtn">上一页</button>
+              <span id="wpPageLabel">1 / 1</span>
+              <button class="small" id="wpNextBtn">下一页</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="footer-bar">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <span class="dirty-pill" id="dirtyPill">● 有未保存修改</span>
+            <span style="font-size:12px;color:var(--muted)" id="footerHint">保存后：服务端收益立即生效；客户端增量补丁已写入，通过启动器重启游戏后全部物理与经济参数自动生效。</span>
+          </div>
+          <div style="display:flex;gap:8px">
+            <button class="danger" id="btnResetVehicle">还原当前载具</button>
+            <button class="primary" id="btnSaveVehicle">保存并应用</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- Safe in-page confirmation modal -->
+<div class="modal-backdrop" id="confirmModal">
+  <div class="modal-card">
+    <h3 id="confirmTitle">确认操作</h3>
+    <p id="confirmMessage"></p>
+    <div class="modal-actions">
+      <button id="confirmCancel">取消</button>
+      <button class="danger" id="confirmOk">确认执行</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const API_BASE = '/mods/jiabailisan.vehicle-editor/api';
+const PARAM_META_EXACT = ${paramMetaJson};
+const CONTEXT_PARAM_META = ${contextMetaJson};
+const PRIORITY_SET = new Set(${priorityJson}.map((s) => s.toLowerCase()));
+const DOMAIN_SECTION_RULES = ${domainSectionsJson};
+const COMMON_PARAM_GROUPS = ${commonGroupsJson};
+const WPCOST_SECTION_RULES = ${wpcostSectionsJson};
+
+const DOMAIN_LABELS = {
+  ground: ['地面载具', 'Ground Vehicle'],
+  aircraft: ['固定翼飞机', 'Fixed-Wing Aircraft'],
+  helicopter: ['直升机', 'Helicopter'],
+  naval: ['水面载具', 'Naval Vessel'],
+};
+
+const PARAM_META_LOWER = Object.create(null);
+for (const [k, v] of Object.entries(PARAM_META_EXACT)) {
+  PARAM_META_LOWER[k.toLowerCase()] = v;
+}
+
+const TOKEN_ZH = {
+  max: '最大', min: '最小', hor: '水平', ver: '垂直', fwd: '前进', rev: '倒车',
+  left: '左', right: '右', up: '上', down: '下', front: '前', rear: '后', back: '后', side: '侧向',
+  near: '近距', mid: '中距', far: '远距',
+  arcade: '街机', historical: '历史', simulation: '全真',
+  gunner: '炮手', commander: '车长', loader: '装填手', driver: '驾驶员', crew: '乘员',
+  turret: '炮塔', gun: '火炮', cannon: '主炮', weapon: '武器', barrel: '炮管', breech: '炮闩',
+  drive: '驱动机构', stabilizer: '稳定器', stab: '稳定器', recoil: '后坐',
+  dm: '毁伤节点(DM)', dp: '毁伤部位(DP)', node: '模型节点', part: '部件',
+  engine: '发动机', power: '功率', horsepower: '马力', horsepowers: '马力', rpm: '转速', torque: '扭矩',
+  thrust: '推力', afterburner: '加力', fuel: '燃油', oil: '机油', water: '冷却水',
+  gear: '齿轮/档位', ratio: '齿比', clutch: '离合器', brake: '制动', steer: '转向', steering: '转向',
+  mass: '质量', empty: '空重', weight: '重量', inertia: '转动惯量', gravity: '重心',
+  track: '履带', tracks: '履带', wheel: '车轮', suspension: '悬挂', spring: '弹簧', damp: '阻尼', damping: '阻尼', stiffness: '刚度', fric: '摩擦', friction: '摩擦',
+  ammo: '弹药', shell: '炮弹', shells: '炮弹', bullet: '子弹', bullets: '备弹', reload: '装填', replenish: '补弹', replenishment: '补弹',
+  autoload: '自动装弹', autoloader: '自动装弹机', salvo: '齐射', shot: '射击', freq: '频率',
+  armor: '装甲', thickness: '厚度', hp: '生命值', shatter: '破片', ricochet: '跳弹', expl: '殉爆', explosion: '殉爆', explosive: '高爆',
+  damage: '损伤', dmg: '损伤', fire: '起火', smoke: '烟雾', pressure: '超压', fatal: '致命',
+  sight: '瞄具', optic: '光学观瞄', zoom: '倍率', fov: '视野角', night: '夜视', thermal: '热成像', vision: '视觉',
+  radar: '雷达', laser: '激光', rangefinder: '测距仪', rwr: '雷达告警', ircm: '红外干扰', lws: '激光告警',
+  wing: '机翼', flap: '襟翼', flaps: '襟翼', rudder: '舵面', aileron: '副翼', elevator: '升降舵', elevators: '升降舵',
+  rotor: '旋翼', prop: '螺旋桨', propeller: '螺旋桨', airbrake: '减速板', mach: '马赫', gload: '过载',
+  buoyancy: '浮力', torpedo: '鱼雷', pump: '抽水泵', breach: '破口',
+  repair: '维修', reward: '奖励', train: '成员组训练', cost: '费用', price: '价格', exp: '研发点', rank: '等级',
+  speed: '速度', vel: '速度', velocity: '速度', accel: '加速度', decel: '减速度',
+  time: '时间', delay: '延迟', timeout: '超时', interval: '间隔',
+  angle: '角度', yaw: '水平角', pitch: '俯仰角', roll: '滚转角', limit: '限位', limits: '限位',
+  offset: '偏移', pos: '位置', position: '位置', dir: '方向', rot: '旋转', radius: '半径', dist: '距离', distance: '距离', range: '范围',
+  width: '宽度', height: '高度', length: '长度', scale: '缩放', size: '尺寸',
+  mul: '倍率', mult: '倍率', coef: '系数', factor: '系数', chance: '概率', prob: '概率', count: '数量', num: '数量',
+  temp: '温度', temperature: '温度', force: '作用力',
+  color: '颜色', sound: '音效', fx: '特效', effect: '特效', anim: '动画', cam: '视角', camera: '视角',
+  preset: '预设', blk: '配置文件', trigger: '触发组', emitter: '发射点', flash: '炮口焰',
+  row: '数据行', col: '数据列', table: '映射表',
+  enable: '启用', allow: '允许', has: '具备', use: '使用', is: '是否', backup: '备用', manual: '手动', auto: '自动',
+};
+
+function tokenizeParamName(name) {
+  return String(name || '')
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2')
+    .split(/[^A-Za-z0-9]+/)
+    .map((t) => t.toLowerCase())
+    .filter(Boolean);
+}
+
+function describeParam(p) {
+  const name = p.name || '';
+  const pathStr = p.pathStr || '';
+  const pathLower = pathStr.toLowerCase();
+  const lower = name.toLowerCase();
+
+  // 1. Context-specific exact match
+  for (const rule of CONTEXT_PARAM_META) {
+    if (rule.name.toLowerCase() === lower && pathLower.includes(rule.pathIncludes)) {
+      return { zh: rule.zh, effect: rule.effect };
+    }
+  }
+  // 2. Global exact match
+  if (PARAM_META_EXACT[name]) return PARAM_META_EXACT[name];
+  if (PARAM_META_LOWER[lower]) return PARAM_META_LOWER[lower];
+
+  // 3. Smart token-based Chinese meaning
+  const tokens = tokenizeParamName(name);
+  const translated = [];
+  for (const tk of tokens) {
+    const zh = TOKEN_ZH[tk];
+    if (zh && !translated.includes(zh)) translated.push(zh);
+  }
+  let zhLabel = translated.slice(0, 4).join('·');
+  if (!zhLabel) {
+    // Derive from parent block context instead of generic "引擎参数"
+    if (pathLower.includes('turret')) zhLabel = '炮塔附属参数';
+    else if (pathLower.includes('weapon')) zhLabel = '武器附属参数';
+    else if (pathLower.includes('ammo')) zhLabel = '弹药架附属参数';
+    else if (pathLower.includes('damage')) zhLabel = '毁伤模型参数';
+    else if (pathLower.includes('engine')) zhLabel = '发动机附属参数';
+    else if (pathLower.includes('mechanics')) zhLabel = '传动系统参数';
+    else if (pathLower.includes('sight') || pathLower.includes('night') || pathLower.includes('cockpit')) zhLabel = '观瞄与座舱参数';
+    else if (pathLower.includes('aero') || pathLower.includes('wing')) zhLabel = '气动附属参数';
+    else if (pathLower.includes('modifications')) zhLabel = '改装件属性';
+    else zhLabel = '载具配置项';
+  }
+
+  // 4. Smart effect description by naming semantics + BLK type
+  let effect = '';
+  const endsWithNode = lower.endsWith('dm') || lower.endsWith('dp') || lower.endsWith('node') || lower.includes('emitter') || lower.includes('flash');
+  if (p.type === 'string' && endsWithNode) {
+    effect = '绑定 3D 模型或内构毁伤节点名，通常保持默认，改错可能导致模块判定或动画失效。';
+  } else if (p.type === 'string' && (lower.includes('preset') || lower.includes('blk') || lower.includes('class') || lower.includes('trigger'))) {
+    effect = '引用游戏内置预设、路径或类型标识，修改需填写有效内置名称。';
+  } else if (p.type === 'bool') {
+    effect = '布尔开关：设为 true 开启该行为/特性，设为 false 关闭。';
+  } else if (lower.includes('delay') || lower.includes('time') || lower.includes('reload') || lower.includes('replenish')) {
+    effect = '时间类参数：数值越小耗时越短、响应越快；数值越大等待越长。';
+  } else if (lower.includes('cost') || lower.includes('price') || lower.includes('repair')) {
+    effect = '费用类参数：调小可降低对应银狮/金鹰消耗，设为 0 则免费。';
+  } else if (lower.includes('mul') || lower.includes('mult') || lower.includes('coef') || lower.includes('factor') || lower.includes('scale')) {
+    effect = '倍率/系数类参数：调大按比例放大对应效果，调小减弱效果。';
+  } else if (lower.includes('speed') || lower.includes('vel') || lower.includes('accel') || lower.includes('power') || lower.includes('thrust') || lower.includes('rpm')) {
+    effect = '性能类参数：调大通常提升速度、出力或响应速率；调小则降低。';
+  } else if (lower.includes('armor') || lower.includes('hp') || lower.includes('thickness')) {
+    effect = '防护/耐久类参数：调大增强该部位抗打击能力，调小则更脆弱。';
+  } else if (lower.includes('chance') || lower.includes('prob')) {
+    effect = '概率类参数：调大提高触发几率，设为 0 可禁止触发。';
+  } else if (lower.includes('angle') || lower.includes('yaw') || lower.includes('pitch') || lower.includes('fov') || lower.includes('limit')) {
+    effect = '角度/限位类参数：调整运动范围、射界限位或视野角度。';
+  } else if (p.repeated) {
+    effect = '多值列表参数：按逗号分隔修改全部条目，保存时将按顺序重写该列表。';
+  } else if (p.type && (p.type.startsWith('point') || p.type.startsWith('ipoint'))) {
+    effect = '多维向量/区间参数：逗号分隔各轴坐标或区间端点数值。';
+  } else if (p.type === 'string') {
+    effect = '文本配置项：指定资源路径、标识名或规则名。';
+  } else {
+    effect = '数值参数：调整该项在对应模块中的物理或逻辑权重，改后重启生效。';
+  }
+
+  return { zh: zhLabel, effect };
+}
+
+function detectVehicleDomain(unitClass, blkPath) {
+  const cls = String(unitClass || '').toLowerCase();
+  const bp = String(blkPath || '').toLowerCase();
+  if (cls.includes('helicopter') || cls.includes('heli')) return 'helicopter';
+  if (cls.includes('ship') || cls.includes('boat') || cls.includes('destroyer') || cls.includes('cruiser')
+      || cls.includes('battleship') || cls.includes('frigate') || cls.includes('submarine') || bp.includes('/ships/')) {
+    return 'naval';
+  }
+  if (cls.includes('tank') || cls.includes('spaa') || cls.includes('wheeled') || cls.includes('ground') || bp.includes('/tankmodels/')) {
+    return 'ground';
+  }
+  return 'aircraft';
+}
+
+function classifyParamSection(p, rules) {
+  const pathLower = (p.pathStr || '').toLowerCase();
+  const nameLower = (p.name || '').toLowerCase();
+  // Always route DamageParts / DamageEffects to the armor/DM section FIRST
+  // so paths like DamageParts/armor_engine/engine1_dm never pollute Engine!
+  if (pathLower.startsWith('damageparts') || pathLower.startsWith('damageeffects') || pathLower.includes('damageparts/')) {
+    const dmRule = rules.find((r) => r.id.endsWith('_armor'));
+    if (dmRule) return dmRule;
+  }
+  for (const rule of rules) {
+    if (rule.pathKeywords.length === 0 && rule.nameKeywords.length === 0) continue;
+    for (const pk of rule.pathKeywords) {
+      if (pathLower.includes(pk)) return rule;
+    }
+  }
+  for (const rule of rules) {
+    if (rule.nameKeywords.length === 0) continue;
+    for (const nk of rule.nameKeywords) {
+      if (nameLower.includes(nk)) return rule;
+    }
+  }
+  return rules[rules.length - 1];
+}
+
+// Safe in-page confirm dialog (never uses native window.confirm!)
+let confirmResolve = null;
+function openConfirmModal(title, message) {
+  document.getElementById('confirmTitle').textContent = title;
+  document.getElementById('confirmMessage').textContent = message;
+  document.getElementById('confirmModal').classList.add('open');
+  return new Promise((resolve) => { confirmResolve = resolve; });
+}
+function closeConfirmModal(result) {
+  document.getElementById('confirmModal').classList.remove('open');
+  if (confirmResolve) {
+    const fn = confirmResolve;
+    confirmResolve = null;
+    fn(result);
+  }
+}
+document.getElementById('confirmCancel').addEventListener('click', () => closeConfirmModal(false));
+document.getElementById('confirmOk').addEventListener('click', () => closeConfirmModal(true));
+document.getElementById('confirmModal').addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) closeConfirmModal(false);
+});
+
+const ROMAN_RANKS = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+const COUNTRY_NAMES = {
+  country_usa: ['美国', 'USA'], country_germany: ['德国', 'Germany'], country_ussr: ['苏联', 'USSR'],
+  country_britain: ['英国', 'Britain'], country_japan: ['日本', 'Japan'], country_china: ['中国', 'China'],
+  country_italy: ['意大利', 'Italy'], country_france: ['法国', 'France'], country_sweden: ['瑞典', 'Sweden'],
+  country_israel: ['以色列', 'Israel'],
+};
+
+const FIELD_GROUPS = [
+  {
+    id: 'br', titleZh: '分房权重与等级 (Rank & Battle Rating)', titleEn: 'Rank & Battle Rating (mrank)',
+    fields: [
+      { key: 'rank', zh: '科技树等级 (I–X)', en: 'Tech Tree Rank', step: 1, min: 1, max: 10 },
+      { key: 'economicRankArcade', zh: '街机权重 (AB mrank)', en: 'Arcade BR (mrank)', step: 1, min: 0, max: 45, isBr: true },
+      { key: 'economicRankHistorical', zh: '历史权重 (RB mrank)', en: 'Realistic BR (mrank)', step: 1, min: 0, max: 45, isBr: true },
+      { key: 'economicRankSimulation', zh: '全真权重 (SB mrank)', en: 'Simulator BR (mrank)', step: 1, min: 0, max: 45, isBr: true },
+      { key: 'economicRankTankHistorical', zh: '陆战历史对地权重', en: 'Ground RB BR (Air/Heli)', step: 1, min: 0, max: 45, isBr: true, optional: true },
+      { key: 'economicRankTankSimulation', zh: '陆战全真对地权重', en: 'Ground SB BR (Air/Heli)', step: 1, min: 0, max: 45, isBr: true, optional: true },
+    ],
+  },
+  {
+    id: 'cost', titleZh: '研发与购买价格 (RP / SL / GE)', titleEn: 'Research & Purchase Costs',
+    fields: [
+      { key: 'reqExp', zh: '研发点需求 (RP)', en: 'Research Points (RP)', step: 1000, min: 0 },
+      { key: 'value', zh: '银狮购买价格 (SL)', en: 'Silver Lions Cost (SL)', step: 1000, min: 0 },
+      { key: 'costGold', zh: '金鹰价格 (GE)', en: 'Golden Eagles Cost (GE)', step: 100, min: 0 },
+      { key: 'openCostGold', zh: '联队车金鹰直购价', en: 'Squadron Buyout (GE)', step: 100, min: 0 },
+    ],
+  },
+  {
+    id: 'reward', titleZh: '收益倍率（保存后服务端立即生效）', titleEn: 'Reward Multipliers (Live Server Sync)',
+    fields: [
+      { key: 'expMul', zh: '研发点倍率 (expMul)', en: 'RP Multiplier (expMul)', step: 0.05, min: 0.01 },
+      { key: 'rewardMulArcade', zh: '街机银狮倍率', en: 'AB SL Multiplier', step: 0.05, min: 0.01 },
+      { key: 'rewardMulHistorical', zh: '历史银狮倍率', en: 'RB SL Multiplier', step: 0.05, min: 0.01 },
+      { key: 'rewardMulSimulation', zh: '全真银狮倍率', en: 'SB SL Multiplier', step: 0.05, min: 0.01 },
+      { key: 'battleTimeAwardArcade', zh: '街机活跃时间奖励', en: 'AB Battle Time Award', step: 10, min: 0 },
+      { key: 'battleTimeAwardHistorical', zh: '历史活跃时间奖励', en: 'RB Battle Time Award', step: 10, min: 0 },
+      { key: 'battleTimeAwardSimulation', zh: '全真活跃时间奖励', en: 'SB Battle Time Award', step: 10, min: 0 },
+    ],
+  },
+  {
+    id: 'repair', titleZh: '维修费用与免费维修', titleEn: 'Repair & Maintenance',
+    fields: [
+      { key: 'repairCostArcade', zh: '街机满修费用 (SL)', en: 'AB Full Repair (SL)', step: 100, min: 0 },
+      { key: 'repairCostHistorical', zh: '历史满修费用 (SL)', en: 'RB Full Repair (SL)', step: 100, min: 0 },
+      { key: 'repairCostSimulation', zh: '全真满修费用 (SL)', en: 'SB Full Repair (SL)', step: 100, min: 0 },
+      { key: 'freeRepairs', zh: '免费维修次数', en: 'Free Repairs', step: 1, min: 0 },
+    ],
+  },
+];
+
+let lang = 'zh';
+let isDirty = false;
+let page = 0;
+
+const UI_TEXT = {
+  zh: {
+    title: 'WT-Offline 载具参数修改器',
+    exportBtn: '导出配置', importBtn: '导入配置', resetAllBtn: '全部还原',
+    searchPh: '搜索载具 ID / 中文名 / 英文名...',
+    allCountries: '全部国家', allClasses: '全部兵种', allRanks: '全部等级',
+    onlyMod: '仅已修改', clearFilter: '重置', prev: '上一页', next: '下一页',
+    emptyTitle: '请从左侧选择一辆载具',
+    emptyDesc: '选中载具后将自动识别其所属大类（地面载具 / 固定翼 / 直升机 / 水面载具），按专属功能分区列出全部可修改参数，并将高频参数置顶标注。',
+    presets: '快捷预设:', pFreeRepair: '0 维修费', pDouble: '2× 收益倍率', pCheap: '1 银狮购车 / 0 研发', pSyncBr: '三模式 BR 同步为历史',
+    tabWpcost: '常用经济与分房权重', tabCommon: '常用载具参数修改', tabAces: '完整载具参数', tabWpRaw: '完整经济分房参数',
+    colParam: '参数名称与字段名', colEffect: '修改效果', colValue: '参数值', colAction: '操作',
+    revert: '↺ 还原', stock: '原版', stockValPrefix: '原值: ',
+    sharedTag: '共享武器', sharedTip: '此参数位于共享武器 BLK 中，修改会影响所有装备同款武器的载具。',
+    dirty: '● 有未保存修改',
+    footerHint: '保存后：服务端收益立即生效；客户端增量补丁已写入，通过启动器重启游戏后全部物理与经济参数自动生效。',
+    resetVeh: '还原当前载具', saveVeh: '保存并应用',
+    toggleAll: '折叠/展开全部', loadBlk: '读取 BLK',
+    modalCancel: '取消', modalOk: '确认执行',
+    unsavedTitle: '存在未保存修改',
+    unsavedMsg: '当前载具存在未保存的参数修改，切换载具将丢弃这些未保存内容。确定继续切换吗？',
+  },
+  en: {
+    title: 'WT-Offline Vehicle Parameter Editor',
+    exportBtn: 'Export', importBtn: 'Import', resetAllBtn: 'Reset All',
+    searchPh: 'Search vehicle ID / name...',
+    allCountries: 'All Countries', allClasses: 'All Classes', allRanks: 'All Ranks',
+    onlyMod: 'Modified', clearFilter: 'Reset', prev: 'Prev', next: 'Next',
+    emptyTitle: 'Select a vehicle on the left',
+    emptyDesc: 'Automatically detects vehicle domain (Ground / Aircraft / Helicopter / Naval) and presents curated common parameters plus full BLK trees.',
+    presets: 'Presets:', pFreeRepair: '0 Repair', pDouble: '2× Rewards', pCheap: '1 SL / 0 RP', pSyncBr: 'Sync BR to RB',
+    tabWpcost: 'Common Economy & BR', tabCommon: 'Common Vehicle Params', tabAces: 'Full Vehicle BLK', tabWpRaw: 'Full wpcost.blk',
+    colParam: 'Parameter & Field', colEffect: 'Effect', colValue: 'Value', colAction: 'Action',
+    revert: '↺ Revert', stock: 'Stock', stockValPrefix: 'Stock: ',
+    sharedTag: 'Shared Weapon', sharedTip: 'Located in a shared weapon BLK; modifying it affects all vehicles using this weapon.',
+    dirty: '● Unsaved changes',
+    footerHint: 'On save: server rewards update live; client BLK patches are written automatically and take effect on next game launch.',
+    resetVeh: 'Reset Vehicle', saveVeh: 'Save & Apply',
+    toggleAll: 'Collapse/Expand All', loadBlk: 'Load BLK',
+    modalCancel: 'Cancel', modalOk: 'Confirm',
+    unsavedTitle: 'Unsaved Changes',
+    unsavedMsg: 'The current vehicle has unsaved edits. Switching vehicles will discard them. Continue?',
+  },
+};
+
+function t(key) { return (UI_TEXT[lang] && UI_TEXT[lang][key]) || UI_TEXT.zh[key] || key; }
+
+function setDirty(flag) {
+  isDirty = Boolean(flag);
+  const pill = document.getElementById('dirtyPill');
+  if (pill) {
+    pill.textContent = t('dirty');
+    pill.classList.toggle('show', isDirty);
+  }
+}
+
+function applyUiLanguage() {
+  document.getElementById('t_title').textContent = t('title');
+  document.getElementById('btnExport').textContent = t('exportBtn');
+  document.getElementById('btnImport').textContent = t('importBtn');
+  document.getElementById('btnResetAll').textContent = t('resetAllBtn');
+  document.getElementById('qInput').placeholder = t('searchPh');
+  document.getElementById('t_onlyMod').textContent = t('onlyMod');
+  document.getElementById('btnClearFilter').textContent = t('clearFilter');
+  document.getElementById('btnPrev').textContent = t('prev');
+  document.getElementById('btnNext').textContent = t('next');
+  document.getElementById('t_emptyTitle').textContent = t('emptyTitle');
+  document.getElementById('t_emptyDesc').textContent = t('emptyDesc');
+  document.getElementById('t_presetsLabel').textContent = t('presets');
+  document.getElementById('presetFreeRepair').textContent = t('pFreeRepair');
+  document.getElementById('presetDoubleReward').textContent = t('pDouble');
+  document.getElementById('presetCheapBuy').textContent = t('pCheap');
+  document.getElementById('presetSyncBr').textContent = t('pSyncBr');
+  document.getElementById('t_tabWpcost').textContent = t('tabWpcost');
+  document.getElementById('t_tabCommonPhys').textContent = t('tabCommon');
+  document.getElementById('t_tabAces').textContent = t('tabAces');
+  document.getElementById('t_tabWpcostRaw').textContent = t('tabWpRaw');
+  document.getElementById('footerHint').textContent = t('footerHint');
+  document.getElementById('btnResetVehicle').textContent = t('resetVeh');
+  document.getElementById('btnSaveVehicle').textContent = t('saveVeh');
+  document.getElementById('btnCommonToggleAll').textContent = t('toggleAll');
+  document.getElementById('btnAcesToggleAll').textContent = t('toggleAll');
+  document.getElementById('btnWpToggleAll').textContent = t('toggleAll');
+  document.getElementById('btnLoadAcesPath').textContent = t('loadBlk');
+  document.getElementById('confirmCancel').textContent = t('modalCancel');
+  document.getElementById('confirmOk').textContent = t('modalOk');
+  document.getElementById('countrySelect').options[0].textContent = t('allCountries');
+  document.getElementById('classSelect').options[0].textContent = t('allClasses');
+  document.getElementById('rankSelect').options[0].textContent = t('allRanks');
+  setDirty(isDirty);
+}
+const pageSize = 60;
+let totalItems = 0;
+let selectedId = null;
+let currentDetail = null;
+let activeTab = 'wpcost';
+
+let draftWpcost = {};
+let draftAcesByFile = new Map();
+let draftWpcostRaw = new Map();
+
+let acesCurrentBlkPath = '';
+let acesInspected = null;
+let acesPage = 0;
+let acesSectionFilter = '';
+let acesAllOpen = true;
+
+let commonBundle = null;
+let commonAllOpen = true;
+
+let wpInspected = null;
+let wpPage = 0;
+let wpSectionFilter = '';
+let wpAllOpen = true;
+const blkPageSize = 150;
+
+function mrankToBr(mrank) {
+  const n = Number(mrank);
+  if (!Number.isFinite(n) || n < 0) return '-';
+  return (1 + Math.floor(n / 3)) + '.' + [0, 3, 7][Math.trunc(n) % 3];
+}
+
+function showToast(msg, kind) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'toast ' + (kind || '');
+  el.style.display = 'block';
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => { el.style.display = 'none'; }, 4500);
+}
+
+function countryLabel(code) {
+  const pair = COUNTRY_NAMES[code];
+  return pair ? (lang === 'zh' ? pair[0] : pair[1]) : code.replace(/^country_/, '');
+}
+
+function esc(str) {
+  return String(str ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+}
+
+function paramKey(pathStr, name) { return (pathStr || '') + '::' + name; }
+
+function formatBlkVal(val, type, repeated) {
+  if (repeated && Array.isArray(val)) {
+    return val.map((v) => Array.isArray(v) ? '[' + v.join(', ') + ']' : String(v)).join(', ');
+  }
+  if (Array.isArray(val)) return val.join(', ');
+  return String(val ?? '');
+}
+
+function parseInputToBlkValue(rawStr, type, repeated) {
+  if (repeated) {
+    const items = String(rawStr).split(/[,\\n]+/).map((s) => s.trim()).filter(Boolean);
+    return items.map((s) => parseSingleVal(s, type));
+  }
+  return parseSingleVal(rawStr, type);
+}
+
+function parseSingleVal(rawStr, type) {
+  if (type === 'int') return Math.trunc(Number(rawStr));
+  if (type === 'real') return Number(rawStr);
+  if (type === 'bool') {
+    if (typeof rawStr === 'boolean') return rawStr;
+    const s = String(rawStr).trim().toLowerCase();
+    return s === 'true' || s === '1' || s === 'yes';
+  }
+  if (type === 'string' || type === 'int64') return String(rawStr);
+  if (type === 'color') return Math.trunc(Number(rawStr)) >>> 0;
+  const nums = String(rawStr).split(/[,\\s]+/).filter(Boolean).map((x) => Number(x));
+  return type.startsWith('ipoint') ? nums.map((n) => Math.trunc(n)) : nums;
+}
+
+function isValidParsedBlkValue(val) {
+  if (val === undefined) return false;
+  if (typeof val === 'number') return Number.isFinite(val);
+  if (Array.isArray(val)) return val.length > 0 && val.every((x) => (typeof x === 'number' ? Number.isFinite(x) : true));
+  return true;
+}
+
+const TRIGGER_ZH = {
+  gunner0: '主炮', gunner1: '副炮', gunner2: '辅助武器',
+  cannon: '机炮', machinegun: '机枪', additionalguns: '额外机枪/炮',
+  aam: '空空导弹', atgm: '反坦克导弹', agm: '空地导弹', rockets: '火箭弹', bombs: '炸弹',
+  countermeasures: '干扰物(热诱/箔条)', torpedoes: '鱼雷', depth_charge: '深水炸弹',
+};
+
+function formatReadableHint(name, val) {
+  const nl = String(name || '').toLowerCase();
+  if (nl === 'shotfreq') {
+    const n = Number(val);
+    if (!Number.isFinite(n) || n <= 0) return '';
+    if (n >= 2) return '（约 ' + Math.round(n * 60) + ' 发/分）';
+    const sec = 1 / n;
+    return '（约 ' + (sec >= 10 ? sec.toFixed(1) : sec.toFixed(2)) + ' 秒/发）';
+  }
+  if (nl === 'empty' || nl === 'emptymass' || nl === 'fuel' || nl === 'maxfuelmass0' || nl === 'takeoff' || nl === 'mass') {
+    const n = Number(val);
+    if (Number.isFinite(n) && n >= 1000) return '（' + (n / 1000).toFixed(n >= 100000 ? 0 : 2) + ' 吨）';
+  }
+  if (nl === 'zoominfov' || nl === 'zoomoutfov' || nl === 'sightfov') {
+    const n = Number(val);
+    if (Number.isFinite(n) && n > 0.1) return '（约 ' + (73.74 / n).toFixed(1) + '× 倍率）';
+  }
+  if (nl === 'thrustmax0' || nl === 'thrust') {
+    const n = Number(val);
+    if (Number.isFinite(n) && n >= 100) return '（约 ' + (n * 0.00980665).toFixed(1) + ' kN）';
+  }
+  if (nl === 'altitude_6' || nl === 'maxaltitude' || nl === 'ceiling' || nl === 'serviceceiling') {
+    const n = Number(val);
+    if (Number.isFinite(n) && n >= 1000) return '（' + (n / 1000).toFixed(1) + ' km）';
+  }
+  if (nl === 'pitch' && Array.isArray(val) && val.length === 2) {
+    return '（俯角 ' + val[0] + '° / 仰角 ' + (val[1] >= 0 ? '+' : '') + val[1] + '°）';
+  }
+  if ((nl === 'flapsdestructionindspeedp0' || nl === 'flapsdestructionindspeedp1') && Array.isArray(val) && val.length === 2) {
+    return '（襟翼 ' + Math.round(val[0] * 100) + '% 限速 ' + val[1] + ' km/h）';
+  }
+  return '';
+}
+
+function buildWeaponBlockLabels(params) {
+  const meta = new Map();
+  for (const p of params) {
+    const nl = p.name.toLowerCase();
+    if (nl !== 'trigger' && nl !== 'blk') continue;
+    let rec = meta.get(p.pathStr);
+    if (!rec) { rec = {}; meta.set(p.pathStr, rec); }
+    if (nl === 'trigger') rec.trigger = String(p.value || '');
+    if (nl === 'blk') rec.blk = String(p.value || '').split('/').pop().replace(/\\.blk$/i, '');
+  }
+  const labels = new Map();
+  for (const [pathStr, rec] of meta.entries()) {
+    const tKey = (rec.trigger || '').toLowerCase().replace(/\\s+/g, '');
+    const tZh = TRIGGER_ZH[tKey] || rec.trigger || '';
+    const parts = [tZh, rec.blk].filter(Boolean);
+    if (parts.length > 0) labels.set(pathStr, parts.join(' · '));
+  }
+  return labels;
+}
+
+function valuesEqual(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+
+async function apiGet(path) { return (await fetch(API_BASE + path)).json(); }
+async function apiPost(path, body) {
+  return (await fetch(API_BASE + path, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  })).json();
+}
+
+async function loadList(resetPage) {
+  if (resetPage) page = 0;
+  const params = new URLSearchParams();
+  const q = document.getElementById('qInput').value.trim();
+  const country = document.getElementById('countrySelect').value;
+  const unitClass = document.getElementById('classSelect').value;
+  const rank = document.getElementById('rankSelect').value;
+  const onlyMod = document.getElementById('onlyModCheck').checked;
+  if (q) params.set('q', q);
+  if (country) params.set('country', country);
+  if (unitClass) params.set('unitClass', unitClass);
+  if (rank) params.set('rank', rank);
+  if (onlyMod) params.set('onlyModified', '1');
+  params.set('limit', String(pageSize));
+  params.set('offset', String(page * pageSize));
+
+  const data = await apiGet('/vehicles?' + params.toString());
+  if (!data.ok) return;
+  totalItems = data.total;
+
+  const rSel = document.getElementById('rankSelect');
+  const targetMaxRank = Math.max(9, Number(data.maxRank) || 9);
+  if (rSel.options.length - 1 < targetMaxRank) {
+    for (let r = rSel.options.length; r <= targetMaxRank; r++) {
+      const opt = document.createElement('option');
+      opt.value = String(r);
+      opt.textContent = 'Rank ' + (ROMAN_RANKS[r] || r);
+      rSel.appendChild(opt);
+    }
+  }
+
+  const cSel = document.getElementById('countrySelect');
+  if (cSel.options.length <= 1 && Array.isArray(data.countries)) {
+    for (const c of data.countries) {
+      const opt = document.createElement('option');
+      opt.value = c; opt.textContent = countryLabel(c);
+      cSel.appendChild(opt);
+    }
+  }
+  const uSel = document.getElementById('classSelect');
+  if (uSel.options.length <= 1 && Array.isArray(data.unitClasses)) {
+    for (const u of data.unitClasses) {
+      const opt = document.createElement('option');
+      opt.value = u; opt.textContent = u.replace(/^exp_/, '');
+      uSel.appendChild(opt);
+    }
+  }
+
+  document.getElementById('statModified').textContent = data.modifiedVehicles + (lang === 'zh' ? ' 辆已修改' : ' modified');
+  document.getElementById('statPatches').textContent = data.patchStats.wpcostOps + ' wpcost / ' + data.patchStats.acesFiles + ' aces';
+  document.getElementById('listCount').textContent = (lang === 'zh' ? '匹配 ' : 'Matched ') + data.total + ' / ' + data.totalVehicles;
+  const totalPages = Math.max(1, Math.ceil(data.total / pageSize));
+  document.getElementById('pageInfo').textContent = (page + 1) + ' / ' + totalPages;
+  document.getElementById('btnPrev').disabled = page <= 0;
+  document.getElementById('btnNext').disabled = (page + 1) >= totalPages;
+
+  const listEl = document.getElementById('vehicleList');
+  listEl.innerHTML = data.items.map((item) => {
+    const active = item.id === selectedId ? ' active' : '';
+    const title = lang === 'zh' ? item.nameZh : item.nameEn;
+    const modBadge = item.modified ? '<span class="mod-dot">MOD ×' + item.overrideCount + '</span>' : '';
+    return '<div class="veh-item' + active + '" data-id="' + esc(item.id) + '">'
+      + '<div class="veh-title"><span>' + esc(title) + '</span>' + modBadge + '</div>'
+      + '<div class="veh-sub"><span class="mono">' + esc(item.id) + '</span>'
+      + '<span>' + esc(countryLabel(item.country)) + ' · R' + (ROMAN_RANKS[item.rank] || item.rank) + ' · RB ' + mrankToBr(item.economicRankHistorical) + '</span></div>'
+      + '</div>';
+  }).join('');
+
+  for (const el of listEl.querySelectorAll('.veh-item')) {
+    el.addEventListener('click', () => selectVehicle(el.getAttribute('data-id')));
+  }
+}
+
+async function selectVehicle(id, skipDirtyCheck) {
+  if (!skipDirtyCheck && isDirty && selectedId && selectedId !== id) {
+    const proceed = await openConfirmModal(t('unsavedTitle'), t('unsavedMsg'));
+    if (!proceed) return;
+  }
+  selectedId = id;
+  setDirty(false);
+  for (const el of document.querySelectorAll('.veh-item')) {
+    el.classList.toggle('active', el.getAttribute('data-id') === id);
+  }
+  const data = await apiGet('/vehicle?id=' + encodeURIComponent(id));
+  if (!data.ok) { showToast('加载载具失败', 'err'); return; }
+  currentDetail = data.vehicle;
+  draftWpcost = { ...currentDetail.effective };
+
+  draftAcesByFile = new Map();
+  for (const p of currentDetail.acesPatches || []) {
+    const m = new Map();
+    for (const op of p.ops || []) m.set(paramKey((op.path || []).join('/'), op.name), op);
+    draftAcesByFile.set(p.targetBlk.toLowerCase(), m);
+  }
+
+  draftWpcostRaw = new Map();
+  for (const op of currentDetail.wpcostRawOps || []) {
+    draftWpcostRaw.set(paramKey((op.path || []).join('/'), op.name), op);
+  }
+
+  acesInspected = null;
+  commonBundle = null;
+  wpInspected = null;
+  acesSectionFilter = '';
+  wpSectionFilter = '';
+  acesCurrentBlkPath = (currentDetail.availableAcesBlks && currentDetail.availableAcesBlks[0]) || currentDetail.defaultAcesTarget || '';
+  acesPage = 0;
+  wpPage = 0;
+
+  renderEditor();
+  if (activeTab === 'commonPhys') await loadCommonPhysBundle();
+  if (activeTab === 'aces') await loadAcesBlk(acesCurrentBlkPath);
+  if (activeTab === 'wpcostRaw') await loadWpcostRawBlk();
+}
+
+function updateModSummaryBadges() {
+  if (!currentDetail) return;
+  let acesCount = 0;
+  for (const m of draftAcesByFile.values()) acesCount += m.size;
+  let wpCount = 0;
+  for (const [k, v] of Object.entries(draftWpcost)) {
+    const bv = currentDetail.base[k];
+    if (v !== undefined && (bv === undefined || Math.abs(Number(v) - Number(bv)) > 1e-6)) wpCount++;
+  }
+  const el = document.getElementById('vehModSummary');
+  const badges = [];
+  if (wpCount > 0) badges.push('<span class="badge accent">经济改动 ' + wpCount + '</span>');
+  if (acesCount > 0) badges.push('<span class="badge accent">物理BLK改动 ' + acesCount + '</span>');
+  if (draftWpcostRaw.size > 0) badges.push('<span class="badge accent">wpcost原始改动 ' + draftWpcostRaw.size + '</span>');
+  el.innerHTML = badges.join('');
+}
+
+function renderEditor() {
+  if (!currentDetail) return;
+  document.getElementById('emptyState').style.display = 'none';
+  document.getElementById('editorContent').style.display = 'flex';
+
+  const v = currentDetail;
+  const domain = detectVehicleDomain(v.unitClass, acesCurrentBlkPath);
+  const dLabel = DOMAIN_LABELS[domain] || DOMAIN_LABELS.ground;
+
+  document.getElementById('vehName').textContent = (lang === 'zh' ? v.nameZh : v.nameEn) + ' (' + v.nameEn + ')';
+
+  const tags = [
+    '<span class="badge domain">' + esc(lang === 'zh' ? dLabel[0] : dLabel[1]) + '</span>',
+    '<span class="badge mono">' + esc(v.id) + '</span>',
+    '<span class="badge">' + esc(countryLabel(v.country)) + '</span>',
+    '<span class="badge">' + esc(v.unitClass) + '</span>',
+  ];
+  if (v.premiumPack) tags.push('<span class="badge accent">Premium</span>');
+  if (v.gift) tags.push('<span class="badge accent">Gift</span>');
+  if (v.event) tags.push('<span class="badge accent">Event</span>');
+  if (v.requires) tags.push('<span class="badge">Req: ' + esc(v.requires) + '</span>');
+  document.getElementById('vehTags').innerHTML = tags.join('');
+
+  const sel = document.getElementById('acesFileSelect');
+  const files = [...new Set([...(v.availableAcesBlks || []), ...draftAcesByFile.keys()])];
+  if (files.length === 0 && v.defaultAcesTarget) files.push(v.defaultAcesTarget);
+  sel.innerHTML = files.map((f) => '<option value="' + esc(f) + '"' + (f.toLowerCase() === acesCurrentBlkPath.toLowerCase() ? ' selected' : '') + '>' + esc(f) + '</option>').join('');
+  document.getElementById('acesManualPath').value = acesCurrentBlkPath;
+
+  renderWpcostFields();
+  updateModSummaryBadges();
+}
+
+function renderWpcostFields() {
+  const container = document.getElementById('tabWpcost');
+  const base = currentDetail.base;
+  let html = '';
+  for (const group of FIELD_GROUPS) {
+    html += '<div class="section"><h3>' + esc(lang === 'zh' ? group.titleZh : group.titleEn) + '</h3><div class="field-grid">';
+    for (const f of group.fields) {
+      const val = draftWpcost[f.key];
+      const baseVal = base[f.key];
+      const changed = val !== undefined && (baseVal === undefined || Math.abs(Number(val) - Number(baseVal)) > 1e-6);
+      const valStr = val === undefined ? '' : String(val);
+      const baseStr = baseVal === undefined ? (lang === 'zh' ? '无' : 'None') : String(baseVal) + (f.isBr ? ' (BR ' + mrankToBr(baseVal) + ')' : '');
+      html += '<div class="field' + (changed ? ' changed' : '') + '" data-fwrap="' + f.key + '">'
+        + '<label><span>' + esc(lang === 'zh' ? f.zh : f.en) + '</span><span class="key mono">' + f.key + '</span></label>'
+        + '<div class="field-input-row">'
+        + '<input type="number" step="' + f.step + '" ' + (f.min !== undefined ? 'min="' + f.min + '"' : '') + ' ' + (f.max !== undefined ? 'max="' + f.max + '"' : '')
+        + ' data-field="' + f.key + '" value="' + esc(valStr) + '" placeholder="' + (f.optional ? '默认' : '') + '">'
+        + (f.isBr ? '<span class="br-pill mono" data-br="' + f.key + '">BR ' + mrankToBr(val) + '</span>' : '')
+        + '</div>'
+        + '<div class="base-hint"><span>' + (lang === 'zh' ? '原值: ' : 'Stock: ') + esc(baseStr) + '</span>'
+        + (changed ? '<span style="color:var(--accent)">' + (lang === 'zh' ? '已改动' : 'Modified') + '</span>' : '')
+        + '</div></div>';
+    }
+    html += '</div></div>';
+  }
+  container.innerHTML = html;
+
+  for (const input of container.querySelectorAll('input[data-field]')) {
+    input.addEventListener('input', () => {
+      const k = input.getAttribute('data-field');
+      if (input.value === '') delete draftWpcost[k];
+      else draftWpcost[k] = Number(input.value);
+      const brEl = container.querySelector('[data-br="' + k + '"]');
+      if (brEl) brEl.textContent = 'BR ' + mrankToBr(draftWpcost[k]);
+      const wrap = container.querySelector('[data-fwrap="' + k + '"]');
+      const bv = currentDetail.base[k];
+      const ch = draftWpcost[k] !== undefined && (bv === undefined || Math.abs(Number(draftWpcost[k]) - Number(bv)) > 1e-6);
+      if (wrap) wrap.classList.toggle('changed', ch);
+      setDirty(true);
+      updateModSummaryBadges();
+    });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 4-Domain Grouped Section BLK Explorer with Priority Pinning & Sub-block Headers
+// ---------------------------------------------------------------------------
+
+function getOrCreateAcesFileMap(blkPath) {
+  const k = blkPath.toLowerCase();
+  if (!draftAcesByFile.has(k)) draftAcesByFile.set(k, new Map());
+  return draftAcesByFile.get(k);
+}
+
+async function loadCommonPhysBundle() {
+  if (!currentDetail) return;
+  const reqVehId = currentDetail.id;
+  const container = document.getElementById('commonPhysContainer');
+  container.innerHTML = '<div class="section" style="text-align:center;color:var(--muted);padding:20px">正在读取载具本体、气动与主/副武器常用参数...</div>';
+  const res = await apiGet('/blk/common?id=' + encodeURIComponent(reqVehId));
+  if (selectedId !== reqVehId) return;
+  commonBundle = res;
+  renderCommonPhysView();
+}
+
+function renderCommonPhysView() {
+  const container = document.getElementById('commonPhysContainer');
+  if (!currentDetail || !commonBundle || !commonBundle.ok) {
+    container.innerHTML = '<div class="section" style="text-align:center;color:var(--muted);padding:20px">未能读取该载具的 BLK 数据包，请切换到「完整载具参数」手动指定路径。</div>';
+    return;
+  }
+
+  const domain = detectVehicleDomain(currentDetail.unitClass, acesCurrentBlkPath);
+  const groups = COMMON_PARAM_GROUPS[domain] || COMMON_PARAM_GROUPS.ground;
+  const files = commonBundle.files || [];
+
+  const allEntries = [];
+  for (const file of files) {
+    const blkPath = file.blkPath;
+    const blkShort = blkPath.split('/').pop();
+    const isWeaponFile = blkPath.toLowerCase().includes('/weapons/');
+    const blockLabels = isWeaponFile ? new Map() : buildWeaponBlockLabels(file.params);
+    for (const p of file.params) {
+      const pl = (p.pathStr || '').toLowerCase();
+      if (pl.startsWith('damageparts') || pl.startsWith('damageeffects') || pl.includes('damageparts/')) continue;
+      if (pl.startsWith('cockpit/devices') || pl.startsWith('bullet') || pl.includes('/bullet')) continue;
+      if (isWeaponFile && pl !== '' && !pl.includes('overheat')) continue;
+      // Resolve nearest parent Weapon block label (e.g. for limits/pitch under Weapon[0])
+      let wepTag = blockLabels.get(p.pathStr) || '';
+      if (!wepTag && p.pathStr.includes('/')) {
+        const parentPath = p.pathStr.slice(0, p.pathStr.lastIndexOf('/'));
+        wepTag = blockLabels.get(parentPath) || '';
+      }
+      allEntries.push({ blkPath, blkShort, isWeaponFile, wepTag, p });
+    }
+  }
+
+  let totalShown = 0;
+  const renderedRows = [];
+  let html = '';
+
+  for (const grp of groups) {
+    const exactSet = new Set(grp.names.map((n) => n.toLowerCase()));
+    const containsList = (grp.nameContains || []).map((s) => s.toLowerCase());
+
+    const matched = allEntries.filter(({ isWeaponFile, p }) => {
+      if (grp.fileScope === 'weapon' && !isWeaponFile) return false;
+      if (grp.fileScope === 'unit' && isWeaponFile) return false;
+      const nl = p.name.toLowerCase();
+      if (exactSet.has(nl)) return true;
+      for (const sub of containsList) {
+        if (nl.includes(sub) && p.type !== 'string') return true;
+      }
+      return false;
+    });
+    if (matched.length === 0) continue;
+
+    matched.sort((a, b) => (a.isWeaponFile === b.isWeaponFile ? 0 : a.isWeaponFile ? -1 : 1));
+    const capped = matched.slice(0, 60);
+    totalShown += capped.length;
+
+    let modInGrp = 0;
+    for (const item of capped) {
+      const ovMap = getOrCreateAcesFileMap(item.blkPath);
+      if (ovMap.has(paramKey(item.p.pathStr, item.p.name))) modInGrp++;
+    }
+
+    html += '<details class="blk-section"' + (commonAllOpen ? ' open' : '') + '>'
+      + '<summary>'
+      + '<span class="sec-title"><span class="sec-arrow">▶</span>' + esc(lang === 'zh' ? grp.titleZh : grp.titleEn) + '<span class="sec-en">' + esc(grp.titleEn) + '</span></span>'
+      + '<span style="display:flex;gap:6px;align-items:center">'
+      + (modInGrp > 0 ? '<span class="badge accent">已改 ' + modInGrp + '</span>' : '')
+      + '<span class="badge">' + capped.length + ' 项</span>'
+      + '</span></summary>'
+      + '<table class="blk-table"><thead><tr>'
+      + '<th style="width:27%">' + esc(t('colParam')) + '</th>'
+      + '<th style="width:31%">' + esc(t('colEffect')) + '</th>'
+      + '<th style="width:32%">' + esc(t('colValue')) + '</th>'
+      + '<th style="width:10%">' + esc(t('colAction')) + '</th>'
+      + '</tr></thead><tbody>';
+
+    for (const item of capped) {
+      const rowIdx = renderedRows.length;
+      renderedRows.push(item);
+      const { blkPath, blkShort, isWeaponFile, wepTag, p } = item;
+      const ovMap = getOrCreateAcesFileMap(blkPath);
+      const k = paramKey(p.pathStr, p.name);
+      const ov = ovMap.get(k);
+      const changed = Boolean(ov);
+      const curVal = changed ? ov.value : p.value;
+      const stockStr = formatBlkVal(p.value, p.type, p.repeated) + formatReadableHint(p.name, p.value);
+      const curHint = changed ? formatReadableHint(p.name, curVal) : '';
+      const desc = describeParam(p);
+
+      let inputHtml = '';
+      if (p.type === 'bool' && !p.repeated) {
+        inputHtml = '<select data-ci="' + rowIdx + '">'
+          + '<option value="true"' + (curVal === true ? ' selected' : '') + '>true</option>'
+          + '<option value="false"' + (curVal === false ? ' selected' : '') + '>false</option>'
+          + '</select>';
+      } else {
+        const displayVal = formatBlkVal(curVal, p.type, p.repeated);
+        const inputType = (!p.repeated && (p.type === 'int' || p.type === 'real')) ? 'number' : 'text';
+        const stepAttr = p.type === 'real' ? ' step="any"' : p.type === 'int' ? ' step="1"' : '';
+        inputHtml = '<input class="mono" type="' + inputType + '"' + stepAttr + ' data-ci="' + rowIdx + '" value="' + esc(displayVal) + '">';
+      }
+
+      const sharedBadge = isWeaponFile ? '<span class="shared-tag" title="' + esc(t('sharedTip')) + '">' + esc(t('sharedTag')) + '</span>' : '';
+      const locHint = (wepTag ? '[' + wepTag + '] ' : '') + blkShort + (p.pathStr ? ' · ' + p.pathStr : '');
+      html += '<tr class="' + (changed ? 'changed' : '') + '">'
+        + '<td><div class="param-zh"><span>' + esc(desc.zh) + '</span>' + sharedBadge + '</div>'
+        + '<div class="param-key mono">' + esc(p.name)
+        + '<span class="type-tag">' + esc(p.type) + '</span>'
+        + (p.repeated ? '<span class="multi-tag">×' + p.count + '</span>' : '')
+        + '</div><div class="stock-val mono" style="font-size:10px">' + esc(locHint) + '</div></td>'
+        + '<td><div class="param-effect">' + esc(desc.effect) + '</div></td>'
+        + '<td>' + inputHtml + '<div class="stock-val mono">' + esc(t('stockValPrefix')) + esc(stockStr) + (curHint ? ' → ' + esc(curHint) : '') + '</div></td>'
+        + '<td>' + (changed ? '<button class="small danger" data-crevert="' + rowIdx + '">' + esc(t('revert')) + '</button>' : '<span style="color:var(--muted);font-size:11px">' + esc(t('stock')) + '</span>') + '</td>'
+        + '</tr>';
+    }
+    html += '</tbody></table></details>';
+  }
+
+  document.getElementById('commonPhysSummary').textContent =
+    '已从 ' + files.length + ' 个关联 BLK 文件中精选 ' + totalShown + ' 项高频常用参数（完整列表可前往「完整载具参数」查看）';
+  container.innerHTML = html || '<div class="section" style="text-align:center;color:var(--muted);padding:20px">当前载具未匹配到常用参数，请前往「完整载具参数」查看全部字段。</div>';
+
+  for (const el of container.querySelectorAll('[data-ci]')) {
+    const idx = Number(el.getAttribute('data-ci'));
+    const { blkPath, p } = renderedRows[idx];
+    el.addEventListener('change', () => {
+      const ovMap = getOrCreateAcesFileMap(blkPath);
+      const k = paramKey(p.pathStr, p.name);
+      const parsed = parseInputToBlkValue(el.value, p.type, p.repeated);
+      if (!isValidParsedBlkValue(parsed)) return;
+      if (valuesEqual(parsed, p.value)) ovMap.delete(k);
+      else ovMap.set(k, { path: [...p.path], name: p.name, type: p.type, value: parsed, ...(p.repeated ? { repeated: true } : {}) });
+      setDirty(true);
+      updateModSummaryBadges();
+      renderCommonPhysView();
+    });
+  }
+  for (const btn of container.querySelectorAll('[data-crevert]')) {
+    btn.addEventListener('click', () => {
+      const { blkPath, p } = renderedRows[Number(btn.getAttribute('data-crevert'))];
+      getOrCreateAcesFileMap(blkPath).delete(paramKey(p.pathStr, p.name));
+      setDirty(true);
+      updateModSummaryBadges();
+      renderCommonPhysView();
+    });
+  }
+}
+
+async function loadAcesBlk(blkPath) {
+  if (!currentDetail) return;
+  const reqVehId = currentDetail.id;
+  acesCurrentBlkPath = (blkPath || '').trim();
+  document.getElementById('acesManualPath').value = acesCurrentBlkPath;
+  document.getElementById('acesSectionsContainer').innerHTML = '<div class="section" style="text-align:center;color:var(--muted);padding:20px">正在从 aces.vromfs.bin 解码载具完整 BLK 参数...</div>';
+
+  const q = new URLSearchParams({ id: reqVehId });
+  if (acesCurrentBlkPath) q.set('path', acesCurrentBlkPath);
+  const res = await apiGet('/blk/aces?' + q.toString());
+  if (selectedId !== reqVehId) return;
+  acesInspected = res;
+  acesPage = 0;
+
+  if (res.ok) {
+    acesCurrentBlkPath = res.blkPath;
+    document.getElementById('acesManualPath').value = res.blkPath;
+    document.getElementById('acesSourceBadge').textContent = (res.source === 'stock' ? '原版备份 stock' : '当前包') + ' · ' + res.params.length + ' 项';
+    const bSel = document.getElementById('acesBlockSelect');
+    bSel.innerHTML = '<option value="">全部数据块 (' + res.blockPaths.length + ')</option>'
+      + res.blockPaths.map((bp) => '<option value="' + esc(bp) + '">' + esc(bp || '(root 根级)') + '</option>').join('');
+  } else {
+    document.getElementById('acesSourceBadge').textContent = '未找到: ' + (res.error || 'unknown');
+  }
+  renderAcesBlkView();
+}
+
+async function loadWpcostRawBlk() {
+  if (!currentDetail) return;
+  const reqVehId = currentDetail.id;
+  document.getElementById('wpSectionsContainer').innerHTML = '<div class="section" style="text-align:center;color:var(--muted);padding:20px">正在从 char.vromfs.bin 解码完整 wpcost.blk...</div>';
+  const res = await apiGet('/blk/wpcost?id=' + encodeURIComponent(reqVehId));
+  if (selectedId !== reqVehId) return;
+  wpInspected = res;
+  wpPage = 0;
+  if (res.ok) {
+    document.getElementById('wpSourceBadge').textContent = (res.source === 'stock' ? '原版备份 stock' : '当前包') + ' · ' + res.params.length + ' 项';
+    const bSel = document.getElementById('wpBlockSelect');
+    bSel.innerHTML = '<option value="">全部数据块 (' + res.blockPaths.length + ')</option>'
+      + res.blockPaths.map((bp) => '<option value="' + esc(bp) + '">' + esc(bp || '(root 根级)') + '</option>').join('');
+  } else {
+    document.getElementById('wpSourceBadge').textContent = '读取失败: ' + (res.error || 'unknown');
+  }
+  renderWpcostRawView();
+}
+
+function renderGroupedBlkExplorer(opts) {
+  const {
+    inspected, overridesMap, rules, sectionFilter, setSectionFilter,
+    searchText, blockFilter, onlyMod, pageNum, allOpen,
+    chipsId, containerId, statsId, pageLabelId, prevBtnId, nextBtnId, onMutate,
+  } = opts;
+  const container = document.getElementById(containerId);
+  const chipsEl = document.getElementById(chipsId);
+
+  if (!inspected || !inspected.ok) {
+    chipsEl.innerHTML = '';
+    container.innerHTML = '<div class="section" style="text-align:center;color:var(--muted);padding:20px">未能读取目标 BLK 文件（' + esc(inspected?.error || '未加载') + '）。</div>';
+    document.getElementById(statsId).textContent = '0 项';
+    return;
+  }
+
+  const combined = inspected.params.map((p) => {
+    const desc = describeParam(p);
+    const sec = classifyParamSection(p, rules);
+    const isPriority = PRIORITY_SET.has(p.name.toLowerCase());
+    return { ...p, zh: desc.zh, effect: desc.effect, sec, isPriority };
+  });
+  const existingKeys = new Set(combined.map((p) => paramKey(p.pathStr, p.name)));
+  for (const [k, op] of overridesMap.entries()) {
+    if (!existingKeys.has(k)) {
+      const p = {
+        path: op.path, pathStr: op.path.join('/'), name: op.name, type: op.type,
+        value: undefined, repeated: Boolean(op.repeated),
+        count: op.repeated && Array.isArray(op.value) ? op.value.length : 1, isCustom: true,
+      };
+      const desc = describeParam(p);
+      combined.push({ ...p, zh: desc.zh, effect: desc.effect, sec: classifyParamSection(p, rules), isPriority: true });
+    }
+  }
+
+  const q = searchText.trim().toLowerCase();
+  const baseFiltered = combined.filter((p) => {
+    const k = paramKey(p.pathStr, p.name);
+    if (onlyMod && !overridesMap.has(k)) return false;
+    if (blockFilter !== '' && p.pathStr !== blockFilter) return false;
+    if (q) {
+      const ov = overridesMap.get(k);
+      const valStr = formatBlkVal(ov ? ov.value : p.value, p.type, p.repeated).toLowerCase();
+      if (!p.name.toLowerCase().includes(q) && !p.zh.toLowerCase().includes(q) && !p.effect.toLowerCase().includes(q) && !p.pathStr.toLowerCase().includes(q) && !valStr.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const secCounts = new Map();
+  for (const p of baseFiltered) {
+    secCounts.set(p.sec.id, (secCounts.get(p.sec.id) || 0) + 1);
+  }
+  let chipsHtml = '<span class="chip' + (sectionFilter === '' ? ' active' : '') + '" data-sec="">全部分区 (' + baseFiltered.length + ')</span>';
+  for (const rule of rules) {
+    const cnt = secCounts.get(rule.id) || 0;
+    if (cnt === 0 && sectionFilter !== rule.id) continue;
+    chipsHtml += '<span class="chip' + (sectionFilter === rule.id ? ' active' : '') + '" data-sec="' + rule.id + '">' + esc(lang === 'zh' ? rule.titleZh : rule.titleEn) + ' (' + cnt + ')</span>';
+  }
+  chipsEl.innerHTML = chipsHtml;
+  for (const ch of chipsEl.querySelectorAll('.chip')) {
+    ch.addEventListener('click', () => setSectionFilter(ch.getAttribute('data-sec') || ''));
+  }
+
+  const filtered = sectionFilter ? baseFiltered.filter((p) => p.sec.id === sectionFilter) : baseFiltered;
+
+  // Fine-grained sorting: Section order -> Modified first -> Priority ★ first -> Sub-block path -> Name
+  filtered.sort((a, b) => {
+    if (a.sec.order !== b.sec.order) return a.sec.order - b.sec.order;
+    const aMod = overridesMap.has(paramKey(a.pathStr, a.name)) ? 0 : 1;
+    const bMod = overridesMap.has(paramKey(b.pathStr, b.name)) ? 0 : 1;
+    if (aMod !== bMod) return aMod - bMod;
+    const aPri = a.isPriority ? 0 : 1;
+    const bPri = b.isPriority ? 0 : 1;
+    if (aPri !== bPri) return aPri - bPri;
+    const pathCmp = a.pathStr.localeCompare(b.pathStr);
+    if (pathCmp !== 0) return pathCmp;
+    return a.name.localeCompare(b.name);
+  });
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / blkPageSize));
+  const safePage = Math.min(pageNum, totalPages - 1);
+  const slice = filtered.slice(safePage * blkPageSize, (safePage + 1) * blkPageSize);
+
+  document.getElementById(statsId).textContent = '本页 ' + slice.length + ' / 匹配 ' + filtered.length + ' / 总计 ' + combined.length + ' 项（已修改 ' + overridesMap.size + ' 项）';
+  document.getElementById(pageLabelId).textContent = (safePage + 1) + ' / ' + totalPages;
+  document.getElementById(prevBtnId).disabled = safePage <= 0;
+  document.getElementById(nextBtnId).disabled = (safePage + 1) >= totalPages;
+
+  if (slice.length === 0) {
+    container.innerHTML = '<div class="section" style="text-align:center;color:var(--muted);padding:20px">没有匹配的参数，请尝试调整搜索词或分区筛选。</div>';
+    return;
+  }
+
+  const grouped = new Map();
+  slice.forEach((p, idx) => {
+    if (!grouped.has(p.sec.id)) grouped.set(p.sec.id, { rule: p.sec, rows: [] });
+    grouped.get(p.sec.id).rows.push({ p, idx });
+  });
+
+  const isSharedWeaponBlk = Boolean(inspected.blkPath && inspected.blkPath.toLowerCase().includes('/weapons/'));
+  let html = '';
+  if (isSharedWeaponBlk) {
+    html += '<div class="section" style="border-color:rgba(248,81,73,0.45);background:rgba(248,81,73,0.08);color:#ffb4ae;font-size:12px">'
+      + '⚠ ' + esc(t('sharedTip')) + ' (' + esc(inspected.blkPath) + ')</div>';
+  }
+  for (const { rule, rows } of grouped.values()) {
+    let modInSec = 0;
+    for (const { p } of rows) if (overridesMap.has(paramKey(p.pathStr, p.name))) modInSec++;
+    html += '<details class="blk-section"' + (allOpen ? ' open' : '') + '>'
+      + '<summary>'
+      + '<span class="sec-title"><span class="sec-arrow">▶</span>' + esc(lang === 'zh' ? rule.titleZh : rule.titleEn) + '<span class="sec-en">' + esc(rule.titleEn) + '</span></span>'
+      + '<span style="display:flex;gap:6px;align-items:center">'
+      + (modInSec > 0 ? '<span class="badge accent">' + (lang === 'zh' ? '已改 ' : 'Mod ') + modInSec + '</span>' : '')
+      + '<span class="badge">' + rows.length + (lang === 'zh' ? ' 项' : '') + '</span>'
+      + '</span></summary>'
+      + '<table class="blk-table"><thead><tr>'
+      + '<th style="width:26%">' + esc(t('colParam')) + '</th>'
+      + '<th style="width:31%">' + esc(t('colEffect')) + '</th>'
+      + '<th style="width:33%">' + esc(t('colValue')) + '</th>'
+      + '<th style="width:10%">' + esc(t('colAction')) + '</th>'
+      + '</tr></thead><tbody>';
+
+    let lastSubPath = null;
+    for (const { p, idx } of rows) {
+      const subLabel = p.pathStr || '(root 根级)';
+      if (subLabel !== lastSubPath) {
+        lastSubPath = subLabel;
+        html += '<tr class="subblock-row"><td colspan="4" class="mono">▸ ' + esc(subLabel) + '</td></tr>';
+      }
+      const k = paramKey(p.pathStr, p.name);
+      const ov = overridesMap.get(k);
+      const changed = Boolean(ov);
+      const curVal = changed ? ov.value : p.value;
+      const stockStr = p.isCustom ? '(新增字段)' : (formatBlkVal(p.value, p.type, p.repeated) + formatReadableHint(p.name, p.value));
+      let inputHtml = '';
+      if (p.type === 'bool' && !p.repeated) {
+        inputHtml = '<select data-bi="' + idx + '">'
+          + '<option value="true"' + (curVal === true ? ' selected' : '') + '>true (是)</option>'
+          + '<option value="false"' + (curVal === false ? ' selected' : '') + '>false (否)</option>'
+          + '</select>';
+      } else {
+        const displayVal = formatBlkVal(curVal, p.type, p.repeated);
+        const inputType = (!p.repeated && (p.type === 'int' || p.type === 'real')) ? 'number' : 'text';
+        const stepAttr = p.type === 'real' ? ' step="any"' : p.type === 'int' ? ' step="1"' : '';
+        inputHtml = '<input class="mono" type="' + inputType + '"' + stepAttr + ' data-bi="' + idx + '" value="' + esc(displayVal) + '">';
+      }
+      html += '<tr class="' + (changed ? 'changed' : '') + '">'
+        + '<td><div class="param-zh">' + (p.isPriority ? '<span class="star-tag">★ 常用</span>' : '') + '<span>' + esc(p.zh) + '</span></div>'
+        + '<div class="param-key mono">' + esc(p.name)
+        + '<span class="type-tag">' + esc(p.type) + '</span>'
+        + (p.repeated ? '<span class="multi-tag">列表 ×' + p.count + '</span>' : '')
+        + '</div></td>'
+        + '<td><div class="param-effect">' + esc(p.effect) + '</div></td>'
+        + '<td>' + inputHtml + '<div class="stock-val mono">原值: ' + esc(stockStr) + '</div></td>'
+        + '<td>' + (changed ? '<button class="small danger" data-brevert="' + idx + '">↺ 还原</button>' : '<span style="color:var(--muted);font-size:11px">原版</span>') + '</td>'
+        + '</tr>';
+    }
+    html += '</tbody></table></details>';
+  }
+
+  container.innerHTML = html;
+
+  for (const el of container.querySelectorAll('[data-bi]')) {
+    const idx = Number(el.getAttribute('data-bi'));
+    const p = slice[idx];
+    el.addEventListener('change', () => {
+      const k = paramKey(p.pathStr, p.name);
+      const parsed = parseInputToBlkValue(el.value, p.type, p.repeated);
+      if (!isValidParsedBlkValue(parsed)) return;
+      if (!p.isCustom && valuesEqual(parsed, p.value)) {
+        overridesMap.delete(k);
+      } else {
+        overridesMap.set(k, {
+          path: [...p.path], name: p.name, type: p.type, value: parsed,
+          ...(p.repeated ? { repeated: true } : {}),
+        });
+      }
+      onMutate();
+    });
+  }
+  for (const btn of container.querySelectorAll('[data-brevert]')) {
+    btn.addEventListener('click', () => {
+      const p = slice[Number(btn.getAttribute('data-brevert'))];
+      overridesMap.delete(paramKey(p.pathStr, p.name));
+      onMutate();
+    });
+  }
+}
+
+function renderAcesBlkView() {
+  const ovMap = acesCurrentBlkPath ? getOrCreateAcesFileMap(acesCurrentBlkPath) : new Map();
+  const domain = currentDetail ? detectVehicleDomain(currentDetail.unitClass, acesCurrentBlkPath) : 'ground';
+  const rules = DOMAIN_SECTION_RULES[domain] || DOMAIN_SECTION_RULES.ground;
+  renderGroupedBlkExplorer({
+    inspected: acesInspected,
+    overridesMap: ovMap,
+    rules,
+    sectionFilter: acesSectionFilter,
+    setSectionFilter: (secId) => { acesSectionFilter = secId; acesPage = 0; renderAcesBlkView(); },
+    searchText: document.getElementById('acesSearchInput').value,
+    blockFilter: document.getElementById('acesBlockSelect').value,
+    onlyMod: document.getElementById('acesOnlyModCheck').checked,
+    pageNum: acesPage,
+    allOpen: acesAllOpen,
+    chipsId: 'acesSectionChips',
+    containerId: 'acesSectionsContainer',
+    statsId: 'acesParamStats',
+    pageLabelId: 'acesPageLabel',
+    prevBtnId: 'acesPrevBtn',
+    nextBtnId: 'acesNextBtn',
+    onMutate: () => { setDirty(true); updateModSummaryBadges(); renderAcesBlkView(); },
+  });
+}
+
+function renderWpcostRawView() {
+  renderGroupedBlkExplorer({
+    inspected: wpInspected,
+    overridesMap: draftWpcostRaw,
+    rules: WPCOST_SECTION_RULES,
+    sectionFilter: wpSectionFilter,
+    setSectionFilter: (secId) => { wpSectionFilter = secId; wpPage = 0; renderWpcostRawView(); },
+    searchText: document.getElementById('wpSearchInput').value,
+    blockFilter: document.getElementById('wpBlockSelect').value,
+    onlyMod: document.getElementById('wpOnlyModCheck').checked,
+    pageNum: wpPage,
+    allOpen: wpAllOpen,
+    chipsId: 'wpSectionChips',
+    containerId: 'wpSectionsContainer',
+    statsId: 'wpParamStats',
+    pageLabelId: 'wpPageLabel',
+    prevBtnId: 'wpPrevBtn',
+    nextBtnId: 'wpNextBtn',
+    onMutate: () => { setDirty(true); updateModSummaryBadges(); renderWpcostRawView(); },
+  });
+}
+
+async function saveCurrentVehicle() {
+  if (!currentDetail) return;
+  const acesPatches = [];
+  for (const [blkPath, opMap] of draftAcesByFile.entries()) {
+    if (opMap.size > 0) acesPatches.push({ targetBlk: blkPath, ops: [...opMap.values()] });
+  }
+  const res = await apiPost('/vehicle', {
+    id: currentDetail.id,
+    overrides: draftWpcost,
+    wpcostRawOps: [...draftWpcostRaw.values()],
+    acesPatches,
+  });
+  if (!res.ok) { showToast('保存失败：' + (res.error || 'unknown'), 'err'); return; }
+  currentDetail.base = res.base;
+  currentDetail.effective = res.effective;
+  currentDetail.overrides = res.overrides;
+  currentDetail.wpcostRawOps = res.wpcostRawOps || [];
+  currentDetail.acesPatches = res.acesPatches || [];
+  draftWpcost = { ...res.effective };
+  setDirty(false);
+  renderWpcostFields();
+  updateModSummaryBadges();
+  if (activeTab === 'commonPhys') renderCommonPhysView();
+  if (activeTab === 'aces') renderAcesBlkView();
+  if (activeTab === 'wpcostRaw') renderWpcostRawView();
+  await loadList(false);
+  showToast('已保存「' + currentDetail.nameZh + '」！共写入 ' + res.patchStats.wpcostOps + ' 条 wpcost 补丁、' + res.patchStats.acesFiles + ' 个 aces 物理补丁文件。请通过启动器重启游戏使客户端数据包全面生效。', 'ok');
+}
+
+// Event bindings
+let searchTimer = null;
+document.getElementById('qInput').addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => loadList(true), 180);
+});
+for (const id of ['countrySelect', 'classSelect', 'rankSelect', 'onlyModCheck']) {
+  document.getElementById(id).addEventListener('change', () => loadList(true));
+}
+document.getElementById('btnClearFilter').addEventListener('click', () => {
+  document.getElementById('qInput').value = '';
+  document.getElementById('countrySelect').value = '';
+  document.getElementById('classSelect').value = '';
+  document.getElementById('rankSelect').value = '';
+  document.getElementById('onlyModCheck').checked = false;
+  loadList(true);
+});
+document.getElementById('btnPrev').addEventListener('click', () => { if (page > 0) { page--; loadList(false); } });
+document.getElementById('btnNext').addEventListener('click', () => { if ((page + 1) * pageSize < totalItems) { page++; loadList(false); } });
+
+for (const btn of document.querySelectorAll('.tab-btn')) {
+  btn.addEventListener('click', async () => {
+    activeTab = btn.getAttribute('data-tab');
+    for (const b of document.querySelectorAll('.tab-btn')) b.classList.toggle('active', b === btn);
+    document.getElementById('tabWpcost').style.display = activeTab === 'wpcost' ? 'block' : 'none';
+    document.getElementById('tabCommonPhys').style.display = activeTab === 'commonPhys' ? 'block' : 'none';
+    document.getElementById('tabAces').style.display = activeTab === 'aces' ? 'block' : 'none';
+    document.getElementById('tabWpcostRaw').style.display = activeTab === 'wpcostRaw' ? 'block' : 'none';
+    if (activeTab === 'commonPhys' && !commonBundle && currentDetail) await loadCommonPhysBundle();
+    if (activeTab === 'aces' && !acesInspected && currentDetail) await loadAcesBlk(acesCurrentBlkPath);
+    if (activeTab === 'wpcostRaw' && !wpInspected && currentDetail) await loadWpcostRawBlk();
+  });
+}
+document.getElementById('btnCommonToggleAll').addEventListener('click', () => { commonAllOpen = !commonAllOpen; renderCommonPhysView(); });
+
+document.getElementById('acesFileSelect').addEventListener('change', (e) => loadAcesBlk(e.target.value));
+document.getElementById('btnLoadAcesPath').addEventListener('click', () => loadAcesBlk(document.getElementById('acesManualPath').value));
+document.getElementById('acesSearchInput').addEventListener('input', () => { acesPage = 0; renderAcesBlkView(); });
+document.getElementById('acesBlockSelect').addEventListener('change', () => { acesPage = 0; renderAcesBlkView(); });
+document.getElementById('acesOnlyModCheck').addEventListener('change', () => { acesPage = 0; renderAcesBlkView(); });
+document.getElementById('acesPrevBtn').addEventListener('click', () => { if (acesPage > 0) { acesPage--; renderAcesBlkView(); } });
+document.getElementById('acesNextBtn').addEventListener('click', () => { acesPage++; renderAcesBlkView(); });
+document.getElementById('btnAcesToggleAll').addEventListener('click', () => { acesAllOpen = !acesAllOpen; renderAcesBlkView(); });
+
+document.getElementById('btnAddCustomAces').addEventListener('click', () => {
+  if (!acesCurrentBlkPath) return;
+  const p = document.getElementById('customAcesPath').value.trim();
+  const n = document.getElementById('customAcesName').value.trim();
+  const t = document.getElementById('customAcesType').value;
+  const v = document.getElementById('customAcesVal').value.trim();
+  if (!n || !v) { showToast('请填写参数名与数值', 'err'); return; }
+  const pathArr = p ? p.split('/').map((s) => s.trim()).filter(Boolean) : [];
+  const parsed = parseSingleVal(v, t);
+  const ovMap = getOrCreateAcesFileMap(acesCurrentBlkPath);
+  ovMap.set(paramKey(pathArr.join('/'), n), { path: pathArr, name: n, type: t, value: parsed });
+  document.getElementById('customAcesName').value = '';
+  document.getElementById('customAcesVal').value = '';
+  updateModSummaryBadges();
+  renderAcesBlkView();
+});
+
+document.getElementById('wpSearchInput').addEventListener('input', () => { wpPage = 0; renderWpcostRawView(); });
+document.getElementById('wpBlockSelect').addEventListener('change', () => { wpPage = 0; renderWpcostRawView(); });
+document.getElementById('wpOnlyModCheck').addEventListener('change', () => { wpPage = 0; renderWpcostRawView(); });
+document.getElementById('wpPrevBtn').addEventListener('click', () => { if (wpPage > 0) { wpPage--; renderWpcostRawView(); } });
+document.getElementById('wpNextBtn').addEventListener('click', () => { wpPage++; renderWpcostRawView(); });
+document.getElementById('btnWpToggleAll').addEventListener('click', () => { wpAllOpen = !wpAllOpen; renderWpcostRawView(); });
+
+document.getElementById('btnSaveVehicle').addEventListener('click', saveCurrentVehicle);
+document.getElementById('btnResetVehicle').addEventListener('click', async () => {
+  if (!currentDetail) return;
+  const ok = await openConfirmModal(
+    '还原当前载具',
+    '确定要将「' + currentDetail.nameZh + '」的所有经济与物理自定义参数还原为原版吗？',
+  );
+  if (!ok) return;
+  const res = await apiPost('/vehicle/reset', { id: currentDetail.id });
+  if (res.ok) { await selectVehicle(currentDetail.id, true); await loadList(false); showToast(lang === 'zh' ? '已还原该载具为原版参数。' : 'Vehicle reset to stock.', 'ok'); }
+});
+
+document.getElementById('btnResetAll').addEventListener('click', async () => {
+  const ok = await openConfirmModal(
+    lang === 'zh' ? '清空全部自定义参数' : 'Reset All Vehicles',
+    lang === 'zh' ? '确定要清空所有载具的自定义修改并删除已生成的客户端增量补丁吗？此操作无法撤销。' : 'Clear all custom overrides and generated client patches? This cannot be undone.',
+  );
+  if (!ok) return;
+  const res = await apiPost('/vehicle/reset', { all: true });
+  if (res.ok) {
+    setDirty(false);
+    if (selectedId) await selectVehicle(selectedId, true);
+    await loadList(false);
+    showToast(lang === 'zh' ? '已还原全部载具参数，客户端补丁已清空。' : 'All vehicle overrides cleared.', 'ok');
+  }
+});
+
+document.getElementById('presetFreeRepair').addEventListener('click', () => {
+  draftWpcost.repairCostArcade = 0; draftWpcost.repairCostHistorical = 0; draftWpcost.repairCostSimulation = 0;
+  setDirty(true); renderWpcostFields(); updateModSummaryBadges();
+});
+document.getElementById('presetDoubleReward').addEventListener('click', () => {
+  const b = currentDetail.base;
+  draftWpcost.expMul = Math.round((b.expMul || 1) * 200) / 100;
+  draftWpcost.rewardMulArcade = Math.round((b.rewardMulArcade || 1) * 200) / 100;
+  draftWpcost.rewardMulHistorical = Math.round((b.rewardMulHistorical || 1) * 200) / 100;
+  draftWpcost.rewardMulSimulation = Math.round((b.rewardMulSimulation || 1) * 200) / 100;
+  setDirty(true); renderWpcostFields(); updateModSummaryBadges();
+});
+document.getElementById('presetCheapBuy').addEventListener('click', () => {
+  draftWpcost.reqExp = 0; draftWpcost.value = 1;
+  setDirty(true); renderWpcostFields(); updateModSummaryBadges();
+});
+document.getElementById('presetSyncBr').addEventListener('click', () => {
+  const rb = draftWpcost.economicRankHistorical ?? currentDetail.base.economicRankHistorical ?? 0;
+  draftWpcost.economicRank = rb; draftWpcost.economicRankArcade = rb; draftWpcost.economicRankSimulation = rb;
+  setDirty(true); renderWpcostFields(); updateModSummaryBadges();
+});
+
+document.getElementById('btnExport').addEventListener('click', async () => {
+  const data = await apiGet('/export');
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'wto-vehicle-editor-backup.json'; a.click();
+});
+document.getElementById('btnImport').addEventListener('click', () => document.getElementById('importFile').click());
+document.getElementById('importFile').addEventListener('change', async (ev) => {
+  const file = ev.target.files[0]; if (!file) return;
+  try {
+    const res = await apiPost('/import', JSON.parse(await file.text()));
+    if (res.ok) {
+      await loadList(false);
+      if (selectedId) await selectVehicle(selectedId);
+      showToast('已导入 ' + res.importedCount + ' 辆载具配置！', 'ok');
+    } else showToast('导入失败: ' + (res.error || 'invalid'), 'err');
+  } catch { showToast('JSON 文件解析失败。', 'err'); }
+  ev.target.value = '';
+});
+
+document.getElementById('btnLang').addEventListener('click', () => {
+  lang = lang === 'zh' ? 'en' : 'zh';
+  applyUiLanguage();
+  loadList(false);
+  if (currentDetail) {
+    renderEditor();
+    if (activeTab === 'commonPhys') renderCommonPhysView();
+    if (activeTab === 'aces') renderAcesBlkView();
+    if (activeTab === 'wpcostRaw') renderWpcostRawView();
+  }
+});
+
+applyUiLanguage();
+
+loadList(true).catch((err) => {
+  document.getElementById('listCount').textContent = '加载失败: ' + (err?.message || err);
+});
+</script>
+</body>
+</html>`;
+}

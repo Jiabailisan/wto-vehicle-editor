@@ -1,0 +1,25 @@
+// Wire the Vehicle Editor button in GameModeSelect to open the local Vehicle Parameter Editor panel
+// inside the in-game embedded browser.
+{
+  "id": "jiabailisan-vehicle-editor/mode-select-button-script",
+  "title": "Wire Vehicle Editor button in GameModeSelect handler",
+  "features": [
+    "In-Game Vehicle Parameter Editor"
+  ],
+  "variants": [
+    {
+      "written_for": "2.61.0.58",
+      "file": "scripts/gamemodes/gamemodeselect.nut",
+      "edits": [
+        {
+          "find": "find-imports.nut",
+          "replace": "replace-imports.nut"
+        },
+        {
+          "find": "find-buttons.nut",
+          "replace": "replace-buttons.nut"
+        }
+      ]
+    }
+  ]
+}
