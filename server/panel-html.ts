@@ -919,6 +919,14 @@ function formatReadableHint(name, val) {
     const n = Number(val);
     if (Number.isFinite(n) && n >= 1000) return '（' + (n / 1000).toFixed(1) + ' km）';
   }
+  if (nl === 'watertemperature' || nl === 'oiltemperature' || nl === 'waterboilingtemperature' || nl === 'oilboilingtemperature') {
+    const n = Number(val);
+    if (Number.isFinite(n)) return '（' + n + ' °C）';
+  }
+  if (nl === 'worktime' || nl === 'recovertime') {
+    const n = Number(val);
+    if (Number.isFinite(n) && n >= 60) return '（约 ' + (n / 60).toFixed(1) + ' 分钟）';
+  }
   if (nl === 'pitch' && Array.isArray(val) && val.length === 2) {
     return '（俯角 ' + val[0] + '° / 仰角 ' + (val[1] >= 0 ? '+' : '') + val[1] + '°）';
   }
@@ -1230,6 +1238,12 @@ function renderCommonPhysView() {
     const matched = allEntries.filter(({ isWeaponFile, p }) => {
       if (grp.fileScope === 'weapon' && !isWeaponFile) return false;
       if (grp.fileScope === 'unit' && isWeaponFile) return false;
+      const pl = (p.pathStr || '').toLowerCase();
+      if (grp.pathIncludes && grp.pathIncludes.length > 0) {
+        if (!grp.pathIncludes.some((sub) => pl.includes(sub))) return false;
+        // For engine temperature group, keep Boiling temps at Temperature root and Load* thresholds (skip Mode*/RadiatorMode*)
+        if ((pl.includes('/mode') || pl.includes('/radiatormode'))) return false;
+      }
       const nl = p.name.toLowerCase();
       if (exactSet.has(nl)) return true;
       for (const sub of containsList) {

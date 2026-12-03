@@ -44,6 +44,12 @@ export const PARAM_META_EXACT: Readonly<Record<string, ParamMeta>> = {
   fuelConsumption: { zh: '燃油消耗率', effect: '调小可延长续航时间、减少油耗。' },
   maxWaterTemp: { zh: '最高允许水温 (°C)', effect: '调大可防止发动机长时间高负荷过热开锅。' },
   maxOilTemp: { zh: '最高允许油温 (°C)', effect: '调大可防止发动机机油过热损坏。' },
+  WaterTemperature: { zh: '引擎/水温过热阈值 (°C)', effect: '调大（如 2000）可大幅提高引擎过热温度红线，实现长时间全加力不过热！' },
+  OilTemperature: { zh: '机油温度过热阈值 (°C)', effect: '调大（如 500）可大幅提高机油过热红线，防止机油过热损毁引擎。' },
+  WorkTime: { zh: '该温度档位可持续运行时间 (s)', effect: '调大（如 99999）可让引擎在该高温档位下几乎无限期运行不损坏。' },
+  RecoverTime: { zh: '过热后冷却恢复时间 (s)', effect: '调小（如 1）可让收油门后引擎瞬间降温恢复正常状态。' },
+  WaterBoilingTemperature: { zh: '冷却液/缸体沸腾极限温度 (°C)', effect: '调大可防止引擎达到沸腾开锅温度而迅速损毁。' },
+  OilBoilingTemperature: { zh: '机油沸腾极限温度 (°C)', effect: '调大可提高机油沸腾损坏的极限温度。' },
   ThrustMax: { zh: '最大推力 (kgf)', effect: '调大显著提升喷气机加速、爬升率与高空极速。' },
   ThrustMax0: { zh: '海平面静态最大推力 (kgf)', effect: '调大显著提升起飞加速与低空爬升性能。' },
   AfterburnerThrustMax: { zh: '加力最大推力 (kgf)', effect: '调大显著增强开加力时的爆发推力与极速。' },
@@ -366,6 +372,8 @@ export interface CommonGroupRule {
   readonly nameContains?: readonly string[];
   /** Optional source filter: 'weapon' only matches weapon BLKs, 'unit' only matches hull/FM BLKs. */
   readonly fileScope?: 'weapon' | 'unit';
+  /** Optional path filter: pathStr must include at least one of these substrings (lowercase). */
+  readonly pathIncludes?: readonly string[];
 }
 
 export const COMMON_PARAM_GROUPS: Readonly<Record<'ground' | 'aircraft' | 'helicopter' | 'naval', readonly CommonGroupRule[]>> = {
@@ -434,6 +442,17 @@ export const COMMON_PARAM_GROUPS: Readonly<Record<'ground' | 'aircraft' | 'helic
       ],
     },
     {
+      id: 'ca_temp',
+      titleZh: '引擎过热温度与耐热时长',
+      titleEn: 'Engine Overheat Temperature & Duration',
+      fileScope: 'unit',
+      pathIncludes: ['temperature/load', 'temperature'],
+      names: [
+        'WaterBoilingTemperature', 'OilBoilingTemperature',
+        'WaterTemperature', 'OilTemperature', 'WorkTime', 'RecoverTime',
+      ],
+    },
+    {
       id: 'ca_speed',
       titleZh: '最大速度、起落架/襟翼限速与过载',
       titleEn: 'Speed, Gear/Flaps Limits & G-Load',
@@ -477,6 +496,17 @@ export const COMMON_PARAM_GROUPS: Readonly<Record<'ground' | 'aircraft' | 'helic
         'Power', 'PowerMax', 'ThrustMax0', 'Thrust', 'horsePowers', 'RPMMax', 'maxRPM',
         'VNE', 'Vne', 'CritOverload', 'CritGLoad', 'MaxSpeedNearGround', 'Altitude_6',
         'EmptyMass', 'MaxFuelMass0', 'Empty', 'Fuel',
+      ],
+    },
+    {
+      id: 'ch_temp',
+      titleZh: '引擎过热温度与耐热时长',
+      titleEn: 'Engine Overheat Temperature & Duration',
+      fileScope: 'unit',
+      pathIncludes: ['temperature/load', 'temperature'],
+      names: [
+        'WaterBoilingTemperature', 'OilBoilingTemperature',
+        'WaterTemperature', 'OilTemperature', 'WorkTime', 'RecoverTime',
       ],
     },
     {
