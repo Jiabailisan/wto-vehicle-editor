@@ -534,6 +534,78 @@ function describeParam(p) {
   if (PARAM_META_EXACT[name]) return PARAM_META_EXACT[name];
   if (PARAM_META_LOWER[lower]) return PARAM_META_LOWER[lower];
 
+  // 2.5 Domain pattern-based human-grade descriptions
+  const machM = /^(MachCrit|MachMax|MultMachMax|MultLineCoeff|MultLimit)([1-4])$/i.exec(name);
+  if (machM) {
+    const kind = machM[1].toLowerCase();
+    const idx = machM[2];
+    const axisMap = {
+      '1': '阻力波阻曲线',
+      '2': '升力斜率压缩曲线',
+      '3': '最大升力衰减曲线',
+      '4': '压力中心偏移曲线',
+    };
+    const axisName = axisMap[idx] || ('马赫曲线 ' + idx);
+    if (kind === 'machcrit') {
+      return { zh: axisName + '·临界马赫数 (Mach)', effect: '跨音速压缩效应开始介入的马赫数节点；调大可延缓高速波阻激增或升力衰减。' };
+    }
+    if (kind === 'machmax') {
+      return { zh: axisName + '·峰值马赫数 (Mach)', effect: '该项跨音速修正达到极值对应的马赫数节点。' };
+    }
+    if (kind === 'multmachmax') {
+      return { zh: axisName + '·峰值倍率', effect: '达到峰值马赫数时的气动倍率；阻力项调小可提升超音速极速，升力项调大可改善高速盘旋。' };
+    }
+    if (kind === 'multlinecoeff') {
+      return { zh: axisName + '·线性过渡斜率', effect: '临界马赫数到峰值马赫数之间的变化斜率系数。' };
+    }
+    return { zh: axisName + '·超音速极限倍率', effect: '超过峰值马赫数后的最终倍率下限/上限。' };
+  }
+
+  if (pathLower.includes('damageeffects') && /_dm$/i.test(name)) {
+    let partZh = name;
+    if (/^spar\\d*_l_dm$/i.test(name)) partZh = '左翼主梁';
+    else if (/^spar\\d*_r_dm$/i.test(name)) partZh = '右翼主梁';
+    else if (/^wing\\d*_l_dm$/i.test(name)) partZh = '左翼段';
+    else if (/^wing\\d*_r_dm$/i.test(name)) partZh = '右翼段';
+    else if (/^tail_dm$/i.test(name)) partZh = '机尾结构';
+    else if (/^fuse\\d*_dm$/i.test(name)) partZh = '机身段';
+    else if (/^engine\\d*_dm$/i.test(name)) partZh = '发动机';
+    else if (/^tank\\d*_dm$/i.test(name)) partZh = '油箱';
+    return {
+      zh: '伤害传导系数 -> ' + partZh + ' (' + name + ')',
+      effect: '当前部位受击时向 ' + partZh + ' 传导伤害的比例（0–1）；调小或设为 0 可防止连锁断翼/断尾/损机。',
+    };
+  }
+
+  const thrGridM = /^(ThrustMaxCoeff|ThrAftMaxCoeff|TorqueMaxCoeff)_(\\d+)_(\\d+)$/i.exec(name);
+  if (thrGridM) {
+    const kind = thrGridM[1].toLowerCase();
+    const label = kind === 'thraftmaxcoeff' ? '加力推力网格倍率' : (kind === 'torquemaxcoeff' ? '输出扭矩网格倍率' : '军推力网格倍率');
+    return {
+      zh: label + ' [高度档 ' + thrGridM[2] + ', 速度档 ' + thrGridM[3] + ']',
+      effect: '对应海拔与空速节点下的发动机出力修正倍率；调大可增强该高度与速度区间的推力/加速表现。',
+    };
+  }
+
+  const altVelM = /^(Altitude|Velocity)_(\\d+)$/i.exec(name);
+  if (altVelM && (pathLower.includes('thrustmax') || pathLower.includes('engine'))) {
+    const isAlt = altVelM[1].toLowerCase() === 'altitude';
+    return {
+      zh: (isAlt ? '推力曲线海拔节点 ' : '推力曲线速度节点 ') + altVelM[2] + (isAlt ? ' (m)' : ' (km/h)'),
+      effect: isAlt
+        ? '定义发动机推力网格第 ' + altVelM[2] + ' 档对应的海拔高度；调高最高档海拔可增强高空推力保持。'
+        : '定义发动机推力网格第 ' + altVelM[2] + ' 档对应的飞行空速。',
+    };
+  }
+
+  const limM = /^lim(\\d+)$/i.exec(name);
+  if (limM && pathLower.includes('limitstable')) {
+    return {
+      zh: '分段俯仰限位区间 ' + limM[1],
+      effect: '限制炮塔在特定水平朝向区间内的俯仰角（如避让车体凸起），调大俯角可解除遮挡限制。',
+    };
+  }
+
   // 3. Smart token-based Chinese meaning
   const tokens = tokenizeParamName(name);
   const translated = [];
@@ -1843,7 +1915,16 @@ document.getElementById('btnLang').addEventListener('click', () => {
 
 applyUiLanguage();
 
-loadList(true).catch((err) => {
+const initialVehicleParam = new URLSearchParams(window.location.search).get('vehicle');
+
+loadList(true).then(async () => {
+  if (initialVehicleParam) {
+    const trimmed = initialVehicleParam.trim();
+    if (trimmed) {
+      await selectVehicle(trimmed, true);
+    }
+  }
+}).catch((err) => {
   document.getElementById('listCount').textContent = '加载失败: ' + (err?.message || err);
 });
 </script>

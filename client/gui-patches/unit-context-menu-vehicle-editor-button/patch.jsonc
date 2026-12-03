@@ -1,0 +1,25 @@
+// Add a "Vehicle Parameter Editor" entry to the vehicle right-click context menu
+// (slotbar & tech tree) that opens the panel with the clicked vehicle pre-selected.
+{
+  "id": "jiabailisan-vehicle-editor/unit-context-menu-script",
+  "title": "Add Vehicle Parameter Editor entry to vehicle right-click context menu",
+  "features": [
+    "In-Game Vehicle Parameter Editor"
+  ],
+  "variants": [
+    {
+      "written_for": "2.61.0.58",
+      "file": "scripts/unit/unitcontextmenu.nut",
+      "edits": [
+        {
+          "find": "find-imports.nut",
+          "replace": "replace-imports.nut"
+        },
+        {
+          "find": "find-actions.nut",
+          "replace": "replace-actions.nut"
+        }
+      ]
+    }
+  ]
+}
