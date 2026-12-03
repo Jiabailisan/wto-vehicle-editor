@@ -509,6 +509,24 @@ export function renderPanelHtml(): string {
   </div>
 </div>
 
+<!-- Universal Weapon / Missile / Bomb / Cannon Replacement Picker Modal -->
+<div class="modal-backdrop" id="weaponPickerModal">
+  <div class="modal-card" style="width:640px;max-height:85vh;display:flex;flex-direction:column">
+    <h3 id="wpkTitle">跨车武器 / 导弹替换选择器</h3>
+    <p id="wpkCurrent" class="mono" style="margin-bottom:8px;font-size:11px;word-break:break-all"></p>
+    <div style="display:flex;gap:8px;margin-bottom:8px;align-items:center">
+      <input id="wpkSearch" type="text" placeholder="搜索全游任意武器/导弹/航弹/火炮（如 aim_120、rvv_sd、pl_12、fab_5000、125mm、gau_8）..." style="flex:1">
+      <label class="check-label" style="white-space:nowrap" title="勾选后将本文件内所有使用相同原武器的挂架/槽位一并替换"><input type="checkbox" id="wpkReplaceAllSame" checked> 同步替换同款 (<span id="wpkSameCount">1</span>)</label>
+    </div>
+    <div class="blk-chips" id="wpkCategoryChips" style="margin-bottom:8px"></div>
+    <div id="wpkStats" style="font-size:11px;color:var(--muted);margin-bottom:6px">加载全游武器库中...</div>
+    <div id="wpkList" style="flex:1;overflow:auto;max-height:46vh;border:1px solid var(--border);border-radius:6px;background:#0e141c"></div>
+    <div class="modal-actions" style="margin-top:10px">
+      <button id="btnWpkClose">取消</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -2124,7 +2142,16 @@ function renderGroupedBlkExplorer(opts) {
         const displayVal = formatBlkVal(curVal, p.type, p.repeated);
         const inputType = (!p.repeated && (p.type === 'int' || p.type === 'real')) ? 'number' : 'text';
         const stepAttr = p.type === 'real' ? ' step="any"' : p.type === 'int' ? ' step="1"' : '';
-        inputHtml = '<input class="mono" type="' + inputType + '"' + stepAttr + ' data-bi="' + idx + '" value="' + esc(displayVal) + '">';
+        const isWeaponBlkField = !p.repeated && p.type === 'string' && p.name.toLowerCase() === 'blk'
+          && (String(curVal || p.value || '').toLowerCase().includes('gamedata/weapons/') || (p.pathStr || '').toLowerCase().includes('weapon'));
+        if (isWeaponBlkField) {
+          inputHtml = '<div style="display:flex;gap:4px;align-items:center">'
+            + '<input class="mono" style="flex:1;min-width:0" type="text" data-bi="' + idx + '" value="' + esc(displayVal) + '">'
+            + '<button class="small" style="white-space:nowrap" data-pickwep="' + idx + '" title="从全游武器库选择任意导弹/航弹/火炮替换">🔄 换武器</button>'
+            + '</div>';
+        } else {
+          inputHtml = '<input class="mono" type="' + inputType + '"' + stepAttr + ' data-bi="' + idx + '" value="' + esc(displayVal) + '">';
+        }
       }
       html += '<tr class="' + (changed ? 'changed' : '') + '">'
         + '<td><div class="param-zh">' + (p.isPriority ? '<span class="star-tag">★ 常用</span>' : '') + '<span>' + esc(p.zh) + '</span></div>'
@@ -2158,6 +2185,13 @@ function renderGroupedBlkExplorer(opts) {
         });
       }
       onMutate();
+    });
+  }
+  for (const btn of container.querySelectorAll('[data-pickwep]')) {
+    const idx = Number(btn.getAttribute('data-pickwep'));
+    const p = slice[idx];
+    btn.addEventListener('click', () => {
+      openWeaponPickerModal(p, inspected, overridesMap, onMutate);
     });
   }
   for (const btn of container.querySelectorAll('[data-brevert]')) {
@@ -2501,6 +2535,120 @@ document.getElementById('btnPrivateWeapons').addEventListener('click', async () 
       'ok'
     );
   }
+});
+
+// Universal Weapon / Missile Replacement Picker Modal
+const weaponPickerModal = document.getElementById('weaponPickerModal');
+let wpkContext = null;
+let wpkCategory = 'all';
+let wpkTimer = null;
+
+const WPK_CAT_LABELS = {
+  all: '全部',
+  missile: '导弹 / 火箭',
+  bomb: '航弹 / 制导炸弹',
+  air_gun: '机载航炮 / 机枪',
+  ground: '陆战火炮',
+  naval: '海战舰炮 / 鱼雷',
+  pod: '吊舱 / 设备',
+};
+
+function openWeaponPickerModal(targetParam, inspected, overridesMap, onMutate) {
+  const curKey = paramKey(targetParam.pathStr, targetParam.name);
+  const curOv = overridesMap.get(curKey);
+  const curVal = String(curOv ? curOv.value : targetParam.value || '');
+  const curValNorm = curVal.trim().replace(/\\\\/g, '/').toLowerCase();
+
+  const sameTargets = [];
+  for (const p of (inspected && inspected.params ? inspected.params : [])) {
+    if (p.type !== 'string' || p.repeated || p.name.toLowerCase() !== 'blk') continue;
+    const ov = overridesMap.get(paramKey(p.pathStr, p.name));
+    const vNorm = String(ov ? ov.value : p.value || '').trim().replace(/\\\\/g, '/').toLowerCase();
+    if (vNorm && vNorm === curValNorm) sameTargets.push(p);
+  }
+  if (sameTargets.length === 0) sameTargets.push(targetParam);
+
+  wpkContext = { targetParam, sameTargets, overridesMap, onMutate };
+  if (curValNorm.includes('/rocketguns/')) wpkCategory = 'missile';
+  else if (curValNorm.includes('/bombguns/')) wpkCategory = 'bomb';
+  else if (curValNorm.includes('/groundmodels_weapons/')) wpkCategory = 'ground';
+  else if (curValNorm.includes('/navalmodels_weapons/')) wpkCategory = 'naval';
+  else wpkCategory = 'all';
+
+  document.getElementById('wpkCurrent').textContent = '当前武器：' + curVal + ' （路径：' + (targetParam.pathStr || 'root') + '）';
+  document.getElementById('wpkSameCount').textContent = String(sameTargets.length);
+  document.getElementById('wpkReplaceAllSame').checked = sameTargets.length > 1;
+  document.getElementById('wpkSearch').value = '';
+  weaponPickerModal.classList.add('open');
+  loadWeaponCatalogList();
+  setTimeout(() => document.getElementById('wpkSearch').focus(), 40);
+}
+
+async function loadWeaponCatalogList() {
+  const q = document.getElementById('wpkSearch').value.trim();
+  const res = await apiGet('/weapons/catalog?q=' + encodeURIComponent(q) + '&category=' + encodeURIComponent(wpkCategory) + '&limit=150');
+  if (!res.ok) return;
+
+  const chipsEl = document.getElementById('wpkCategoryChips');
+  let chipsHtml = '';
+  for (const [catKey, label] of Object.entries(WPK_CAT_LABELS)) {
+    const cnt = (res.counts && res.counts[catKey]) || 0;
+    chipsHtml += '<span class="chip' + (wpkCategory === catKey ? ' active' : '') + '" data-wpkcat="' + catKey + '">' + esc(label) + ' (' + cnt + ')</span>';
+  }
+  chipsEl.innerHTML = chipsHtml;
+  for (const ch of chipsEl.querySelectorAll('[data-wpkcat]')) {
+    ch.addEventListener('click', () => {
+      wpkCategory = ch.getAttribute('data-wpkcat') || 'all';
+      loadWeaponCatalogList();
+    });
+  }
+
+  document.getElementById('wpkStats').textContent = '匹配 ' + res.total + ' 项（显示前 ' + res.items.length + ' 项，点击任意武器即可替换；替换后可在上方「目标 BLK」下拉框中直接编辑该武器参数）';
+  const listEl = document.getElementById('wpkList');
+  if (!res.items.length) {
+    listEl.innerHTML = '<div style="padding:16px;text-align:center;color:var(--muted)">未找到匹配武器，请更换关键词或切换到「全部」分类。</div>';
+    return;
+  }
+  listEl.innerHTML = res.items.map((w) => {
+    const catLabel = WPK_CAT_LABELS[w.category] || w.category;
+    return '<div class="veh-item" data-wpkpath="' + esc(w.path) + '" style="padding:7px 10px">'
+      + '<div class="veh-title"><span class="mono" style="color:var(--accent)">' + esc(w.name) + '</span><span class="badge" style="font-size:10px">' + esc(catLabel) + '</span></div>'
+      + '<div class="veh-sub mono" style="font-size:11px">' + esc(w.path) + '</div>'
+      + '</div>';
+  }).join('');
+
+  for (const row of listEl.querySelectorAll('[data-wpkpath]')) {
+    row.addEventListener('click', () => {
+      if (!wpkContext) return;
+      const chosenPath = row.getAttribute('data-wpkpath');
+      const replaceAll = document.getElementById('wpkReplaceAllSame').checked;
+      const targets = replaceAll ? wpkContext.sameTargets : [wpkContext.targetParam];
+      for (const p of targets) {
+        const k = paramKey(p.pathStr, p.name);
+        if (!p.isCustom && String(p.value || '').toLowerCase() === chosenPath.toLowerCase()) {
+          wpkContext.overridesMap.delete(k);
+        } else {
+          wpkContext.overridesMap.set(k, { path: [...p.path], name: p.name, type: 'string', value: chosenPath });
+        }
+      }
+      const sel = document.getElementById('acesFileSelect');
+      if (sel && ![...sel.options].some((o) => o.value.toLowerCase() === chosenPath.toLowerCase())) {
+        const opt = document.createElement('option');
+        opt.value = chosenPath;
+        opt.textContent = chosenPath + ' (新替换)';
+        sel.appendChild(opt);
+      }
+      weaponPickerModal.classList.remove('open');
+      wpkContext.onMutate();
+      showToast('已将 ' + targets.length + ' 处武器槽位替换为 ' + chosenPath.split('/').pop() + '（可直接在上方目标 BLK 中继续微调该武器参数）', 'ok');
+    });
+  }
+}
+
+document.getElementById('btnWpkClose').addEventListener('click', () => weaponPickerModal.classList.remove('open'));
+document.getElementById('wpkSearch').addEventListener('input', () => {
+  clearTimeout(wpkTimer);
+  wpkTimer = setTimeout(() => loadWeaponCatalogList(), 150);
 });
 
 // External browser URL copy helper

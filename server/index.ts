@@ -790,11 +790,49 @@ function syncClientBlkPatches(
       primaryUnitBlk = blks.find((b) => !b.includes('/weapons/') && !b.includes('/fm/'));
     }
 
+    // Track user-replaced weapon blk paths on primaryUnitBlk so swapped missiles/guns
+    // also seamlessly support private weapon cloning!
+    const userOverriddenBlkPaths = new Set<string>();
+    const userReplacedRefsByWeapon = new Map<string, string[][]>();
+    if (primaryUnitBlk) {
+      const unitPatch = entry.aces.find((p) => p.targetBlk.toLowerCase() === primaryUnitBlk!.toLowerCase());
+      if (unitPatch) {
+        for (const op of unitPatch.ops) {
+          if (op.name.toLowerCase() === 'blk' && op.type === 'string' && typeof op.value === 'string') {
+            const pathKey = op.path.join('/');
+            userOverriddenBlkPaths.add(pathKey);
+            const normTarget = op.value.trim().replaceAll('\\', '/').replace(/^\/+/, '').toLowerCase();
+            if (normTarget.startsWith('gamedata/weapons/') && normTarget.endsWith('.blk')) {
+              const list = userReplacedRefsByWeapon.get(normTarget) ?? [];
+              list.push([...op.path]);
+              userReplacedRefsByWeapon.set(normTarget, list);
+            }
+          }
+        }
+      }
+    }
+
+    // Pass 1: push non-weapon patches (including user's unit blk ops) first
     for (const patch of entry.aces) {
       if (usePrivateWeapons && primaryUnitBlk && patch.targetBlk.startsWith('gamedata/weapons/') && patch.ops.length > 0) {
-        const refPaths = inspector.findWeaponBlkRefPaths(primaryUnitBlk, patch.targetBlk);
-        const stockTree = refPaths.length > 0 ? inspector.readStockAcesBlkTree(patch.targetBlk) : undefined;
-        if (refPaths.length > 0 && stockTree) {
+        continue;
+      }
+      for (const op of patch.ops) {
+        pushOp(patch.targetBlk, op);
+      }
+    }
+
+    // Pass 2: clone weapon BLKs privately & redirect both stock refs and user-swapped refs
+    if (usePrivateWeapons && primaryUnitBlk) {
+      for (const patch of entry.aces) {
+        if (!patch.targetBlk.startsWith('gamedata/weapons/') || patch.ops.length === 0) continue;
+        const stockRefs = inspector
+          .findWeaponBlkRefPaths(primaryUnitBlk, patch.targetBlk)
+          .filter((rp) => !userOverriddenBlkPaths.has(rp.join('/')));
+        const swappedRefs = userReplacedRefsByWeapon.get(patch.targetBlk.toLowerCase()) ?? [];
+        const allRefs = [...stockRefs, ...swappedRefs];
+        const stockTree = allRefs.length > 0 ? inspector.readStockAcesBlkTree(patch.targetBlk) : undefined;
+        if (allRefs.length > 0 && stockTree) {
           for (const op of patch.ops) {
             applyGenericOpToBlkTree(stockTree, op);
           }
@@ -805,7 +843,7 @@ function syncClientBlkPatches(
           const absPrivatePath = join(acesRoot, ...privateBlkRel.split('/'));
           writeFileAtomicIfChangedBinary(absPrivatePath, encodeBlk(stockTree));
 
-          for (const refPath of refPaths) {
+          for (const refPath of allRefs) {
             pushOp(primaryUnitBlk.toLowerCase(), {
               path: refPath,
               name: 'blk',
@@ -813,12 +851,11 @@ function syncClientBlkPatches(
               value: privateBlkRel,
             });
           }
-          continue;
+        } else {
+          for (const op of patch.ops) {
+            pushOp(patch.targetBlk, op);
+          }
         }
-      }
-
-      for (const op of patch.ops) {
-        pushOp(patch.targetBlk, op);
       }
     }
   }
@@ -1205,7 +1242,21 @@ export default {
         const item = indexedById.get(id);
         if (!item) return jsonResponse({ ok: false, error: 'VEHICLE_NOT_FOUND' }, 404);
         const saved = store.vehicles[id];
-        const discoveredBlks = inspector.findVehicleAcesBlks(id);
+        const discoveredBlks = [...inspector.findVehicleAcesBlks(id)];
+        const discoveredSet = new Set(discoveredBlks.map((b) => b.toLowerCase()));
+        if (saved) {
+          for (const patch of saved.aces) {
+            for (const op of patch.ops) {
+              if (op.name.toLowerCase() === 'blk' && op.type === 'string' && typeof op.value === 'string') {
+                const norm = op.value.trim().replaceAll('\\', '/').replace(/^\/+/, '').toLowerCase();
+                if (norm.startsWith('gamedata/weapons/') && norm.endsWith('.blk') && !discoveredSet.has(norm)) {
+                  discoveredSet.add(norm);
+                  discoveredBlks.push(norm);
+                }
+              }
+            }
+          }
+        }
         const defaultAcesTarget = discoveredBlks[0] ?? suggestAcesTargetBlk(item.id, item.unitClass);
         return jsonResponse({
           ok: true,
@@ -1509,6 +1560,32 @@ export default {
         const stats = persistAndSync();
         ctx.logger.info(`batch action "${action}" applied to ${affectedCount} vehicles`);
         return jsonResponse({ ok: true, action, affectedCount, patchStats: stats });
+      }
+
+      // GET /api/weapons/catalog (universal weapon/missile/bomb/cannon picker)
+      if (req.method === 'GET' && apiPath === '/weapons/catalog') {
+        const q = (req.query.q ?? '').trim().toLowerCase();
+        const category = (req.query.category ?? '').trim().toLowerCase();
+        const limit = Math.min(300, Math.max(20, Number(req.query.limit) || 150));
+        const all = inspector.listAllWeaponBlks();
+        const counts: Record<string, number> = { all: all.length, missile: 0, bomb: 0, air_gun: 0, ground: 0, naval: 0, pod: 0 };
+        for (const w of all) counts[w.category] = (counts[w.category] ?? 0) + 1;
+        const matched: Array<{ readonly path: string; readonly name: string; readonly category: string }> = [];
+        const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+        for (const w of all) {
+          if (category && category !== 'all' && w.category !== category) continue;
+          if (tokens.length > 0) {
+            const hay = `${w.name} ${w.path}`.toLowerCase();
+            if (!tokens.every((tk) => hay.includes(tk))) continue;
+          }
+          matched.push(w);
+        }
+        return jsonResponse({
+          ok: true,
+          total: matched.length,
+          counts,
+          items: matched.slice(0, limit),
+        });
       }
 
       // GET /api/settings

@@ -139,6 +139,7 @@ export class VehicleBlkInspector {
   #acesPack: OpenedPack | null | undefined;
   #charPack: OpenedPack | null | undefined;
   #wpcostRoot: BlkBlock | null | undefined;
+  #weaponCatalogCache: ReadonlyArray<{ readonly path: string; readonly name: string; readonly category: string }> | undefined;
 
   constructor(gameFolder: string) {
     this.#gameFolder = gameFolder;
@@ -347,6 +348,32 @@ export class VehicleBlkInspector {
         error: error instanceof Error ? error.message : String(error),
       };
     }
+  }
+
+  /**
+   * List every weapon/missile/bomb/cannon/pod `.blk` in `aces.vromfs.bin` with category tags
+   * for the universal weapon replacement picker.
+   */
+  listAllWeaponBlks(): ReadonlyArray<{ readonly path: string; readonly name: string; readonly category: string }> {
+    if (this.#weaponCatalogCache) return this.#weaponCatalogCache;
+    const pack = this.#getPack('aces.vromfs.bin');
+    if (!pack) return [];
+    const items: Array<{ readonly path: string; readonly name: string; readonly category: string }> = [];
+    for (const p of pack.allPaths) {
+      const l = p.toLowerCase();
+      if (!l.startsWith('gamedata/weapons/') || !l.endsWith('.blk')) continue;
+      if (l.endsWith('/dummy_weapon.blk') || l.includes('/wto_private/')) continue;
+      let category = 'air_gun';
+      if (l.includes('/rocketguns/')) category = 'missile';
+      else if (l.includes('/bombguns/')) category = 'bomb';
+      else if (l.includes('/groundmodels_weapons/')) category = 'ground';
+      else if (l.includes('/navalmodels_weapons/')) category = 'naval';
+      else if (l.includes('/containers/') || l.includes('/equipment/')) category = 'pod';
+      const base = p.split('/').pop() ?? p;
+      items.push({ path: p, name: base.replace(/\.blk$/i, ''), category });
+    }
+    this.#weaponCatalogCache = items;
+    return items;
   }
 
   /**
