@@ -652,6 +652,32 @@ function describeParam(p) {
     };
   }
 
+  if (/^damagePartsTo.+Blk$/i.test(name)) {
+    return {
+      zh: '毁伤部件映射配置文件 (' + name + ')',
+      effect: '将内构毁伤节点映射到气动、HUD、碰撞体、武器或特效系统的配置文件路径，保持默认。',
+    };
+  }
+
+  const availCtrlM = /^(has|dv)(Aileron|Elevator|Rudder|Flaps|Gear)(Trim)?(Ground)?(Control)?$/i.exec(name);
+  if (availCtrlM && pathLower.includes('availablecontrols')) {
+    const surfMap = { aileron: '副翼', elevator: '升降舵', rudder: '方向舵', flaps: '襟翼', gear: '起落架' };
+    const surfZh = surfMap[availCtrlM[2].toLowerCase()] || availCtrlM[2];
+    const isDv = availCtrlM[1].toLowerCase() === 'dv';
+    const isTrim = Boolean(availCtrlM[3]);
+    const isGnd = Boolean(availCtrlM[4]);
+    if (isDv) {
+      return { zh: surfZh + '配平调节速率', effect: '控制手动配平 ' + surfZh + ' 时的调节步进速度。' };
+    }
+    if (isTrim) {
+      return {
+        zh: '具备' + surfZh + (isGnd ? '地面预设配平' : '空中手动配平'),
+        effect: isGnd ? '允许在试飞/地面预先设定 ' + surfZh + ' 固定配平角。' : '设为 true 可在全真/手动模式中实时配平 ' + surfZh + '。',
+      };
+    }
+    return { zh: '具备' + surfZh + '操控能力', effect: '标记该飞机是否允许玩家操控 ' + surfZh + '。' };
+  }
+
   const rpmAutoM = /^(RPMAmplitude|ThrottleRPMAuto)(\\d+)$/i.exec(name);
   if (rpmAutoM) {
     const isAmp = rpmAutoM[1].toLowerCase() === 'rpmamplitude';
