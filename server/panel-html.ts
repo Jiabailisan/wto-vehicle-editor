@@ -605,7 +605,7 @@ function describeParam(p) {
     };
   }
 
-  const compM = /^(RPM|ATA|Altitude|Power|AfterburnerBoostMul|AltitudeConstRPM|PowerConstRPM|PowerConstRPMCurvature|Ceiling|PowerAtCeiling)(\\d+)$/i.exec(name);
+  const compM = /^(RPM|ATA|Altitude|Power|AfterburnerBoostMul|AfterburnerPressureBoost|AltitudeConstRPM|PowerConstRPM|PowerConstRPMCurvature|Ceiling|PowerAtCeiling)(\\d+)$/i.exec(name);
   if (compM && pathLower.includes('compressor')) {
     const k = compM[1].toLowerCase();
     const st = compM[2];
@@ -615,6 +615,7 @@ function describeParam(p) {
       altitude: ['增压器第 ' + st + ' 级临界高度 (m)', '调大可提高该级增压器维持满功率的最大海拔！'],
       power: ['增压器第 ' + st + ' 级额定功率 (hp)', '调大直接提升该高度段的活塞发动机输出功率！'],
       afterburnerboostmul: ['增压器第 ' + st + ' 级加力/WEP 增压倍率', '调大可增强开 WEP 时的额外功率增幅。'],
+      afterburnerpressureboost: ['增压器第 ' + st + ' 级加力进气增压比', '调大可提高开 WEP 时的进气压力与输出马力！'],
       altitudeconstrpm: ['增压器第 ' + st + ' 级恒转海拔 (m)', '定义保持恒定最大转速的参考海拔。'],
       powerconstrpm: ['增压器第 ' + st + ' 级恒转功率 (hp)', '定义在恒定转速海拔下的额定输出功率。'],
       powerconstrpmcurvature: ['增压器第 ' + st + ' 级功率曲线曲率', '控制低空至临界高度之间功率过渡曲线的弯曲程度。'],
@@ -625,7 +626,7 @@ function describeParam(p) {
     if (d) return { zh: d[0], effect: d[1] };
   }
 
-  const propIdxM = /^(Propeller|Engine|EngineReductor|PropellerReductor|PropellerPitchSource)(\\d+)$/i.exec(name);
+  const propIdxM = /^(Propeller|Engine|EngineReductor|PropellerReductor|PropellerPitchSource|MidAxisPitch)(\\d+)$/i.exec(name);
   if (propIdxM && pathLower.includes('transmission')) {
     const k = propIdxM[1].toLowerCase();
     const idx = propIdxM[2];
@@ -633,7 +634,51 @@ function describeParam(p) {
     if (k === 'engine') return { zh: '传动箱关联发动机编号 ' + idx, effect: '将该传动装置与第 ' + idx + ' 号发动机绑定，保持默认。' };
     if (k === 'enginereductor') return { zh: '发动机 ' + idx + ' 输入减速比', effect: '调整发动机输出轴接入传动箱的减速比例。' };
     if (k === 'propellerreductor') return { zh: '螺旋桨/旋翼 ' + idx + ' 输出减速比', effect: '调整传动箱驱动螺旋桨/旋翼的最终减速比。' };
+    if (k === 'midaxispitch') return { zh: '旋翼/螺旋桨 ' + idx + ' 中立桨距基准', effect: '定义传动轴对应的基准中立桨距位置。' };
     return { zh: '螺旋桨/旋翼 ' + idx + ' 变距控制源', effect: '指定控制该桨盘变距/总距的输入信号来源。' };
+  }
+
+  const sensMultM = /^SensitivityMultiplier(\\d+)$/i.exec(name);
+  if (sensMultM && pathLower.includes('aerodynamics')) {
+    return {
+      zh: '舵面灵敏度速度插值节点 ' + sensMultM[1],
+      effect: '定义舵面操纵灵敏度随空速变化的第 ' + sensMultM[1] + ' 组插值点。',
+    };
+  }
+
+  const devNumM = /^(pedals|compass|oil_pressure|fuel_pressure|water_temperature|oil_temperature|fuel|weapon|rpm|bank)(\\d+)$/i.exec(name);
+  if (devNumM && pathLower.includes('cockpit/devices')) {
+    const map = {
+      pedals: '座舱方向舵脚蹬', compass: '座舱磁罗盘', oil_pressure: '座舱机油压力表',
+      fuel_pressure: '座舱燃油压力表', water_temperature: '座舱水温表', oil_temperature: '座舱油温表',
+      fuel: '座舱燃油表', weapon: '座舱武器状态指示', rpm: '座舱转速表', bank: '座舱侧滑仪',
+    };
+    return {
+      zh: (map[devNumM[1].toLowerCase()] || devNumM[1]) + ' ' + devNumM[2] + ' 量程',
+      effect: '定义座舱仪表盘该指示表或操纵机构的显示/运动范围，纯座舱视觉参数。',
+    };
+  }
+
+  const clCmM = /^ClToCmByMach(\\d+)$/i.exec(name);
+  if (clCmM && pathLower.includes('aerodynamics')) {
+    return {
+      zh: '升力→俯仰力矩马赫修正节点 ' + clCmM[1],
+      effect: '定义高速跨音速下气动焦点移动产生低头/抬头力矩的第 ' + clCmM[1] + ' 个马赫节点。',
+    };
+  }
+
+  if (pathLower.includes('wingvapors')) {
+    return {
+      zh: '翼面/翼尖拉烟水汽参数 (' + name + ')',
+      effect: '控制高机动大迎角时机翼表面与翼尖冷凝水汽拉烟的触发迎角、速度、浓度与形态，纯视觉特效参数。',
+    };
+  }
+
+  if (pathLower.includes('volumetricafterburner')) {
+    return {
+      zh: '体积加力火焰渲染参数 (' + name + ')',
+      effect: '控制喷气发动机加力燃烧室体积火焰的闪烁频率、过渡曲线与贴图偏移，纯视觉特效参数。',
+    };
   }
 
   const bladeM = /^(BladePitch|BladeWidth)(\\d+)$/i.exec(name);
@@ -708,6 +753,68 @@ function describeParam(p) {
       zh: '伤害传导系数 -> ' + partZh + ' (' + name + ')',
       effect: '当前部位受击时向 ' + partZh + ' 传导伤害的比例（0–1）；调小或设为 0 可防止连锁断翼/断尾/损机。',
     };
+  }
+
+  if (pathLower.includes('selfsealingtanks') && /^tank\\d+_dm$/i.test(name)) {
+    return {
+      zh: '自封油箱防护开关 (' + name + ')',
+      effect: '设为 true 为该油箱启用自封内衬，中弹后大幅降低漏油与起火概率！',
+    };
+  }
+
+  if ((pathLower.includes('mass/parts') || pathLower.includes('partswithsurface')) && /_dm$/i.test(name)) {
+    return {
+      zh: '局部结构质量分布 (' + name + ') (kg)',
+      effect: '精细质量模型中该部件所占局部质量，影响飞机重心位置与三轴转动惯量。',
+    };
+  }
+
+  const tankPropM = /^tank(\\d+)_(capacity|system|priority|external)$/i.exec(name);
+  if (tankPropM) {
+    const idx = tankPropM[1];
+    const k = tankPropM[2].toLowerCase();
+    if (k === 'capacity') return { zh: idx + ' 号油箱燃油容量 (kg)', effect: '调整该独立油箱最多可装载的燃油质量。' };
+    if (k === 'system') return { zh: idx + ' 号油箱所属供油系统编号', effect: '指定该油箱归属哪一套供油管路（对应发动机 FuelSystemNum）。' };
+    if (k === 'external') return { zh: idx + ' 号油箱为外挂副油箱标志', effect: '标记该油箱是否属于可抛弃的外挂副油箱。' };
+    return { zh: idx + ' 号油箱消耗优先级', effect: '决定飞行耗油时优先抽干哪个油箱（影响飞行中重心移动）。' };
+  }
+
+  const fuelAccM = /^(FuelAccumulatorCapacity|FuelAccumulatorFlowRate|MinimalLoadFactor|FuelEngineFlowRate)(\\d+)$/i.exec(name);
+  if (fuelAccM) {
+    const k = fuelAccM[1].toLowerCase();
+    const idx = fuelAccM[2];
+    if (k === 'fuelaccumulatorcapacity') return { zh: '燃油稳压蓄油器 ' + idx + ' 容量 (kg)', effect: '负 G 机动时维持发动机不断油的缓冲油量，调大可防负 G 熄火！' };
+    if (k === 'fuelaccumulatorflowrate') return { zh: '燃油稳压蓄油器 ' + idx + ' 供油速率', effect: '控制稳压蓄油器的最大供油流量。' };
+    if (k === 'minimalloadfactor') return { zh: '供油系统 ' + idx + ' 负 G 断油阈值 (G)', effect: '低于此负过载时主油箱停止供油；调小（如 -10）可彻底防止负 G 断油熄火！' };
+    return { zh: '引擎供油管路 ' + idx + ' 最大流量', effect: '限制该燃油系统向发动机供油的最大速率。' };
+  }
+
+  if (/^_?emtr_break_.+_(from|to)$/i.test(name) && pathLower.includes('cutting')) {
+    return {
+      zh: '结构断离切割线端点 (' + name + ')',
+      effect: '定义机翼/平尾/垂尾被打断时 3D 模型分离切割线的空间坐标，纯视觉毁伤参数。',
+    };
+  }
+
+  const wheelNodeM = /^wheel_([lrc])_(\\d+)$/i.exec(name);
+  if (wheelNodeM && pathLower.includes('suspension')) {
+    const side = wheelNodeM[1].toLowerCase() === 'l' ? '左侧' : (wheelNodeM[1].toLowerCase() === 'r' ? '右侧' : '中置');
+    const isSteer = pathLower.includes('steering');
+    return {
+      zh: side + '第 ' + wheelNodeM[2] + ' 号车轮' + (isSteer ? '转向角倍率' : '半径 (m)'),
+      effect: isSteer
+        ? '控制该车轮随方向盘转向的角度比例（正负区分前轮/后轮随动转向）。'
+        : '定义该负重轮/轮胎的物理碰撞半径，需与 3D 模型匹配。',
+    };
+  }
+
+  const lightIdxM = /^(lightPos|lightColor|lightRadius)(\\d+)$/i.exec(name);
+  if (lightIdxM && pathLower.includes('cockpit')) {
+    const k = lightIdxM[1].toLowerCase();
+    const idx = lightIdxM[2];
+    if (k === 'lightpos') return { zh: '座舱仪表背光灯 ' + idx + ' 坐标', effect: '定义该座舱照明光源的三维位置，纯视觉参数。' };
+    if (k === 'lightcolor') return { zh: '座舱仪表背光灯 ' + idx + ' 颜色 (R, G, B)', effect: '调整该座舱夜航背光灯颜色。' };
+    return { zh: '座舱仪表背光灯 ' + idx + ' 照射半径 (m)', effect: '调整该座舱灯光的照明覆盖范围。' };
   }
 
   const thrGridM = /^(ThrustMaxCoeff|ThrAftMaxCoeff|TorqueMaxCoeff)_(\\d+)_(\\d+)$/i.exec(name);
