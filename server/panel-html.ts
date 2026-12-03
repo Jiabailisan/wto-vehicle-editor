@@ -11,6 +11,7 @@ import {
   PRIORITY_PARAM_NAMES,
   WPCOST_SECTION_RULES,
 } from './param-i18n.ts';
+import { TUNING_CSS, TUNING_SCRIPT } from './panel-tuning.ts';
 
 export function renderPanelHtml(): string {
   const paramMetaJson = JSON.stringify(PARAM_META_EXACT);
@@ -256,6 +257,11 @@ export function renderPanelHtml(): string {
   .modal-card h3 { margin: 0 0 8px; font-size: 15px; color: var(--accent); }
   .modal-card p { margin: 0 0 16px; color: var(--muted); line-height: 1.5; font-size: 13px; }
   .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .sync-tag {
+    display: inline-block; padding: 1px 5px; border-radius: 4px; font-size: 10px; margin-left: 4px;
+    background: rgba(88,166,255,0.12); border: 1px solid rgba(88,166,255,0.35); color: #8cc4ff; cursor: help;
+  }
+${TUNING_CSS}
 </style>
 </head>
 <body>
@@ -334,6 +340,7 @@ export function renderPanelHtml(): string {
 
         <div class="tabs">
           <button class="tab-btn active" data-tab="wpcost" id="t_tabWpcost">常用经济与分房权重</button>
+          <button class="tab-btn" data-tab="tuning" id="t_tabTuning">快速调校（按目标值）</button>
           <button class="tab-btn" data-tab="commonPhys" id="t_tabCommonPhys">常用载具参数修改</button>
           <button class="tab-btn" data-tab="aces" id="t_tabAces">完整载具参数</button>
           <button class="tab-btn" data-tab="wpcostRaw" id="t_tabWpcostRaw">完整经济分房参数</button>
@@ -341,6 +348,11 @@ export function renderPanelHtml(): string {
 
         <!-- TAB 1: Friendly wpcost -->
         <div class="editor-body" id="tabWpcost"></div>
+
+        <!-- TAB: Quick Tuning (target values -> derived BLK parameters, see panel-tuning.ts) -->
+        <div class="editor-body" id="tabTuning" style="display:none">
+          <div id="tuningContainer"></div>
+        </div>
 
         <!-- TAB 2: Curated Common Vehicle Parameters (auto-merged across model + FM + weapons) -->
         <div class="editor-body" id="tabCommonPhys" style="display:none">
@@ -1101,7 +1113,8 @@ const UI_TEXT = {
     emptyTitle: '请从左侧选择一辆载具',
     emptyDesc: '选中载具后将自动识别其所属大类（地面载具 / 固定翼 / 直升机 / 水面载具），按专属功能分区列出全部可修改参数，并将高频参数置顶标注。',
     presets: '快捷预设:', pFreeRepair: '0 维修费', pDouble: '2× 收益倍率', pCheap: '1 银狮购车 / 0 研发', pSyncBr: '三模式 BR 同步为历史',
-    tabWpcost: '常用经济与分房权重', tabCommon: '常用载具参数修改', tabAces: '完整载具参数', tabWpRaw: '完整经济分房参数',
+    tabWpcost: '常用经济与分房权重', tabTuning: '快速调校（按目标值）', tabCommon: '常用载具参数修改', tabAces: '完整载具参数', tabWpRaw: '完整经济分房参数',
+    copySyncTag: '副本同步', copySyncTip: '改装件（如烟雾弹）携带的武器副本里也有这个参数，修改时会一起写入，装上改装件后改动依然有效。',
     colParam: '参数名称与字段名', colEffect: '修改效果', colValue: '参数值', colAction: '操作',
     revert: '↺ 还原', stock: '原版', stockValPrefix: '原值: ',
     sharedTag: '共享武器', sharedTip: '此参数位于共享武器 BLK 中，修改会影响所有装备同款武器的载具。',
@@ -1122,7 +1135,8 @@ const UI_TEXT = {
     emptyTitle: 'Select a vehicle on the left',
     emptyDesc: 'Automatically detects vehicle domain (Ground / Aircraft / Helicopter / Naval) and presents curated common parameters plus full BLK trees.',
     presets: 'Presets:', pFreeRepair: '0 Repair', pDouble: '2× Rewards', pCheap: '1 SL / 0 RP', pSyncBr: 'Sync BR to RB',
-    tabWpcost: 'Common Economy & BR', tabCommon: 'Common Vehicle Params', tabAces: 'Full Vehicle BLK', tabWpRaw: 'Full wpcost.blk',
+    tabWpcost: 'Common Economy & BR', tabTuning: 'Quick Tuning', tabCommon: 'Common Vehicle Params', tabAces: 'Full Vehicle BLK', tabWpRaw: 'Full wpcost.blk',
+    copySyncTag: 'Synced copies', copySyncTip: 'Modification weapon copies (e.g. smoke grenades) carry this parameter too; edits are written to them as well so they still apply with the modification installed.',
     colParam: 'Parameter & Field', colEffect: 'Effect', colValue: 'Value', colAction: 'Action',
     revert: '↺ Revert', stock: 'Stock', stockValPrefix: 'Stock: ',
     sharedTag: 'Shared Weapon', sharedTip: 'Located in a shared weapon BLK; modifying it affects all vehicles using this weapon.',
@@ -1165,6 +1179,7 @@ function applyUiLanguage() {
   document.getElementById('presetCheapBuy').textContent = t('pCheap');
   document.getElementById('presetSyncBr').textContent = t('pSyncBr');
   document.getElementById('t_tabWpcost').textContent = t('tabWpcost');
+  document.getElementById('t_tabTuning').textContent = t('tabTuning');
   document.getElementById('t_tabCommonPhys').textContent = t('tabCommon');
   document.getElementById('t_tabAces').textContent = t('tabAces');
   document.getElementById('t_tabWpcostRaw').textContent = t('tabWpRaw');
@@ -1450,6 +1465,7 @@ async function selectVehicle(id, skipDirtyCheck) {
 
   acesInspected = null;
   commonBundle = null;
+  tuneState.clear();
   wpInspected = null;
   acesSectionFilter = '';
   wpSectionFilter = '';
@@ -1458,7 +1474,7 @@ async function selectVehicle(id, skipDirtyCheck) {
   wpPage = 0;
 
   renderEditor();
-  if (activeTab === 'commonPhys') await loadCommonPhysBundle();
+  if (activeTab === 'commonPhys' || activeTab === 'tuning') await loadCommonPhysBundle();
   if (activeTab === 'aces') await loadAcesBlk(acesCurrentBlkPath);
   if (activeTab === 'wpcostRaw') await loadWpcostRawBlk();
 }
@@ -1572,10 +1588,12 @@ async function loadCommonPhysBundle() {
   const reqVehId = currentDetail.id;
   const container = document.getElementById('commonPhysContainer');
   container.innerHTML = '<div class="section" style="text-align:center;color:var(--muted);padding:20px">正在读取载具本体、气动与主/副武器常用参数...</div>';
+  renderTuningView();
   const res = await apiGet('/blk/common?id=' + encodeURIComponent(reqVehId));
   if (selectedId !== reqVehId) return;
   commonBundle = res;
   renderCommonPhysView();
+  renderTuningView();
 }
 
 function renderCommonPhysView() {
@@ -1595,18 +1613,26 @@ function renderCommonPhysView() {
     const blkShort = blkPath.split('/').pop();
     const isWeaponFile = blkPath.toLowerCase().includes('/weapons/');
     const blockLabels = isWeaponFile ? new Map() : buildWeaponBlockLabels(file.params);
+    // Modifications such as the smoke-grenade launcher carry a full copy of commonWeapons; those copies
+    // are hidden here and edited together with their main weapon (see buildWeaponIndex in panel-tuning.ts).
+    const weaponIndex = isWeaponFile ? null : buildWeaponIndex(file.params);
+    const stockByKey = new Map(file.params.map((q) => [paramKey(q.pathStr, q.name), q]));
     for (const p of file.params) {
       const pl = (p.pathStr || '').toLowerCase();
       if (pl.startsWith('damageparts') || pl.startsWith('damageeffects') || pl.includes('damageparts/')) continue;
       if (pl.startsWith('cockpit/devices') || pl.startsWith('bullet') || pl.includes('/bullet')) continue;
       if (isWeaponFile && pl !== '' && !pl.includes('overheat')) continue;
+      if (weaponIndex && weaponIndex.isMirroredCopy(p.pathStr || '')) continue;
+      const mirrors = weaponIndex
+        ? weaponIndex.mirrorPaths(p.pathStr || '').map((cp) => stockByKey.get(paramKey(cp, p.name))).filter(Boolean)
+        : [];
       // Resolve nearest parent Weapon block label (e.g. for limits/pitch under Weapon[0])
       let wepTag = blockLabels.get(p.pathStr) || '';
       if (!wepTag && p.pathStr.includes('/')) {
         const parentPath = p.pathStr.slice(0, p.pathStr.lastIndexOf('/'));
         wepTag = blockLabels.get(parentPath) || '';
       }
-      allEntries.push({ blkPath, blkShort, isWeaponFile, wepTag, p });
+      allEntries.push({ blkPath, blkShort, isWeaponFile, wepTag, p, mirrors });
     }
   }
 
@@ -1686,7 +1712,8 @@ function renderCommonPhysView() {
         inputHtml = '<input class="mono" type="' + inputType + '"' + stepAttr + ' data-ci="' + rowIdx + '" value="' + esc(displayVal) + '">';
       }
 
-      const sharedBadge = isWeaponFile ? '<span class="shared-tag" title="' + esc(t('sharedTip')) + '">' + esc(t('sharedTag')) + '</span>' : '';
+      const sharedBadge = (isWeaponFile ? '<span class="shared-tag" title="' + esc(t('sharedTip')) + '">' + esc(t('sharedTag')) + '</span>' : '')
+        + (item.mirrors.length ? '<span class="sync-tag" title="' + esc(t('copySyncTip')) + '">' + esc(t('copySyncTag')) + ' ×' + item.mirrors.length + '</span>' : '');
       const locHint = (wepTag ? '[' + wepTag + '] ' : '') + blkShort + (p.pathStr ? ' · ' + p.pathStr : '');
       html += '<tr class="' + (changed ? 'changed' : '') + '">'
         + '<td><div class="param-zh"><span>' + esc(desc.zh) + '</span>' + sharedBadge + '</div>'
@@ -1708,14 +1735,16 @@ function renderCommonPhysView() {
 
   for (const el of container.querySelectorAll('[data-ci]')) {
     const idx = Number(el.getAttribute('data-ci'));
-    const { blkPath, p } = renderedRows[idx];
+    const { blkPath, p, mirrors } = renderedRows[idx];
     el.addEventListener('change', () => {
       const ovMap = getOrCreateAcesFileMap(blkPath);
-      const k = paramKey(p.pathStr, p.name);
       const parsed = parseInputToBlkValue(el.value, p.type, p.repeated);
       if (!isValidParsedBlkValue(parsed)) return;
-      if (valuesEqual(parsed, p.value)) ovMap.delete(k);
-      else ovMap.set(k, { path: [...p.path], name: p.name, type: p.type, value: parsed, ...(p.repeated ? { repeated: true } : {}) });
+      for (const target of [p, ...mirrors]) {
+        const k = paramKey(target.pathStr, target.name);
+        if (valuesEqual(parsed, target.value)) ovMap.delete(k);
+        else ovMap.set(k, { path: [...target.path], name: target.name, type: target.type, value: parsed, ...(target.repeated ? { repeated: true } : {}) });
+      }
       setDirty(true);
       updateModSummaryBadges();
       renderCommonPhysView();
@@ -1723,8 +1752,9 @@ function renderCommonPhysView() {
   }
   for (const btn of container.querySelectorAll('[data-crevert]')) {
     btn.addEventListener('click', () => {
-      const { blkPath, p } = renderedRows[Number(btn.getAttribute('data-crevert'))];
-      getOrCreateAcesFileMap(blkPath).delete(paramKey(p.pathStr, p.name));
+      const { blkPath, p, mirrors } = renderedRows[Number(btn.getAttribute('data-crevert'))];
+      const ovMap = getOrCreateAcesFileMap(blkPath);
+      for (const target of [p, ...mirrors]) ovMap.delete(paramKey(target.pathStr, target.name));
       setDirty(true);
       updateModSummaryBadges();
       renderCommonPhysView();
@@ -2036,12 +2066,16 @@ async function saveCurrentVehicle() {
   setDirty(false);
   renderWpcostFields();
   updateModSummaryBadges();
+  tuneState.clear();
+  if (activeTab === 'tuning') renderTuningView();
   if (activeTab === 'commonPhys') renderCommonPhysView();
   if (activeTab === 'aces') renderAcesBlkView();
   if (activeTab === 'wpcostRaw') renderWpcostRawView();
   await loadList(false);
   showToast('已保存「' + currentDetail.nameZh + '」！共写入 ' + res.patchStats.wpcostOps + ' 条 wpcost 补丁、' + res.patchStats.acesFiles + ' 个 aces 物理补丁文件。请通过启动器重启游戏使客户端数据包全面生效。', 'ok');
 }
+
+${TUNING_SCRIPT}
 
 // Event bindings
 let searchTimer = null;
@@ -2068,12 +2102,27 @@ for (const btn of document.querySelectorAll('.tab-btn')) {
     activeTab = btn.getAttribute('data-tab');
     for (const b of document.querySelectorAll('.tab-btn')) b.classList.toggle('active', b === btn);
     document.getElementById('tabWpcost').style.display = activeTab === 'wpcost' ? 'block' : 'none';
+    document.getElementById('tabTuning').style.display = activeTab === 'tuning' ? 'block' : 'none';
     document.getElementById('tabCommonPhys').style.display = activeTab === 'commonPhys' ? 'block' : 'none';
     document.getElementById('tabAces').style.display = activeTab === 'aces' ? 'block' : 'none';
     document.getElementById('tabWpcostRaw').style.display = activeTab === 'wpcostRaw' ? 'block' : 'none';
-    if (activeTab === 'commonPhys' && !commonBundle && currentDetail) await loadCommonPhysBundle();
-    if (activeTab === 'aces' && !acesInspected && currentDetail) await loadAcesBlk(acesCurrentBlkPath);
-    if (activeTab === 'wpcostRaw' && !wpInspected && currentDetail) await loadWpcostRawBlk();
+    // Economy presets only make sense next to the economy fields
+    document.querySelector('.quick-bar').style.display = activeTab === 'wpcost' ? 'flex' : 'none';
+    if (!currentDetail) return;
+    // Tabs share the same draft maps, so re-render already loaded views to show edits made in other tabs
+    if (activeTab === 'commonPhys' || activeTab === 'tuning') {
+      if (!commonBundle) await loadCommonPhysBundle();
+      else if (activeTab === 'commonPhys') renderCommonPhysView();
+      else renderTuningView();
+    }
+    if (activeTab === 'aces') {
+      if (!acesInspected) await loadAcesBlk(acesCurrentBlkPath);
+      else renderAcesBlkView();
+    }
+    if (activeTab === 'wpcostRaw') {
+      if (!wpInspected) await loadWpcostRawBlk();
+      else renderWpcostRawView();
+    }
   });
 }
 document.getElementById('btnCommonToggleAll').addEventListener('click', () => { commonAllOpen = !commonAllOpen; renderCommonPhysView(); });
@@ -2186,6 +2235,7 @@ document.getElementById('btnLang').addEventListener('click', () => {
   loadList(false);
   if (currentDetail) {
     renderEditor();
+    if (activeTab === 'tuning') renderTuningView();
     if (activeTab === 'commonPhys') renderCommonPhysView();
     if (activeTab === 'aces') renderAcesBlkView();
     if (activeTab === 'wpcostRaw') renderWpcostRawView();
