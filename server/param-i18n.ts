@@ -576,7 +576,6 @@ export const PARAM_META_EXACT: Readonly<Record<string, ParamMeta>> = {
   isStock: { zh: '默认白板自带弹药架', effect: '标记该组弹药架是否无需研发改装件即可携带。' },
   reloadTimeMult: { zh: '非待发弹药架装填耗时倍率', effect: '待发弹打空后从该弹药架取弹的装填倍率；改为 1.0 可消除空待发架惩罚！' },
   firstStage: { zh: '待发弹药架标识', effect: '设为 true 标记该弹药架优先供弹并享受快速装填。' },
-  elevator: { zh: '关联扬弹机毁伤节点 (DM)', effect: '舰艇炮塔对应的扬弹机内构节点，受损将大幅拖慢装填。' },
   dstrElevatorDisablesShooting: { zh: '扬弹机损毁禁止开火', effect: '设为 false 后即使扬弹机被打坏仍可继续装填射击！' },
   shareDelay: { zh: '殉爆连锁引燃延迟 (s)', effect: '调大可延缓相邻弹药架被殉爆波及的时间。' },
   shareTime: { zh: '殉爆连锁传导耗时 (s)', effect: '影响相邻弹药架之间的火焰传导速度。' },
@@ -748,7 +747,6 @@ export const PARAM_META_EXACT: Readonly<Record<string, ParamMeta>> = {
   CritGLoad: { zh: '最大过载限制 (G)', effect: '调大可防止激烈机动时因过载过高拉断机翼。' },
   MaxSpeedNearGround: { zh: '海平面最大速度 (km/h)', effect: '配合推力调整可提升低空极速上限。' },
   MaxSpeedAtAltitude: { zh: '高空最大速度 (km/h)', effect: '配合推力调整可提升高空极速上限。' },
-  FlapsDestructionIndSpeedP1: { zh: '襟翼撕裂速度点 1', effect: '调大可让襟翼在更高速度下放而不被气流吹断。' },
   FlapsDestructionIndSpeedP2: { zh: '襟翼撕裂速度点 2', effect: '调大可提高满襟翼的防撕裂速度上限。' },
   GearDestructionIndSpeed: { zh: '起落架撕裂速度 (km/h)', effect: '调大可防止高速放起落架时被折断。' },
   AirbrakeDestructionIndSpeed: { zh: '减速板撕裂速度 (km/h)', effect: '调大可防止高速开减速板损坏。' },
@@ -1407,6 +1405,7 @@ export const CONTEXT_PARAM_META: ReadonlyArray<{
   { pathIncludes: 'splashfirefx', name: 'probability', zh: '溅射起火特效播放概率', effect: '控制命中后播放溅射火焰特效的几率，纯视觉参数。' },
   { pathIncludes: 'attach', name: 'gunner1', zh: '1 号机枪手/炮手外观模型', effect: '指定炮塔/机枪位渲染的乘员 3D 外观模型。' },
   { pathIncludes: 'trackfakewheels', name: 'pos', zh: '物理履带虚拟支撑轮坐标', effect: '用于辅助物理履带贴合车轮弧线的虚拟圆心坐标，纯视觉参数。' },
+  { pathIncludes: 'ammostowages', name: 'elevator', zh: '关联扬弹机毁伤节点 (DM)', effect: '舰艇炮塔对应的扬弹机内构节点，受损将大幅拖慢装填。' },
 ];
 
 /** High-impact parameters marked with "★ 常用" and pinned to the top of their section. */
