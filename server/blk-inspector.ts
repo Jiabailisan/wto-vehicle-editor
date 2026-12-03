@@ -6,6 +6,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
+  cloneBlock,
   decodeBlk,
   isBinaryBlk,
   parseBlkText,
@@ -319,6 +320,65 @@ export class VehicleBlkInspector {
         error: error instanceof Error ? error.message : String(error),
       };
     }
+  }
+
+  /**
+   * Read a fresh deep-cloned BLK tree directly from `aces.vromfs.bin` (preferring stock).
+   */
+  readStockAcesBlkTree(blkPath: string): BlkBlock | undefined {
+    const pack = this.#getPack('aces.vromfs.bin');
+    if (!pack) return undefined;
+    try {
+      const root = this.#readBlkFromPack(pack, blkPath);
+      return root ? cloneBlock(root) : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * Find every `[index]`-disambiguated block path inside `vehicleBlkPath` whose `blk` string
+   * parameter points to `targetWeaponBlk` (case-insensitive, slash-normalized).
+   */
+  findWeaponBlkRefPaths(vehicleBlkPath: string, targetWeaponBlk: string): string[][] {
+    const pack = this.#getPack('aces.vromfs.bin');
+    if (!pack) return [];
+    let root: BlkBlock | undefined;
+    try {
+      root = this.#readBlkFromPack(pack, vehicleBlkPath);
+    } catch {
+      return [];
+    }
+    if (!root) return [];
+
+    const wantLower = targetWeaponBlk.trim().replaceAll('\\', '/').toLowerCase();
+    const matches: string[][] = [];
+
+    const walk = (block: BlkBlock, currentPath: readonly string[]): void => {
+      for (const param of block.params) {
+        if (param.name.toLowerCase() === 'blk' && param.value.type === 'string') {
+          const valNorm = param.value.value.trim().replaceAll('\\', '/').toLowerCase();
+          if (valNorm === wantLower) {
+            matches.push([...currentPath]);
+          }
+        }
+      }
+      const nameCounts = new Map<string, number>();
+      for (const child of block.blocks) {
+        nameCounts.set(child.name, (nameCounts.get(child.name) ?? 0) + 1);
+      }
+      const seenIdx = new Map<string, number>();
+      for (const child of block.blocks) {
+        const total = nameCounts.get(child.name) ?? 1;
+        const idx = seenIdx.get(child.name) ?? 0;
+        seenIdx.set(child.name, idx + 1);
+        const seg = total > 1 ? `${child.name}[${idx}]` : child.name;
+        walk(child, [...currentPath, seg]);
+      }
+    };
+
+    walk(root, []);
+    return matches;
   }
 
   inspectWpcostVehicle(vehicleId: string): InspectedBlkResult {

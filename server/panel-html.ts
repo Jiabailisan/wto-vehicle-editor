@@ -267,6 +267,7 @@ export function renderPanelHtml(): string {
       <span class="badge" id="statPatches">0 wpcost / 0 aces</span>
     </div>
     <div class="header-actions">
+      <button class="small" id="btnPrivateWeapons" title="开启后修改武器 BLK 时自动克隆为当前载具专属私有文件，不污染其他载具或 AI">私有武器克隆: 开</button>
       <button class="small" id="btnCopyUrl" title="复制本地面板地址以在 Chrome/Edge 外置浏览器打开">外置浏览器地址</button>
       <button class="small" id="btnBatchModal">批量操作</button>
       <button class="small" id="btnLang">EN / 中文</button>
@@ -1397,7 +1398,12 @@ async function loadList(resetPage) {
   }
 
   document.getElementById('statModified').textContent = data.modifiedVehicles + (lang === 'zh' ? ' 辆已修改' : ' modified');
-  document.getElementById('statPatches').textContent = data.patchStats.wpcostOps + ' wpcost / ' + data.patchStats.acesFiles + ' aces';
+  const pwCount = (data.patchStats && data.patchStats.privateWeapons) ? data.patchStats.privateWeapons : 0;
+  document.getElementById('statPatches').textContent = data.patchStats.wpcostOps + ' wpcost / ' + data.patchStats.acesFiles + ' aces' + (pwCount > 0 ? (' / ' + pwCount + (lang === 'zh' ? ' 私有武器' : ' priv-wep')) : '');
+  if (data.settings && typeof data.settings.privateWeapons === 'boolean') {
+    privateWeaponsEnabled = data.settings.privateWeapons;
+    updatePrivateWeaponsBtn();
+  }
   document.getElementById('listCount').textContent = (lang === 'zh' ? '匹配 ' : 'Matched ') + data.total + ' / ' + data.totalVehicles;
   const totalPages = Math.max(1, Math.ceil(data.total / pageSize));
   document.getElementById('pageInfo').textContent = (page + 1) + ' / ' + totalPages;
@@ -1686,7 +1692,11 @@ function renderCommonPhysView() {
         inputHtml = '<input class="mono" type="' + inputType + '"' + stepAttr + ' data-ci="' + rowIdx + '" value="' + esc(displayVal) + '">';
       }
 
-      const sharedBadge = isWeaponFile ? '<span class="shared-tag" title="' + esc(t('sharedTip')) + '">' + esc(t('sharedTag')) + '</span>' : '';
+      const sharedBadge = isWeaponFile
+        ? (privateWeaponsEnabled
+          ? '<span class="badge ok" style="font-size:10px;padding:1px 5px" title="已开启私有武器克隆：保存时将自动为本车克隆独立武器 BLK，不影响其他载具与 AI">' + (lang === 'zh' ? '私有克隆' : 'Private Clone') + '</span>'
+          : '<span class="shared-tag" title="' + esc(t('sharedTip')) + '">' + esc(t('sharedTag')) + '</span>')
+        : '';
       const locHint = (wepTag ? '[' + wepTag + '] ' : '') + blkShort + (p.pathStr ? ' · ' + p.pathStr : '');
       html += '<tr class="' + (changed ? 'changed' : '') + '">'
         + '<td><div class="param-zh"><span>' + esc(desc.zh) + '</span>' + sharedBadge + '</div>'
@@ -2189,6 +2199,39 @@ document.getElementById('btnLang').addEventListener('click', () => {
     if (activeTab === 'commonPhys') renderCommonPhysView();
     if (activeTab === 'aces') renderAcesBlkView();
     if (activeTab === 'wpcostRaw') renderWpcostRawView();
+  }
+});
+
+let privateWeaponsEnabled = true;
+function updatePrivateWeaponsBtn() {
+  const btn = document.getElementById('btnPrivateWeapons');
+  if (!btn) return;
+  if (lang === 'zh') {
+    btn.textContent = '私有武器克隆: ' + (privateWeaponsEnabled ? '开' : '关');
+  } else {
+    btn.textContent = 'Private Weapons: ' + (privateWeaponsEnabled ? 'ON' : 'OFF');
+  }
+  btn.style.borderColor = privateWeaponsEnabled ? 'var(--ok)' : 'var(--border)';
+  btn.style.color = privateWeaponsEnabled ? 'var(--ok)' : 'var(--muted)';
+}
+updatePrivateWeaponsBtn();
+
+document.getElementById('btnPrivateWeapons').addEventListener('click', async () => {
+  const nextVal = !privateWeaponsEnabled;
+  const res = await apiPost('/settings', { privateWeapons: nextVal });
+  if (res.ok) {
+    privateWeaponsEnabled = Boolean(res.settings && res.settings.privateWeapons);
+    updatePrivateWeaponsBtn();
+    await loadList(false);
+    if (currentDetail && activeTab === 'commonPhys') renderCommonPhysView();
+    showToast(
+      lang === 'zh'
+        ? (privateWeaponsEnabled
+          ? '已开启私有武器克隆：修改武器 BLK 时将自动克隆为本车专属文件，不影响其他载具与 AI（重启游戏生效）。'
+          : '已关闭私有武器克隆：将直接修改原版武器 BLK，并自动清理冗余私有文件。')
+        : (privateWeaponsEnabled ? 'Private weapon cloning enabled.' : 'Private weapon cloning disabled.'),
+      'ok'
+    );
   }
 });
 

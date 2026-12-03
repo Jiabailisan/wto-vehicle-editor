@@ -14,9 +14,10 @@
  *   `*.blk.patch.jsonc` files inside `<modDir>/client/packs/` so the launcher rebuilds the client
  *   data packs automatically on next game launch.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, relative } from 'node:path';
 import { VehicleBlkInspector } from './blk-inspector.ts';
+import { encodeBlk, type BlkBlock, type BlkValue } from './lib/blk/index.ts';
 import { getFile, readArchive } from './lib/vromfs/index.ts';
 import { renderPanelHtml } from './panel-html.ts';
 
@@ -208,8 +209,13 @@ interface StoredVehicleOverrides {
   aces: AcesPatchEntry[];
 }
 
+interface VehicleEditorSettings {
+  privateWeapons: boolean;
+}
+
 interface VehicleEditorStore {
   version: 1;
+  settings: VehicleEditorSettings;
   vehicles: Record<string, StoredVehicleOverrides>;
   baselines: Record<string, Record<string, number>>;
 }
@@ -358,7 +364,7 @@ function loadUnitLocalizationFromLang(gameFolder: string): Map<string, UnitLangE
 // ---------------------------------------------------------------------------
 
 function createEmptyStore(): VehicleEditorStore {
-  return { version: 1, vehicles: {}, baselines: {} };
+  return { version: 1, settings: { privateWeapons: true }, vehicles: {}, baselines: {} };
 }
 
 function sanitizeWpcostOverrides(raw: unknown): Record<string, number> {
@@ -532,6 +538,13 @@ function readStore(storage: ServerModContextView['storage']): VehicleEditorStore
     }
   }
 
+  if (obj.settings && typeof obj.settings === 'object' && !Array.isArray(obj.settings)) {
+    const s = obj.settings as Record<string, unknown>;
+    if (typeof s.privateWeapons === 'boolean') {
+      store.settings.privateWeapons = s.privateWeapons;
+    }
+  }
+
   return store;
 }
 
@@ -547,6 +560,143 @@ function writeFileAtomicIfChanged(filePath: string, content: string): void {
   const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
   writeFileSync(tmpPath, content, 'utf8');
   renameSync(tmpPath, filePath);
+}
+
+function writeFileAtomicIfChangedBinary(filePath: string, content: Uint8Array): void {
+  if (existsSync(filePath)) {
+    try {
+      const existing = readFileSync(filePath);
+      if (existing.length === content.length && Buffer.compare(existing, content) === 0) return;
+    } catch {
+      // Fall through to rewrite
+    }
+  }
+  mkdirSync(dirname(filePath), { recursive: true });
+  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  writeFileSync(tmpPath, content);
+  renameSync(tmpPath, filePath);
+}
+
+function collectFilesWithSuffixRecursive(rootDir: string, suffix: string): string[] {
+  if (!existsSync(rootDir)) return [];
+  const results: string[] = [];
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir)) {
+      const full = join(dir, entry);
+      const st = statSync(full);
+      if (st.isDirectory()) {
+        walk(full);
+      } else if (entry.endsWith(suffix)) {
+        results.push(relative(rootDir, full).replaceAll('\\', '/'));
+      }
+    }
+  };
+  walk(rootDir);
+  return results;
+}
+
+function pruneEmptyDirs(dir: string, stopAt: string): void {
+  if (!existsSync(dir)) return;
+  for (const entry of readdirSync(dir)) {
+    const full = join(dir, entry);
+    try {
+      if (statSync(full).isDirectory()) pruneEmptyDirs(full, stopAt);
+    } catch {
+      // Ignore
+    }
+  }
+  if (dir !== stopAt) {
+    try {
+      if (readdirSync(dir).length === 0) rmdirSync(dir);
+    } catch {
+      // Ignore
+    }
+  }
+}
+
+function toRuntimeBlkValue(type: AnyBlkType, raw: unknown): BlkValue {
+  if (type === 'int64') {
+    const str = typeof raw === 'string' || typeof raw === 'number' ? String(raw) : '0';
+    return { type: 'int64', value: BigInt(str) };
+  }
+  if (type === 'color') {
+    const arr = Array.isArray(raw) ? raw.map((n) => Math.max(0, Math.min(255, Math.trunc(Number(n) || 0)))) : [0, 0, 0, 255];
+    return { type: 'color', value: [arr[0] ?? 0, arr[1] ?? 0, arr[2] ?? 0, arr[3] ?? 255] };
+  }
+  if (type === 'point2' || type === 'ipoint2') {
+    const arr = Array.isArray(raw) ? raw.map((n) => Number(n) || 0) : [0, 0];
+    return type === 'point2'
+      ? { type: 'point2', value: [arr[0] ?? 0, arr[1] ?? 0] }
+      : { type: 'ipoint2', value: [Math.trunc(arr[0] ?? 0), Math.trunc(arr[1] ?? 0)] };
+  }
+  if (type === 'point3' || type === 'ipoint3') {
+    const arr = Array.isArray(raw) ? raw.map((n) => Number(n) || 0) : [0, 0, 0];
+    return type === 'point3'
+      ? { type: 'point3', value: [arr[0] ?? 0, arr[1] ?? 0, arr[2] ?? 0] }
+      : { type: 'ipoint3', value: [Math.trunc(arr[0] ?? 0), Math.trunc(arr[1] ?? 0), Math.trunc(arr[2] ?? 0)] };
+  }
+  if (type === 'point4' || type === 'ipoint4') {
+    const arr = Array.isArray(raw) ? raw.map((n) => Number(n) || 0) : [0, 0, 0, 0];
+    return type === 'point4'
+      ? { type: 'point4', value: [arr[0] ?? 0, arr[1] ?? 0, arr[2] ?? 0, arr[3] ?? 0] }
+      : { type: 'ipoint4', value: [Math.trunc(arr[0] ?? 0), Math.trunc(arr[1] ?? 0), Math.trunc(arr[2] ?? 0), Math.trunc(arr[3] ?? 0)] };
+  }
+  if (type === 'matrix') {
+    const arr = Array.isArray(raw) ? raw.map((n) => Number(n) || 0) : new Array<number>(12).fill(0);
+    while (arr.length < 12) arr.push(0);
+    return { type: 'matrix', value: arr.slice(0, 12) as [number, number, number, number, number, number, number, number, number, number, number, number] };
+  }
+  if (type === 'bool') return { type: 'bool', value: Boolean(raw) };
+  if (type === 'int') return { type: 'int', value: Math.trunc(Number(raw) || 0) };
+  if (type === 'real') return { type: 'real', value: Number(raw) || 0 };
+  return { type: 'string', value: String(raw ?? '') };
+}
+
+function navigateOrCreateBlkPath(root: BlkBlock, path: readonly string[]): BlkBlock {
+  let cur = root;
+  for (const seg of path) {
+    const idxMatch = /^(.+)\[(\d+)\]$/.exec(seg);
+    const name = idxMatch ? idxMatch[1]! : seg;
+    const wantedIdx = idxMatch ? Number(idxMatch[2]!) : 0;
+    let seen = 0;
+    let found: BlkBlock | undefined;
+    for (const child of cur.blocks) {
+      if (child.name === name) {
+        if (seen === wantedIdx) {
+          found = child;
+          break;
+        }
+        seen++;
+      }
+    }
+    if (!found) {
+      while (seen <= wantedIdx) {
+        found = { name, params: [], blocks: [] };
+        cur.blocks.push(found);
+        seen++;
+      }
+    }
+    cur = found!;
+  }
+  return cur;
+}
+
+function applyGenericOpToBlkTree(root: BlkBlock, op: GenericBlkOpSpec): void {
+  const target = navigateOrCreateBlkPath(root, op.path);
+  if (op.repeated && Array.isArray(op.value)) {
+    target.params = target.params.filter((p) => p.name !== op.name);
+    for (const item of op.value) {
+      target.params.push({ name: op.name, value: toRuntimeBlkValue(op.type, item) });
+    }
+    return;
+  }
+  const nextVal = toRuntimeBlkValue(op.type, op.value);
+  const existingIdx = target.params.findIndex((p) => p.name === op.name);
+  if (existingIdx >= 0) {
+    target.params[existingIdx] = { name: op.name, value: nextVal };
+  } else {
+    target.params.push({ name: op.name, value: nextVal });
+  }
 }
 
 function collectPatchFilesRecursive(rootDir: string, baseDir = rootDir): string[] {
@@ -585,7 +735,8 @@ function syncClientBlkPatches(
   modDir: string,
   store: VehicleEditorStore,
   validVehicleIds: ReadonlySet<string>,
-): { readonly wpcostOps: number; readonly acesFiles: number } {
+  inspector: VehicleBlkInspector,
+): { readonly wpcostOps: number; readonly acesFiles: number; readonly privateWeapons: number } {
   // 1. char.vromfs.bin/config/wpcost.blk.patch.jsonc
   const wpcostOps: SerializedBlkOp[] = [];
   const sortedIds = Object.keys(store.vehicles).sort();
@@ -612,21 +763,62 @@ function syncClientBlkPatches(
   const wpcostPatchPath = join(modDir, 'client', 'packs', 'char.vromfs.bin', 'config', 'wpcost.blk.patch.jsonc');
   writeFileAtomicIfChanged(wpcostPatchPath, `${JSON.stringify({ ops: wpcostOps }, null, 2)}\n`);
 
-  // 2. aces.vromfs.bin/<targetBlk>.patch.jsonc (deduplicate per targetBlk + path + name across vehicles)
+  // 2. aces.vromfs.bin/<targetBlk>.patch.jsonc + private weapon BLK clones (wto_private/)
   const acesRoot = join(modDir, 'client', 'packs', 'aces.vromfs.bin');
+  const privateWeaponsRoot = join(acesRoot, 'gamedata', 'weapons', 'wto_private');
   const genericOpsByTarget = new Map<string, Map<string, GenericBlkOpSpec>>();
+  const desiredPrivateRelPaths = new Set<string>();
+  const usePrivateWeapons = store.settings.privateWeapons !== false;
+
+  const pushOp = (targetBlk: string, op: GenericBlkOpSpec): void => {
+    let opMap = genericOpsByTarget.get(targetBlk);
+    if (!opMap) {
+      opMap = new Map<string, GenericBlkOpSpec>();
+      genericOpsByTarget.set(targetBlk, opMap);
+    }
+    opMap.set(`${op.path.join('/')}::${op.name}`, op);
+  };
 
   for (const vehId of sortedIds) {
     const entry = store.vehicles[vehId];
     if (!entry) continue;
+
+    // Resolve this vehicle's primary unit model BLK (non-FM, non-weapon) for weapon redirection
+    let primaryUnitBlk: string | undefined;
+    if (usePrivateWeapons && entry.aces.some((p) => p.targetBlk.startsWith('gamedata/weapons/'))) {
+      const blks = inspector.findVehicleAcesBlks(vehId);
+      primaryUnitBlk = blks.find((b) => !b.includes('/weapons/') && !b.includes('/fm/'));
+    }
+
     for (const patch of entry.aces) {
-      let opMap = genericOpsByTarget.get(patch.targetBlk);
-      if (!opMap) {
-        opMap = new Map<string, GenericBlkOpSpec>();
-        genericOpsByTarget.set(patch.targetBlk, opMap);
+      if (usePrivateWeapons && primaryUnitBlk && patch.targetBlk.startsWith('gamedata/weapons/') && patch.ops.length > 0) {
+        const refPaths = inspector.findWeaponBlkRefPaths(primaryUnitBlk, patch.targetBlk);
+        const stockTree = refPaths.length > 0 ? inspector.readStockAcesBlkTree(patch.targetBlk) : undefined;
+        if (refPaths.length > 0 && stockTree) {
+          for (const op of patch.ops) {
+            applyGenericOpToBlkTree(stockTree, op);
+          }
+          const safeVeh = vehId.toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+          const baseFile = basename(patch.targetBlk).toLowerCase();
+          const privateBlkRel = `gamedata/weapons/wto_private/${safeVeh}/${baseFile}`;
+          desiredPrivateRelPaths.add(`${safeVeh}/${baseFile}`);
+          const absPrivatePath = join(acesRoot, ...privateBlkRel.split('/'));
+          writeFileAtomicIfChangedBinary(absPrivatePath, encodeBlk(stockTree));
+
+          for (const refPath of refPaths) {
+            pushOp(primaryUnitBlk.toLowerCase(), {
+              path: refPath,
+              name: 'blk',
+              type: 'string',
+              value: privateBlkRel,
+            });
+          }
+          continue;
+        }
       }
+
       for (const op of patch.ops) {
-        opMap.set(`${op.path.join('/')}::${op.name}`, op);
+        pushOp(patch.targetBlk, op);
       }
     }
   }
@@ -644,6 +836,7 @@ function syncClientBlkPatches(
     writeFileAtomicIfChanged(absPath, `${JSON.stringify({ ops }, null, 2)}\n`);
   }
 
+  // Clean up orphan .patch.jsonc files
   const existingAcesPatches = collectPatchFilesRecursive(acesRoot);
   for (const relPath of existingAcesPatches) {
     if (!desiredRelPaths.has(relPath)) {
@@ -656,7 +849,25 @@ function syncClientBlkPatches(
     }
   }
 
-  return { wpcostOps: wpcostOps.length, acesFiles: desiredRelPaths.size };
+  // Clean up orphan private weapon .blk files & empty directories
+  const existingPrivateBlks = collectFilesWithSuffixRecursive(privateWeaponsRoot, '.blk');
+  for (const relPath of existingPrivateBlks) {
+    if (!desiredPrivateRelPaths.has(relPath)) {
+      const absPath = join(privateWeaponsRoot, ...relPath.split('/'));
+      try {
+        rmSync(absPath, { force: true });
+      } catch {
+        // Ignore cleanup failure
+      }
+    }
+  }
+  pruneEmptyDirs(privateWeaponsRoot, acesRoot);
+
+  return {
+    wpcostOps: wpcostOps.length,
+    acesFiles: desiredRelPaths.size,
+    privateWeapons: desiredPrivateRelPaths.size,
+  };
 }
 
 function suggestAcesTargetBlk(id: string, unitClass: string): string {
@@ -780,7 +991,7 @@ export default {
     let countries: string[] = [];
     let unitClasses: string[] = [];
     let maxRank = 9;
-    let lastPatchStats = { wpcostOps: 0, acesFiles: 0 };
+    let lastPatchStats = { wpcostOps: 0, acesFiles: 0, privateWeapons: 0 };
 
     const rebuildCatalogIndex = (
       rawVehicles: readonly CatalogueVehicleView[],
@@ -857,10 +1068,10 @@ export default {
       return savedBase ? { ...item.currentValues, ...savedBase } : { ...item.currentValues };
     };
 
-    const persistAndSync = (): { readonly wpcostOps: number; readonly acesFiles: number } => {
+    const persistAndSync = (): { readonly wpcostOps: number; readonly acesFiles: number; readonly privateWeapons: number } => {
       ctx.storage.shared().write(store);
       const validIds = new Set(indexedById.keys());
-      lastPatchStats = syncClientBlkPatches(ctx.modDir, store, validIds);
+      lastPatchStats = syncClientBlkPatches(ctx.modDir, store, validIds, inspector);
       return lastPatchStats;
     };
 
@@ -890,8 +1101,8 @@ export default {
         item.currentValues.repairCostSimulation = rep.cost.Simulation;
         item.currentValues.freeRepairs = rep.freeRepairs;
       }
-      lastPatchStats = syncClientBlkPatches(ctx.modDir, store, new Set(indexedById.keys()));
-      ctx.logger.info(`synced client BLK patches: ${lastPatchStats.wpcostOps} wpcost ops, ${lastPatchStats.acesFiles} aces files`);
+      lastPatchStats = syncClientBlkPatches(ctx.modDir, store, new Set(indexedById.keys()), inspector);
+      ctx.logger.info(`synced client BLK patches: ${lastPatchStats.wpcostOps} wpcost ops, ${lastPatchStats.acesFiles} aces files, ${lastPatchStats.privateWeapons} private weapons`);
     });
 
     ctx.hooks.onServerListening(({ port }) => {
@@ -905,6 +1116,8 @@ export default {
       modifiedVehicles: Object.keys(store.vehicles).length,
       wpcostOps: lastPatchStats.wpcostOps,
       acesFiles: lastPatchStats.acesFiles,
+      privateWeapons: lastPatchStats.privateWeapons,
+      privateWeaponsEnabled: store.settings.privateWeapons,
     }));
 
     ctx.routes.http.register('/panel', () => ({
@@ -978,6 +1191,7 @@ export default {
           totalVehicles: indexedList.length,
           modifiedVehicles: Object.keys(store.vehicles).length,
           patchStats: lastPatchStats,
+          settings: store.settings,
           countries,
           unitClasses,
           maxRank,
@@ -1275,6 +1489,23 @@ export default {
         const stats = persistAndSync();
         ctx.logger.info(`batch action "${action}" applied to ${affectedCount} vehicles`);
         return jsonResponse({ ok: true, action, affectedCount, patchStats: stats });
+      }
+
+      // GET /api/settings
+      if (req.method === 'GET' && apiPath === '/settings') {
+        return jsonResponse({ ok: true, settings: store.settings, patchStats: lastPatchStats });
+      }
+
+      // POST /api/settings
+      if (req.method === 'POST' && apiPath === '/settings') {
+        const payload = parseJsonBody(req.body);
+        if (!payload) return jsonResponse({ ok: false, error: 'INVALID_SETTINGS_PAYLOAD' }, 400);
+        if (typeof payload.privateWeapons === 'boolean') {
+          store.settings.privateWeapons = payload.privateWeapons;
+        }
+        const stats = persistAndSync();
+        ctx.logger.info(`updated settings: privateWeapons=${store.settings.privateWeapons}`);
+        return jsonResponse({ ok: true, settings: store.settings, patchStats: stats });
       }
 
       return jsonResponse({ ok: false, error: 'NOT_FOUND' }, 404);
