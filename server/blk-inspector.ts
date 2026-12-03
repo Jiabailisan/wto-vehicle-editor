@@ -215,49 +215,64 @@ export class VehicleBlkInspector {
       }
     }
 
-    // Also discover referenced weapon BLKs from commonWeapons/Weapon[*].blk (up to 6 unique)
-    // so players can directly inspect/edit gun reloadTime, shotFreq, and overheat parameters.
+    // Discover ALL referenced weapon BLKs (guns, missiles, rockets, bombs, pods) and sensor BLKs (radar, RWR, MAW)
     const primaryUnitBlks = [...found];
-    let weaponCount = 0;
+    const discoveredWeapons: string[] = [];
+    const discoveredSensors: string[] = [];
     for (const unitBlkPath of primaryUnitBlks) {
-      if (weaponCount >= 6) break;
       try {
         const root = this.#readBlkFromPack(pack, unitBlkPath);
         if (!root) continue;
-        const collectWeaponBlks = (block: BlkBlock): void => {
-          if (weaponCount >= 6) return;
+        const collectRefs = (block: BlkBlock): void => {
           for (const param of block.params) {
-            if (weaponCount >= 6) break;
             if (param.name.toLowerCase() === 'blk' && param.value.type === 'string' && param.value.value) {
               const ref = param.value.value.replaceAll('\\', '/').replace(/^\/+/, '').toLowerCase();
-              if (ref.startsWith('gamedata/weapons/') && ref.endsWith('.blk') && !seen.has(ref)) {
-                const actual = pack.lowerToActual.get(ref);
-                if (actual) {
-                  seen.add(actual.toLowerCase());
-                  found.push(actual);
-                  weaponCount += 1;
-                }
+              if (!ref.endsWith('.blk') || seen.has(ref)) continue;
+              if (ref.endsWith('/dummy_weapon.blk')) continue;
+              const actual = pack.lowerToActual.get(ref);
+              if (!actual) continue;
+              if (ref.startsWith('gamedata/weapons/')) {
+                seen.add(actual.toLowerCase());
+                discoveredWeapons.push(actual);
+              } else if (ref.startsWith('gamedata/sensors/')) {
+                seen.add(actual.toLowerCase());
+                discoveredSensors.push(actual);
               }
             }
           }
           for (const child of block.blocks) {
             const cn = child.name.toLowerCase();
-            if (cn === 'commonweapons' || cn === 'weapon' || cn === 'weaponslots' || cn === 'weaponslot' || cn === 'weaponpreset' || cn === 'weapon_presets' || cn === 'countermeasures') {
-              collectWeaponBlks(child);
+            if (
+              cn === 'commonweapons' || cn === 'weapon' || cn === 'weaponslots' || cn === 'weaponslot'
+              || cn === 'weaponpreset' || cn === 'weapon_presets' || cn === 'weaponpilons'
+              || cn === 'countermeasures' || cn === 'sensors' || cn === 'sensor' || cn === 'modifications'
+            ) {
+              collectRefs(child);
             }
           }
         };
-        collectWeaponBlks(root);
+        collectRefs(root);
       } catch {
-        // Ignore optional weapon BLK discovery error
+        // Ignore optional weapon/sensor BLK discovery error
       }
     }
+
+    const weaponRank = (p: string): number => {
+      const l = p.toLowerCase();
+      if (l.includes('/rocketguns/')) return 20;
+      if (l.includes('/bombguns/')) return 30;
+      if (l.includes('/containers/') || l.includes('/equipment/')) return 40;
+      return 10; // cannons, tank guns, naval guns first
+    };
+    discoveredWeapons.sort((a, b) => weaponRank(a) - weaponRank(b) || a.localeCompare(b));
+    discoveredSensors.sort((a, b) => a.localeCompare(b));
+    found.push(...discoveredWeapons, ...discoveredSensors);
 
     return found;
   }
 
   /**
-   * Inspect all primary BLKs of a vehicle (model + FM + referenced weapon BLKs) for the
+   * Inspect primary BLKs of a vehicle (model + FM + primary cannon/gun weapon BLKs) for the
    * "Common Vehicle Parameters" tab.
    */
   inspectVehicleBundle(vehicleId: string): {
@@ -266,8 +281,20 @@ export class VehicleBlkInspector {
   } {
     const blks = this.findVehicleAcesBlks(vehicleId);
     if (blks.length === 0) return { ok: false, files: [] };
+    // Keep Common tab snappy: include all unit/FM BLKs + up to 6 primary gun/countermeasure BLKs
+    const bundlePaths: string[] = [];
+    let wepAdded = 0;
+    for (const blkPath of blks) {
+      const l = blkPath.toLowerCase();
+      if (l.startsWith('gamedata/sensors/')) continue;
+      if (l.startsWith('gamedata/weapons/')) {
+        if (wepAdded >= 6) continue;
+        wepAdded++;
+      }
+      bundlePaths.push(blkPath);
+    }
     const files: InspectedBlkResult[] = [];
-    for (const blkPath of blks.slice(0, 8)) {
+    for (const blkPath of bundlePaths) {
       const res = this.inspectAcesBlk(blkPath);
       if (res.ok) files.push(res);
     }

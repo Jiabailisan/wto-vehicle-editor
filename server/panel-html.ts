@@ -368,6 +368,7 @@ export function renderPanelHtml(): string {
               <input id="acesSearchInput" type="text" placeholder="搜索中文含义 / 英文参数名 / 块路径（如 马力、齿比、装填、推力、马赫、horsePowers）...">
               <select id="acesBlockSelect" style="max-width:240px"><option value="">全部数据块</option></select>
               <label class="check-label"><input type="checkbox" id="acesOnlyModCheck"> 仅看已修改</label>
+              <label class="check-label"><input type="checkbox" id="acesPinModCheck"> 已修改置顶</label>
               <button class="small" id="btnAcesToggleAll">折叠/展开全部</button>
             </div>
             <div class="blk-chips" id="acesSectionChips"></div>
@@ -407,6 +408,7 @@ export function renderPanelHtml(): string {
               <input id="wpSearchInput" type="text" placeholder="搜索中文含义 / 参数名（如 训练费、维修、改装件、trainCost、repairCost）...">
               <select id="wpBlockSelect" style="max-width:240px"><option value="">全部数据块</option></select>
               <label class="check-label"><input type="checkbox" id="wpOnlyModCheck"> 仅看已修改</label>
+              <label class="check-label"><input type="checkbox" id="wpPinModCheck"> 已修改置顶</label>
               <button class="small" id="btnWpToggleAll">折叠/展开全部</button>
               <span class="badge info" id="wpSourceBadge">-</span>
             </div>
@@ -1959,7 +1961,7 @@ async function loadWpcostRawBlk() {
 function renderGroupedBlkExplorer(opts) {
   const {
     inspected, overridesMap, rules, sectionFilter, setSectionFilter,
-    searchText, blockFilter, onlyMod, pageNum, allOpen,
+    searchText, blockFilter, onlyMod, pinMod, pageNum, allOpen,
     chipsId, containerId, statsId, pageLabelId, prevBtnId, nextBtnId, onMutate,
   } = opts;
   const container = document.getElementById(containerId);
@@ -2021,12 +2023,14 @@ function renderGroupedBlkExplorer(opts) {
 
   const filtered = sectionFilter ? baseFiltered.filter((p) => p.sec.id === sectionFilter) : baseFiltered;
 
-  // Fine-grained sorting: Section order -> Modified first -> Priority ★ first -> Sub-block path -> Name
+  // Fine-grained sorting: (Optional Modified first) -> Section order -> Priority ★ first -> Sub-block path -> Name
   filtered.sort((a, b) => {
+    if (pinMod) {
+      const aMod = overridesMap.has(paramKey(a.pathStr, a.name)) ? 0 : 1;
+      const bMod = overridesMap.has(paramKey(b.pathStr, b.name)) ? 0 : 1;
+      if (aMod !== bMod) return aMod - bMod;
+    }
     if (a.sec.order !== b.sec.order) return a.sec.order - b.sec.order;
-    const aMod = overridesMap.has(paramKey(a.pathStr, a.name)) ? 0 : 1;
-    const bMod = overridesMap.has(paramKey(b.pathStr, b.name)) ? 0 : 1;
-    if (aMod !== bMod) return aMod - bMod;
     const aPri = a.isPriority ? 0 : 1;
     const bPri = b.isPriority ? 0 : 1;
     if (aPri !== bPri) return aPri - bPri;
@@ -2070,7 +2074,16 @@ function renderGroupedBlkExplorer(opts) {
         + '⚠ ' + esc(t('sharedTip')) + ' (' + esc(inspected.blkPath) + ')</div>';
     }
   }
-  for (const { rule, rows } of grouped.values()) {
+  const groupedList = [...grouped.values()];
+  if (pinMod) {
+    groupedList.sort((a, b) => {
+      const aHas = a.rows.some(({ p }) => overridesMap.has(paramKey(p.pathStr, p.name))) ? 0 : 1;
+      const bHas = b.rows.some(({ p }) => overridesMap.has(paramKey(p.pathStr, p.name))) ? 0 : 1;
+      if (aHas !== bHas) return aHas - bHas;
+      return a.rule.order - b.rule.order;
+    });
+  }
+  for (const { rule, rows } of groupedList) {
     let modInSec = 0;
     for (const { p } of rows) if (overridesMap.has(paramKey(p.pathStr, p.name))) modInSec++;
     html += '<details class="blk-section"' + (allOpen ? ' open' : '') + '>'
@@ -2169,6 +2182,7 @@ function renderAcesBlkView() {
     searchText: document.getElementById('acesSearchInput').value,
     blockFilter: document.getElementById('acesBlockSelect').value,
     onlyMod: document.getElementById('acesOnlyModCheck').checked,
+    pinMod: document.getElementById('acesPinModCheck').checked,
     pageNum: acesPage,
     allOpen: acesAllOpen,
     chipsId: 'acesSectionChips',
@@ -2191,6 +2205,7 @@ function renderWpcostRawView() {
     searchText: document.getElementById('wpSearchInput').value,
     blockFilter: document.getElementById('wpBlockSelect').value,
     onlyMod: document.getElementById('wpOnlyModCheck').checked,
+    pinMod: document.getElementById('wpPinModCheck').checked,
     pageNum: wpPage,
     allOpen: wpAllOpen,
     chipsId: 'wpSectionChips',
@@ -2272,6 +2287,7 @@ document.getElementById('btnLoadAcesPath').addEventListener('click', () => loadA
 document.getElementById('acesSearchInput').addEventListener('input', () => { acesPage = 0; renderAcesBlkView(); });
 document.getElementById('acesBlockSelect').addEventListener('change', () => { acesPage = 0; renderAcesBlkView(); });
 document.getElementById('acesOnlyModCheck').addEventListener('change', () => { acesPage = 0; renderAcesBlkView(); });
+document.getElementById('acesPinModCheck').addEventListener('change', () => { acesPage = 0; renderAcesBlkView(); });
 document.getElementById('acesPrevBtn').addEventListener('click', () => { if (acesPage > 0) { acesPage--; renderAcesBlkView(); } });
 document.getElementById('acesNextBtn').addEventListener('click', () => { acesPage++; renderAcesBlkView(); });
 document.getElementById('btnAcesToggleAll').addEventListener('click', () => { acesAllOpen = !acesAllOpen; renderAcesBlkView(); });
@@ -2296,6 +2312,7 @@ document.getElementById('btnAddCustomAces').addEventListener('click', () => {
 document.getElementById('wpSearchInput').addEventListener('input', () => { wpPage = 0; renderWpcostRawView(); });
 document.getElementById('wpBlockSelect').addEventListener('change', () => { wpPage = 0; renderWpcostRawView(); });
 document.getElementById('wpOnlyModCheck').addEventListener('change', () => { wpPage = 0; renderWpcostRawView(); });
+document.getElementById('wpPinModCheck').addEventListener('change', () => { wpPage = 0; renderWpcostRawView(); });
 document.getElementById('wpPrevBtn').addEventListener('click', () => { if (wpPage > 0) { wpPage--; renderWpcostRawView(); } });
 document.getElementById('wpNextBtn').addEventListener('click', () => { wpPage++; renderWpcostRawView(); });
 document.getElementById('btnWpToggleAll').addEventListener('click', () => { wpAllOpen = !wpAllOpen; renderWpcostRawView(); });
