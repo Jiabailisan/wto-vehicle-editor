@@ -609,24 +609,54 @@ function detectVehicleDomain(unitClass, blkPath) {
 function classifyParamSection(p, rules) {
   const pathLower = (p.pathStr || '').toLowerCase();
   const nameLower = (p.name || '').toLowerCase();
-  // Always route DamageParts / DamageEffects to the armor/DM section FIRST
-  // so paths like DamageParts/armor_engine/engine1_dm never pollute Engine!
-  if (pathLower.startsWith('damageparts') || pathLower.startsWith('damageeffects') || pathLower.includes('damageparts/')) {
-    const dmRule = rules.find((r) => r.id.endsWith('_armor'));
-    if (dmRule) return dmRule;
+  const topBlock = pathLower ? pathLower.split('/')[0].replace(/\\[\\d+\\]$/, '') : '';
+  const byId = (id) => rules.find((r) => r.id === id);
+
+  // Stage 1: Exact top-level structural isolation (DM, visual FX, modifications, ammoStowages)
+  // prevents cross-pollution (e.g. ammo_turret_dm -> turret, DamageParts/armor_engine -> engine).
+  if (topBlock) {
+    // Ground: inside commonWeapons, route turret traverse / limits / stabilizer to g_turret!
+    if (topBlock === 'commonweapons' && byId('g_turret')) {
+      const isTurretPath = pathLower.includes('/turret') || pathLower.includes('/limits') || pathLower.includes('/gunstabilizer') || pathLower.includes('/stabilizer');
+      const isTurretParam = nameLower === 'speedyaw' || nameLower === 'speedpitch' || nameLower === 'defaultyaw' || nameLower === 'defaultpitch' || nameLower === 'turretspeed' || nameLower.includes('speedlimit');
+      if (isTurretPath || isTurretParam) return byId('g_turret');
+      return byId('g_weapons') || rules[rules.length - 1];
+    }
+
+    // Aircraft & Heli: EngineType*/Temperature* -> *_temp BEFORE EngineType* -> *_engine
+    if (pathLower.includes('/temperature')) {
+      const tempRule = byId('a_temp') || byId('h_temp');
+      if (tempRule) return tempRule;
+    }
+
+    // Aircraft & Heli: WingPlane/Strength & Mass destruction limits -> envelope/controls
+    if (pathLower.includes('wingplane/strength') || (topBlock === 'mass' && (nameLower.includes('destructionindspeed') || nameLower.includes('flapslim')))) {
+      const envRule = byId('a_envelope') || byId('h_controls');
+      if (envRule) return envRule;
+    }
+
+    // Exact topBlock match (handles DamageParts, DamageEffects, unitFx, modifications, ammoStowages, Autopilot, etc.)
+    for (const rule of rules) {
+      if (rule.topBlocks && rule.topBlocks.includes(topBlock)) return rule;
+    }
   }
+
+  // Stage 2: Specific pathKeywords match (e.g. vehiclephys/engine, shipphys/mass, enginetype, etc.)
   for (const rule of rules) {
-    if (rule.pathKeywords.length === 0 && rule.nameKeywords.length === 0) continue;
+    if (!rule.pathKeywords || rule.pathKeywords.length === 0) continue;
     for (const pk of rule.pathKeywords) {
       if (pathLower.includes(pk)) return rule;
     }
   }
+
+  // Stage 3: Parameter nameKeywords match (mainly for root-level params)
   for (const rule of rules) {
-    if (rule.nameKeywords.length === 0) continue;
+    if (!rule.nameKeywords || rule.nameKeywords.length === 0) continue;
     for (const nk of rule.nameKeywords) {
       if (nameLower.includes(nk)) return rule;
     }
   }
+
   return rules[rules.length - 1];
 }
 
