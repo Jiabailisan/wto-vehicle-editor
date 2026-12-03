@@ -535,7 +535,7 @@ function describeParam(p) {
   if (PARAM_META_LOWER[lower]) return PARAM_META_LOWER[lower];
 
   // 2.5 Domain pattern-based human-grade descriptions
-  const machM = /^(MachCrit|MachMax|MultMachMax|MultLineCoeff|MultLimit)([1-4])$/i.exec(name);
+  const machM = /^(MachCrit|MachMax|MultMachMax|MultLineCoeff|MultLimit)([1-9])$/i.exec(name);
   if (machM) {
     const kind = machM[1].toLowerCase();
     const idx = machM[2];
@@ -544,6 +544,9 @@ function describeParam(p) {
       '2': '升力斜率压缩曲线',
       '3': '最大升力衰减曲线',
       '4': '压力中心偏移曲线',
+      '5': '失速迎角马赫修正',
+      '6': '跨音速阻力峰值修正',
+      '7': '高马赫气动阻尼修正',
     };
     const axisName = axisMap[idx] || ('马赫曲线 ' + idx);
     if (kind === 'machcrit') {
@@ -559,6 +562,110 @@ function describeParam(p) {
       return { zh: axisName + '·线性过渡斜率', effect: '临界马赫数到峰值马赫数之间的变化斜率系数。' };
     }
     return { zh: axisName + '·超音速极限倍率', effect: '超过峰值马赫数后的最终倍率下限/上限。' };
+  }
+
+  const fireTimeM = /^FireDamageAndRadiusByTime(\\d+)$/i.exec(name);
+  if (fireTimeM) {
+    return {
+      zh: '油箱起火随时间演变节点 ' + fireTimeM[1] + ' [时间s, 伤害, 半径m]',
+      effect: '定义油箱起火第 ' + fireTimeM[1] + ' 阶段的持续时间、灼烧伤害与波及半径；调小伤害和半径可大幅降低烧机致死率。',
+    };
+  }
+
+  const fireHpM = /^FireProbMultByHp(\\d+)$/i.exec(name);
+  if (fireHpM) {
+    return {
+      zh: '油箱血量-起火概率倍率节点 ' + fireHpM[1] + ' [剩余血量比, 倍率]',
+      effect: '定义油箱剩余血量处于第 ' + fireHpM[1] + ' 档时的起火概率倍率；调小倍率可降低油箱起火几率。',
+    };
+  }
+
+  const thrustDefM = /^(Ailerons|Elevator|Rudder|Vtol|Reverse|Flaps|Airbrake)ToThrust(Deflection)?$/i.exec(name);
+  if (thrustDefM) {
+    const srcMap = { ailerons: '副翼', elevator: '升降舵', rudder: '方向舵', vtol: '垂起矢量', reverse: '反推', flaps: '襟翼', airbrake: '减速板' };
+    const srcZh = srcMap[thrustDefM[1].toLowerCase()] || thrustDefM[1];
+    const isDef = Boolean(thrustDefM[2]);
+    return {
+      zh: srcZh + (isDef ? '→矢量喷口偏转角映射' : '→喷口推力分配映射'),
+      effect: isDef
+        ? '控制操纵 ' + srcZh + ' 时矢量喷口随之偏转的角度，调大可增强过失速超机动能力！'
+        : '控制操纵 ' + srcZh + ' 时对各喷口推力大小的分配比例。',
+    };
+  }
+
+  const angAxisM = /^(Angles|AnglesMultiplier)(Roll|Pitch|Yaw)$/i.exec(name);
+  if (angAxisM && pathLower.includes('aerodynamics')) {
+    const axisZh = angAxisM[2].toLowerCase() === 'roll' ? '滚转' : (angAxisM[2].toLowerCase() === 'pitch' ? '俯仰' : '偏航');
+    const isMult = angAxisM[1].toLowerCase().includes('multiplier');
+    return {
+      zh: isMult ? ('舵面' + axisZh + '力矩倍率') : ('舵面' + axisZh + '最大偏转角 (°)'),
+      effect: isMult
+        ? '调整该舵面在' + axisZh + '轴向上的气动力矩系数。'
+        : '定义该舵面在' + axisZh + '轴向上的最大偏转角度，调大可增强对应轴向机动响应。',
+    };
+  }
+
+  const compM = /^(RPM|ATA|Altitude|Power|AfterburnerBoostMul|AltitudeConstRPM|PowerConstRPM|PowerConstRPMCurvature|Ceiling|PowerAtCeiling)(\\d+)$/i.exec(name);
+  if (compM && pathLower.includes('compressor')) {
+    const k = compM[1].toLowerCase();
+    const st = compM[2];
+    const descMap = {
+      rpm: ['增压器第 ' + st + ' 级标定转速 (RPM)', '定义增压器该级工作时的基准发动机转速。'],
+      ata: ['增压器第 ' + st + ' 级进气压力 (ATA)', '调大可提高增压进气压力与发动机出力。'],
+      altitude: ['增压器第 ' + st + ' 级临界高度 (m)', '调大可提高该级增压器维持满功率的最大海拔！'],
+      power: ['增压器第 ' + st + ' 级额定功率 (hp)', '调大直接提升该高度段的活塞发动机输出功率！'],
+      afterburnerboostmul: ['增压器第 ' + st + ' 级加力/WEP 增压倍率', '调大可增强开 WEP 时的额外功率增幅。'],
+      altitudeconstrpm: ['增压器第 ' + st + ' 级恒转海拔 (m)', '定义保持恒定最大转速的参考海拔。'],
+      powerconstrpm: ['增压器第 ' + st + ' 级恒转功率 (hp)', '定义在恒定转速海拔下的额定输出功率。'],
+      powerconstrpmcurvature: ['增压器第 ' + st + ' 级功率曲线曲率', '控制低空至临界高度之间功率过渡曲线的弯曲程度。'],
+      ceiling: ['增压器第 ' + st + ' 级高空衰减上限 (m)', '定义该级增压器高空功率曲线的最高参考海拔。'],
+      poweratceiling: ['增压器第 ' + st + ' 级高空上限功率 (hp)', '调大可显著提升高空稀薄大气下的剩余马力！'],
+    };
+    const d = descMap[k];
+    if (d) return { zh: d[0], effect: d[1] };
+  }
+
+  const propIdxM = /^(Propeller|Engine|EngineReductor|PropellerReductor|PropellerPitchSource)(\\d+)$/i.exec(name);
+  if (propIdxM && pathLower.includes('transmission')) {
+    const k = propIdxM[1].toLowerCase();
+    const idx = propIdxM[2];
+    if (k === 'propeller') return { zh: '传动箱关联螺旋桨/旋翼编号 ' + idx, effect: '将该传动装置与第 ' + idx + ' 号螺旋桨/旋翼绑定，保持默认。' };
+    if (k === 'engine') return { zh: '传动箱关联发动机编号 ' + idx, effect: '将该传动装置与第 ' + idx + ' 号发动机绑定，保持默认。' };
+    if (k === 'enginereductor') return { zh: '发动机 ' + idx + ' 输入减速比', effect: '调整发动机输出轴接入传动箱的减速比例。' };
+    if (k === 'propellerreductor') return { zh: '螺旋桨/旋翼 ' + idx + ' 输出减速比', effect: '调整传动箱驱动螺旋桨/旋翼的最终减速比。' };
+    return { zh: '螺旋桨/旋翼 ' + idx + ' 变距控制源', effect: '指定控制该桨盘变距/总距的输入信号来源。' };
+  }
+
+  const bladeM = /^(BladePitch|BladeWidth)(\\d+)$/i.exec(name);
+  if (bladeM && pathLower.includes('propeller')) {
+    const isPitch = bladeM[1].toLowerCase() === 'bladepitch';
+    return {
+      zh: (isPitch ? '桨叶截面扭转角节点 ' : '桨叶截面弦长节点 ') + bladeM[2],
+      effect: isPitch ? '定义桨叶沿径向第 ' + bladeM[2] + ' 段的气动安装扭转角。' : '定义桨叶沿径向第 ' + bladeM[2] + ' 段的宽度，调大可增加拉力/升力。',
+    };
+  }
+
+  if (/^Bip01/i.test(name) && pathLower.includes('attach')) {
+    return {
+      zh: '乘员骨骼挂点 (' + name + ')',
+      effect: '将乘员模型骨骼绑定到座舱/炮位对应挂点，纯外观参数。',
+    };
+  }
+
+  const rpmAutoM = /^(RPMAmplitude|ThrottleRPMAuto)(\\d+)$/i.exec(name);
+  if (rpmAutoM) {
+    const isAmp = rpmAutoM[1].toLowerCase() === 'rpmamplitude';
+    return {
+      zh: (isAmp ? '引擎转速抖动区间 ' : '油门-转速自动映射节点 ') + rpmAutoM[2],
+      effect: isAmp ? '定义发动机工作时的转速允许波动范围。' : '定义油门开度与发动机目标转速的对应曲线节点。',
+    };
+  }
+
+  if (/^cls_/i.test(name) && pathLower.includes('collisionprops')) {
+    return {
+      zh: '碰撞体几何形态 (' + name + ')',
+      effect: '定义车体/炮塔/船体碰撞检测盒的几何类型（如 convex_hull 凸包），保持默认即可。',
+    };
   }
 
   if (pathLower.includes('damageeffects') && /_dm$/i.test(name)) {

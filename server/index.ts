@@ -17,6 +17,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { VehicleBlkInspector } from './blk-inspector.ts';
+import { getFile, readArchive } from './lib/vromfs/index.ts';
 import { renderPanelHtml } from './panel-html.ts';
 
 // ---------------------------------------------------------------------------
@@ -217,6 +218,8 @@ interface IndexedVehicle {
   readonly id: string;
   readonly nameEn: string;
   readonly nameZh: string;
+  readonly searchText: string;
+  readonly searchCompact: string;
   readonly country: string;
   readonly unitClass: string;
   readonly inTechTree: boolean;
@@ -226,6 +229,128 @@ interface IndexedVehicle {
   readonly requires?: string;
   readonly catalogueRef: CatalogueVehicleView;
   readonly currentValues: Record<string, number>;
+}
+
+interface UnitLangEntry {
+  shopEn?: string;
+  shopZh?: string;
+  readonly aliases: Set<string>;
+}
+
+/**
+ * Strip War Thunder's invisible zero-width spaces (\u200B etc.) inserted between
+ * CJK characters in lang/units.csv for line wrapping, and normalize NBSP to space.
+ */
+function cleanLocalizedName(raw: string | undefined): string {
+  if (!raw) return '';
+  return raw
+    .replace(/[\u200B-\u200D\uFEFF\u00AD]/g, '')
+    .replace(/\u00A0/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Aggressive search key that ignores spaces, hyphens, underscores, punctuation,
+ * and War Thunder nation/premium glyph prefixes so "苏27" matches "苏-27" and
+ * "t3485" matches "T-34-85".
+ */
+function compactSearchKey(raw: string): string {
+  return cleanLocalizedName(raw)
+    .toLowerCase()
+    .replace(/[\s\-_./\\'"“”‘’()（）[\]【】·•☆★▄▃▂␗␠◐␙␘␕␔␓␒␑␐◊]+/g, '');
+}
+
+function parseSemicolonCsvLine(line: string): string[] {
+  const fields: string[] = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]!;
+    if (inQuotes) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        cur += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ';') {
+      fields.push(cur);
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  fields.push(cur);
+  return fields;
+}
+
+/**
+ * Load all localized unit names (_shop, _0 full name, _1 short name) directly from
+ * lang.vromfs.bin -> lang/units.csv so Chinese & English search covers 100% of vehicles.
+ */
+function loadUnitLocalizationFromLang(gameFolder: string): Map<string, UnitLangEntry> {
+  const out = new Map<string, UnitLangEntry>();
+  if (!gameFolder) return out;
+  const stockPath = join(gameFolder, 'wtoffline', 'stock', 'lang.vromfs.bin');
+  const activePath = join(gameFolder, 'lang.vromfs.bin');
+  const chosenPath = existsSync(stockPath) ? stockPath : existsSync(activePath) ? activePath : undefined;
+  if (!chosenPath) return out;
+
+  try {
+    const archive = readArchive(readFileSync(chosenPath));
+    const unitsKey = [...archive.files.keys()].find((k) => k.toLowerCase() === 'lang/units.csv');
+    if (!unitsKey) return out;
+    const text = Buffer.from(getFile(archive, unitsKey)).toString('utf8');
+    const lines = text.split(/\r?\n/);
+    if (lines.length < 2) return out;
+
+    const header = parseSemicolonCsvLine(lines[0]!).map((h) => h.trim().toLowerCase());
+    const enCol = header.findIndex((h) => h === '<english>');
+    const zhCol = header.findIndex((h) => h === '<chinese>');
+    const tzhCol = header.findIndex((h) => h === '<tchinese>');
+
+    for (let i = 1; i < lines.length; i++) {
+      const line = lines[i];
+      if (!line) continue;
+      const cols = parseSemicolonCsvLine(line);
+      const rawId = cols[0];
+      if (!rawId) continue;
+      const m = /^(.+)_(shop|0|1)$/.exec(rawId);
+      if (!m) continue;
+      const unitId = m[1]!;
+      const suffix = m[2]!;
+
+      let entry = out.get(unitId);
+      if (!entry) {
+        entry = { aliases: new Set<string>() };
+        out.set(unitId, entry);
+      }
+      const enVal = enCol >= 0 ? cleanLocalizedName(cols[enCol]) : '';
+      const zhVal = zhCol >= 0 ? cleanLocalizedName(cols[zhCol]) : '';
+      const tzhVal = tzhCol >= 0 ? cleanLocalizedName(cols[tzhCol]) : '';
+
+      if (enVal) entry.aliases.add(enVal);
+      if (zhVal) entry.aliases.add(zhVal);
+      if (tzhVal) entry.aliases.add(tzhVal);
+      if (suffix === 'shop') {
+        if (enVal) entry.shopEn = enVal;
+        if (zhVal) entry.shopZh = zhVal;
+      } else if (suffix === '0') {
+        if (enVal && !entry.shopEn) entry.shopEn = enVal;
+        if (zhVal && !entry.shopZh) entry.shopZh = zhVal;
+      }
+    }
+  } catch {
+    // Fallback gracefully to ctx.datasets.unitNames if lang.vromfs.bin is unavailable
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -669,19 +794,33 @@ export default {
       const countrySet = new Set<string>();
       const classSet = new Set<string>();
 
+      const langMap = loadUnitLocalizationFromLang(ctx.gameFolder);
+
       for (const veh of rawVehicles) {
         if (!veh || typeof veh.name !== 'string' || !veh.name) continue;
         const localized = rawNames[veh.name];
-        const nameEn = localized?.en || veh.name;
-        const nameZh = localized?.zh || nameEn;
+        const langEntry = langMap.get(veh.name);
+        const nameEn = cleanLocalizedName(localized?.en) || langEntry?.shopEn || veh.name;
+        const rawZhClean = cleanLocalizedName(localized?.zh);
+        const nameZh = (rawZhClean && rawZhClean !== veh.name) ? rawZhClean : (langEntry?.shopZh || nameEn);
         const econ = economyVehicles?.[veh.name];
         const rep = repairRules?.vehicle(veh.name);
         const currentValues = extractCurrentValues(veh, econ, rep);
+
+        const searchParts = new Set<string>([veh.name, nameEn, nameZh]);
+        if (langEntry) {
+          for (const alias of langEntry.aliases) searchParts.add(alias);
+        }
+        const combined = [...searchParts].join(' ');
+        const searchText = cleanLocalizedName(combined).toLowerCase();
+        const searchCompact = [...searchParts].map((s) => compactSearchKey(s)).join('|');
 
         const item: IndexedVehicle = {
           id: veh.name,
           nameEn,
           nameZh,
+          searchText,
+          searchCompact,
           country: veh.country || 'unknown',
           unitClass: veh.unitClass || 'unknown',
           inTechTree: veh.inTechTree,
@@ -798,9 +937,17 @@ export default {
           const eff = getEffectiveValues(item);
           if (rankFilter > 0 && eff.rank !== rankFilter) continue;
           if (q) {
-            const hit = item.id.toLowerCase().includes(q)
-              || item.nameEn.toLowerCase().includes(q)
-              || item.nameZh.toLowerCase().includes(q);
+            const tokens = cleanLocalizedName(q).toLowerCase().split(/\s+/).filter(Boolean);
+            let hit = true;
+            for (const tk of tokens) {
+              const tkCompact = compactSearchKey(tk);
+              const matchedTk = item.searchText.includes(tk)
+                || (tkCompact.length > 0 && item.searchCompact.includes(tkCompact));
+              if (!matchedTk) {
+                hit = false;
+                break;
+              }
+            }
             if (!hit) continue;
           }
           matched.push({
