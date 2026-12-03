@@ -596,12 +596,14 @@ function detectVehicleDomain(unitClass, blkPath) {
   const cls = String(unitClass || '').toLowerCase();
   const bp = String(blkPath || '').toLowerCase();
   if (cls.includes('helicopter') || cls.includes('heli')) return 'helicopter';
-  if (cls.includes('ship') || cls.includes('boat') || cls.includes('destroyer') || cls.includes('cruiser')
-      || cls.includes('battleship') || cls.includes('frigate') || cls.includes('submarine') || bp.includes('/ships/')) {
-    return 'naval';
-  }
-  if (cls.includes('tank') || cls.includes('spaa') || cls.includes('wheeled') || cls.includes('ground') || bp.includes('/tankmodels/')) {
+  // Check ground BEFORE naval so exp_tank_destroyer never matches naval destroyer!
+  if (cls.includes('tank') || cls.includes('spaa') || cls.includes('wheeled') || cls.includes('ground') || cls.includes('human') || bp.includes('/tankmodels/')) {
     return 'ground';
+  }
+  if (cls.includes('ship') || cls.includes('boat') || cls.includes('destroyer') || cls.includes('cruiser')
+      || cls.includes('battleship') || cls.includes('frigate') || cls.includes('submarine')
+      || cls.includes('naval') || cls.includes('barge') || bp.includes('/ships/')) {
+    return 'naval';
   }
   return 'aircraft';
 }
