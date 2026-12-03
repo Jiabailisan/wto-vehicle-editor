@@ -83,6 +83,10 @@ const TUNE_TEXT = {
     lblLimitsRow: '分区俯仰限位',
     ltFix: '分区俯仰限位表（limitsTable）还停留在原版范围，当前俯仰范围不会完全生效；点「应用」会一起修正。',
     bulletsMismatch: '提示：总备弹 {b} 与弹架总容量 {c} 不一致，改动容量时会按上面的勾选同步。',
+    limitLine: 'wpcost 弹链携带上限 maxToRespawn（{n} 种弹链）：{a} → {b} 箱，每箱 {c} 发',
+    countLine: 'wpcost 弹链可购买数量 maxCount（{n} 种弹链）：{a} → {b}',
+    limFix: '总备弹已经改过，但 wpcost 里每种弹链的携带上限（maxToRespawn）还是原版，装弹界面装不满，装填量低于总备弹的 20% 时游戏会拒绝出击；点「应用」会按备弹比例一起修正。',
+    limitHint: '这门武器按弹箱装弹，每种弹链最多能带几箱写在 wpcost 的 maxToRespawn 里（一箱 = bulletsCartridge 发），改总备弹时会按比例一起调整；付费弹链的可购买数量 maxCount 不够时也会补齐。',
     wepHint: '改俯仰范围时，分区俯仰限位表（limitsTable）里与原版总限位相同的边界会一起改，避开车体的更严格限位保持不变。',
     sharedNote: '射速和装填时间写在共享武器文件里，会影响装备同款武器的所有载具。',
     waterTitle: '水上 · 喷水推进', jetsStat: '推进器', perMassStat: '单位质量推力', speedStat: '水上速度估算', speedStatSub: '相对原版（按阻力 ∝ 速度²）',
@@ -115,6 +119,10 @@ const TUNE_TEXT = {
     lblLimitsRow: 'Sector limit',
     ltFix: 'The per-sector limitsTable still has the stock range, so the current elevation range is not fully in effect; "Apply" fixes it as well.',
     bulletsMismatch: 'Note: total ammo {b} differs from rack capacity {c}; it is synced (if ticked) when a capacity changes.',
+    limitLine: 'wpcost belt limit maxToRespawn ({n} belt types): {a} → {b} boxes of {c} rounds',
+    countLine: 'wpcost purchasable belts maxCount ({n} belt types): {a} → {b}',
+    limFix: 'Total ammo was changed but the per-belt limits in wpcost (maxToRespawn) are still stock, so the loadout cannot be filled and the game refuses to start with less than 20% of the total loaded; "Apply" scales them with the ammo.',
+    limitHint: 'This weapon is loaded by the box: how many boxes of each belt it may carry is wpcost maxToRespawn (one box = bulletsCartridge rounds). It is scaled together with total ammo, and maxCount (purchasable belts) of paid belts is raised when it falls short.',
     wepHint: 'When the elevation range changes, limitsTable borders equal to the stock global limits follow; tighter sectors (e.g. over the engine deck) stay as they are.',
     sharedNote: 'Rate of fire and reload time live in the shared weapon file and affect every vehicle using that weapon.',
     waterTitle: 'Water · Water Jets', jetsStat: 'Jets', perMassStat: 'Thrust/mass', speedStat: 'Water speed estimate', speedStatSub: 'vs stock (drag ∝ speed²)',
@@ -223,6 +231,15 @@ function syncedChanges(ctx, pathStr, name, type, value, label) {
   return out;
 }
 function changeKeys(changes) { return changes.map((c) => ({ ctx: c.ctx, pathStr: c.pathStr, name: c.name })); }
+/**
+ * Fields show rounded values (e.g. 400 rpm for shotFreq 6.667), so converting an untouched field back would
+ * propose a write. Only a field the player edited may produce one; force lists every key (revert / keys).
+ */
+function editedFn(fields, st, force) {
+  const init = {};
+  for (const f of fields) init[f.key] = f.value;
+  return (k) => Boolean(force) || (st[k] !== undefined && String(st[k]) !== String(init[k]));
+}
 function vehicleMassKg(ctx) {
   const MS = 'VehiclePhys/Mass';
   const takeOff = tNum(tCur(ctx, MS, 'TakeOff'));
@@ -286,9 +303,10 @@ function mobilityCard(ctx) {
     hint: tt('mobHint'),
     compute(st) {
       const changes = [];
+      const edited = editedFn(fields, st);
       const target = tNum(st.target);
       let newRpm = rpm, newMain = main;
-      if (target > 0 && Math.abs(target - topF) >= 0.05) {
+      if (edited('target') && target > 0 && Math.abs(target - topF) >= 0.05) {
         if (st.method === 'rpm' || !hasMain) {
           newRpm = roundTo(rpm * target / topF, 1);
           changes.push({ ctx, pathStr: E, name: 'maxRPM', type: 'real', value: newRpm, label: tt('lblRpm') + ' maxRPM' });
@@ -298,7 +316,7 @@ function mobilityCard(ctx) {
         }
       }
       const newHp = tNum(st.hp);
-      if (newHp > 0 && Number.isFinite(hp) && !nearlyEqual(newHp, hp)) {
+      if (edited('hp') && newHp > 0 && Number.isFinite(hp) && !nearlyEqual(newHp, hp)) {
         changes.push({ ctx, pathStr: E, name: 'horsePowers', type: 'real', value: newHp, label: tt('lblHp') + ' horsePowers' });
       }
       const moved = newRpm !== rpm || newMain !== main;
@@ -313,8 +331,83 @@ function mobilityCard(ctx) {
   };
 }
 
+// --- wpcost bullet-set limits ---------------------------------------------------
+// The loadout screen (gui.vromfs.bin scripts/weaponry/unitBulletsGroup.nut) caps every bullet group at
+// min(ceil(bullets / bulletsCartridge), purchased belts, wpcost modifications/<set>/maxToRespawn) boxes,
+// and unitBulletsManager.nut checkBulletsCountReady refuses to start the battle when less than 20% of the
+// total is loaded. Raising bullets alone therefore leaves e.g. the BTR-90's 2A42 belts at one 250-round
+// box each, so these limits are scaled together with the ammo.
+let tuneWpcost = null;
+
+function makeWpcostCtx() {
+  if (!tuneWpcost || !currentDetail || tuneWpcost.id !== currentDetail.id) return null;
+  const byKey = new Map();
+  for (const p of tuneWpcost.file.params) byKey.set(paramKey(p.pathStr, p.name), p);
+  return { file: tuneWpcost.file, byKey, ov: draftWpcostRaw, weapons: { mains: [], mirrorPaths: () => [] } };
+}
+
+/** wpcost modifications that limit a weapon's bullet sets (their names match bullet-set blocks of the weapon BLK). */
+function bulletLimitInfo(ctx, wpctx, weapon, wctx) {
+  if (!wpctx || !wctx || !weapon) return null;
+  const setNames = new Set();
+  for (const p of wctx.file.params) {
+    const seg = (p.pathStr || '').split('/')[0];
+    if (seg) setNames.add(seg.toLowerCase());
+  }
+  const sets = [];
+  for (const p of wpctx.file.params) {
+    if (p.name !== 'maxToRespawn' || !(Number(p.value) > 0)) continue;
+    const m = /^modifications\/([^/]+)$/.exec(p.pathStr || '');
+    if (m && setNames.has(m[1].toLowerCase())) sets.push(p.pathStr);
+  }
+  if (sets.length === 0) return null;
+  // Steps of the loadout slider: the Weapon block may override the weapon file's bulletsCartridge
+  const unitCart = tNum(tCur(ctx, weapon.pathStr, 'bulletsCartridge'));
+  const fileCart = tNum(tCur(wctx, '', 'bulletsCartridge'));
+  const cart = unitCart > 0 ? unitCart : fileCart > 0 ? fileCart : 1;
+  return { wpctx, sets, cart };
+}
+
+function bulletLimitKeys(info) {
+  const keys = [];
+  if (!info) return keys;
+  for (const s of info.sets) {
+    keys.push({ ctx: info.wpctx, pathStr: s, name: 'maxToRespawn' });
+    if (tStock(info.wpctx, s, 'maxCount') !== undefined) keys.push({ ctx: info.wpctx, pathStr: s, name: 'maxCount' });
+  }
+  return keys;
+}
+
+/** Scale maxToRespawn by the change in boxes and keep maxCount (belts that can be bought) at least as large. */
+function bulletLimitChanges(info, stockBullets, bullets) {
+  const out = { changes: [], lines: [], outdated: false };
+  if (!info || !(stockBullets > 0) || !(bullets > 0)) return out;
+  const { wpctx, sets, cart } = info;
+  const stockSteps = Math.max(1, Math.ceil(stockBullets / cart));
+  const steps = Math.max(1, Math.ceil(bullets / cart));
+  let nMax = 0, nCount = 0, maxFrom, maxTo, countFrom, countTo;
+  for (const s of sets) {
+    const stockMax = tNum(tStock(wpctx, s, 'maxToRespawn'));
+    const want = Math.max(1, Math.ceil(stockMax * steps / stockSteps - 1e-9));
+    const cur = tNum(tCur(wpctx, s, 'maxToRespawn'));
+    out.changes.push({ ctx: wpctx, pathStr: s, name: 'maxToRespawn', type: 'int', value: want, silent: true });
+    if (cur !== want) { if (nMax++ === 0) { maxFrom = cur; maxTo = want; } }
+    const stockCount = tNum(tStock(wpctx, s, 'maxCount'));
+    if (stockCount > 0) {
+      const wantCount = Math.max(stockCount, want);
+      const curCount = tNum(tCur(wpctx, s, 'maxCount'));
+      out.changes.push({ ctx: wpctx, pathStr: s, name: 'maxCount', type: 'int', value: wantCount, silent: true });
+      if (curCount !== wantCount) { if (nCount++ === 0) { countFrom = curCount; countTo = wantCount; } }
+    }
+  }
+  if (nMax) out.lines.push(tt('limitLine', { n: nMax, a: maxFrom, b: maxTo, c: cart }));
+  if (nCount) out.lines.push(tt('countLine', { n: nCount, a: countFrom, b: countTo }));
+  out.outdated = nMax + nCount > 0;
+  return out;
+}
+
 // --- Card: ammo racks / ready rack ------------------------------------------
-function ammoCards(ctx) {
+function ammoCards(ctx, weaponCtxByBlk, wpctx) {
   const RE = /^(ammoStowages\/[^/]+)\/(shells(?:\[(\d+)\])?)\/([^/]+)$/;
   const stows = new Map();
   for (const p of ctx.file.params) {
@@ -349,6 +442,8 @@ function ammoCards(ctx) {
     const readyNow = groups.filter((g) => g.ready).reduce((acc, g) => acc + g.cur, 0);
     const capNow = groups.reduce((acc, g) => acc + g.cur, 0);
     const bulletsNow = weapon ? tNum(tCur(ctx, weapon.pathStr, 'bullets')) : NaN;
+    const bulletsStock = weapon ? tNum(tStock(ctx, weapon.pathStr, 'bullets')) : NaN;
+    const limits = weapon ? bulletLimitInfo(ctx, wpctx, weapon, weapon.blk ? weaponCtxByBlk.get(weapon.blk) : null) : null;
 
     const fields = groups.map((g, i) => ({
       key: 'cap' + i,
@@ -370,6 +465,7 @@ function ammoCards(ctx) {
     for (const g of groups) for (const s of g.slots) keys.push({ ctx, pathStr: s.pathStr, name: 'count' });
     if (weapon) keys.push(...changeKeys(syncedChanges(ctx, weapon.pathStr, 'bullets', 'int', 0, '')));
     for (const [n] of replNames) keys.push({ ctx, pathStr: S, name: n });
+    keys.push(...bulletLimitKeys(limits));
 
     const stats = [];
     if (hasReady) stats.push([tt('readyStat'), String(readyNow), '']);
@@ -383,12 +479,13 @@ function ammoCards(ctx) {
       stats,
       fields,
       keys,
-      hint: tt('ammoHint') + (mains.length > 1 ? ' ' + tt('multiWeapon') : ''),
+      hint: tt('ammoHint') + (mains.length > 1 ? ' ' + tt('multiWeapon') : '') + (limits ? ' ' + tt('limitHint') : ''),
       compute(st) {
         const changes = [];
         const lines = [];
         const notes = [];
         let total = 0;
+        let finalBullets = bulletsNow;
         groups.forEach((g, i) => {
           let target = Math.round(tNum(st['cap' + i]));
           if (!Number.isFinite(target)) target = g.cur;
@@ -406,12 +503,21 @@ function ammoCards(ctx) {
         // Only follow the capacity when the player actually changed it, so opening the card never proposes writes
         if (weapon && st.sync && total !== capNow) {
           changes.push(...syncedChanges(ctx, weapon.pathStr, 'bullets', 'int', total, tt('lblBullets') + ' bullets'));
+          finalBullets = total;
         } else if (weapon && Number.isFinite(bulletsNow) && bulletsNow !== capNow) {
           notes.push(tt('bulletsMismatch', { b: bulletsNow, c: capNow }));
         }
+        if (limits) {
+          const lim = bulletLimitChanges(limits, bulletsStock, finalBullets);
+          changes.push(...lim.changes);
+          lines.push(...lim.lines);
+          // An earlier bullets edit (here or in another tab) left the wpcost limits behind
+          if (lim.outdated && finalBullets === bulletsNow) notes.push(tt('limFix'));
+        }
+        const edited = editedFn(fields, st);
         for (const [n, , lblKey] of replNames) {
           const v = tNum(st[n]);
-          if (v >= 0) changes.push({ ctx, pathStr: S, name: n, type: 'real', value: v, label: tt(lblKey) + ' ' + n });
+          if (edited(n) && v >= 0) changes.push({ ctx, pathStr: S, name: n, type: 'real', value: v, label: tt(lblKey) + ' ' + n });
         }
         return { changes, lines, notes };
       },
@@ -421,7 +527,7 @@ function ammoCards(ctx) {
 }
 
 // --- Card: per-weapon turret, stabilizer, ammo and rate of fire ---------------
-function weaponCards(ctx, weaponCtxByBlk, stowageTriggers) {
+function weaponCards(ctx, weaponCtxByBlk, stowageTriggers, wpctx) {
   const cards = [];
   for (const w of ctx.weapons.mains) {
     // dummy_weapon entries only drive commander sights / optics, there is nothing to tune
@@ -447,6 +553,7 @@ function weaponCards(ctx, weaponCtxByBlk, stowageTriggers) {
     const ownBullets = !stowageTriggers.has(w.trigger.toLowerCase()) && has(P, 'bullets');
     if (ownBullets) fields.push({ key: 'bullets', label: tt('bullets'), unit: tt('rounds'), value: fmt(tNum(tCur(ctx, P, 'bullets')), 0), stock: fmt(tNum(tStock(ctx, P, 'bullets')), 0), step: 1, min: 0 });
     const wctx = w.blk ? weaponCtxByBlk.get(w.blk) : null;
+    const limits = ownBullets ? bulletLimitInfo(ctx, wpctx, w, wctx) : null;
     let rateKind = '';
     if (wctx && tStock(wctx, '', 'shotFreq') !== undefined) rateKind = 'shotFreq';
     else if (wctx && tStock(wctx, '', 'reloadTime') !== undefined) rateKind = 'reloadTime';
@@ -457,14 +564,19 @@ function weaponCards(ctx, weaponCtxByBlk, stowageTriggers) {
     const LT = P + '/limitsTable';
     const ltRows = hasPitch ? ctx.file.params.filter((p) => p.pathStr === LT && Array.isArray(p.value) && p.value.length === 4) : [];
 
-    const compute = (st) => {
+    const compute = (st, force) => {
       const changes = [];
+      const lines = [];
       const notes = [];
       const num = (k) => tNum(st[k]);
-      if (fields.some((f) => f.key === 'speedYaw') && num('speedYaw') >= 0) changes.push(...syncedChanges(ctx, P, 'speedYaw', 'real', num('speedYaw'), tt('speedYaw') + ' speedYaw'));
-      if (fields.some((f) => f.key === 'speedPitch') && num('speedPitch') >= 0) changes.push(...syncedChanges(ctx, P, 'speedPitch', 'real', num('speedPitch'), tt('speedPitch') + ' speedPitch'));
-      if (hasPitch && Number.isFinite(num('pitchMin')) && Number.isFinite(num('pitchMax')) && num('pitchMin') < num('pitchMax')) {
-        const lo = num('pitchMin'), hi = num('pitchMax');
+      const edited = editedFn(fields, st, force);
+      const hasField = (k) => fields.some((f) => f.key === k);
+      if (hasField('speedYaw') && edited('speedYaw') && num('speedYaw') >= 0) changes.push(...syncedChanges(ctx, P, 'speedYaw', 'real', num('speedYaw'), tt('speedYaw') + ' speedYaw'));
+      if (hasField('speedPitch') && edited('speedPitch') && num('speedPitch') >= 0) changes.push(...syncedChanges(ctx, P, 'speedPitch', 'real', num('speedPitch'), tt('speedPitch') + ' speedPitch'));
+      // Untouched pitch fields keep the exact current values, so the limitsTable check below still runs on open
+      const lo = hasPitch && edited('pitchMin') ? num('pitchMin') : hasPitch ? Number(pitchCur[0]) : NaN;
+      const hi = hasPitch && edited('pitchMax') ? num('pitchMax') : hasPitch ? Number(pitchCur[1]) : NaN;
+      if (hasPitch && Number.isFinite(lo) && Number.isFinite(hi) && lo < hi) {
         changes.push(...syncedChanges(ctx, P + '/limits', 'pitch', 'point2', [lo, hi], tt('pitchMin') + '/' + tt('pitchMax') + ' limits/pitch'));
         let rowsOutdated = false;
         for (const row of ltRows) {
@@ -479,16 +591,25 @@ function weaponCards(ctx, weaponCtxByBlk, stowageTriggers) {
         const untouched = nearlyEqual(lo, Number(pitchCur[0])) && nearlyEqual(hi, Number(pitchCur[1]));
         if (untouched && rowsOutdated) notes.push(tt('ltFix'));
       }
-      if (stabNames.length && num('stab') >= 0) for (const n of stabNames) changes.push(...syncedChanges(ctx, SB, n, 'real', num('stab'), tt('stab') + ' ' + n));
-      if (ownBullets && num('bullets') >= 0) changes.push(...syncedChanges(ctx, P, 'bullets', 'int', Math.round(num('bullets')), tt('bullets') + ' bullets'));
-      if (rateKind === 'shotFreq' && num('rate') > 0) changes.push({ ctx: wctx, pathStr: '', name: 'shotFreq', type: 'real', value: roundTo(num('rate') / 60, 4), label: tt('fireRate') + ' shotFreq (' + fmt(num('rate'), 1) + ' ' + tt('rpmUnit') + ')' });
-      if (rateKind === 'reloadTime' && num('rate') > 0) changes.push({ ctx: wctx, pathStr: '', name: 'reloadTime', type: 'real', value: num('rate'), label: tt('reload') + ' reloadTime' });
-      return { changes, notes };
+      if (stabNames.length && edited('stab') && num('stab') >= 0) for (const n of stabNames) changes.push(...syncedChanges(ctx, SB, n, 'real', num('stab'), tt('stab') + ' ' + n));
+      const bulletsEdited = ownBullets && edited('bullets') && num('bullets') >= 0;
+      if (bulletsEdited) changes.push(...syncedChanges(ctx, P, 'bullets', 'int', Math.round(num('bullets')), tt('bullets') + ' bullets'));
+      if (limits) {
+        const bulletsNow = tNum(tCur(ctx, P, 'bullets'));
+        const finalBullets = bulletsEdited ? Math.round(num('bullets')) : bulletsNow;
+        const lim = bulletLimitChanges(limits, tNum(tStock(ctx, P, 'bullets')), finalBullets);
+        changes.push(...lim.changes);
+        lines.push(...lim.lines);
+        if (lim.outdated && finalBullets === bulletsNow) notes.push(tt('limFix'));
+      }
+      if (rateKind === 'shotFreq' && edited('rate') && num('rate') > 0) changes.push({ ctx: wctx, pathStr: '', name: 'shotFreq', type: 'real', value: roundTo(num('rate') / 60, 4), label: tt('fireRate') + ' shotFreq (' + fmt(num('rate'), 1) + ' ' + tt('rpmUnit') + ')' });
+      if (rateKind === 'reloadTime' && edited('rate') && num('rate') > 0) changes.push({ ctx: wctx, pathStr: '', name: 'reloadTime', type: 'real', value: num('rate'), label: tt('reload') + ' reloadTime' });
+      return { changes, lines, notes };
     };
 
     const allState = {};
     for (const f of fields) allState[f.key] = f.value;
-    const keys = changeKeys(compute(allState).changes);
+    const keys = changeKeys(compute(allState, true).changes);
     const stats = [];
     if (has(P, 'speedYaw') && !fixed) stats.push([tt('speedYaw'), fmt(tNum(tCur(ctx, P, 'speedYaw')), 1) + ' °/s', '']);
     if (rateKind === 'shotFreq') stats.push([tt('fireRate'), fmt(tNum(tCur(wctx, '', 'shotFreq')) * 60, 0) + ' ' + tt('rpmUnit'), '']);
@@ -501,7 +622,7 @@ function weaponCards(ctx, weaponCtxByBlk, stowageTriggers) {
       stats,
       fields,
       keys,
-      hint: [hasPitch && ltRows.length ? tt('wepHint') : '', rateKind ? tt('sharedNote') : ''].filter(Boolean).join(' '),
+      hint: [hasPitch && ltRows.length ? tt('wepHint') : '', rateKind ? tt('sharedNote') : '', limits ? tt('limitHint') : ''].filter(Boolean).join(' '),
       compute,
     });
   }
@@ -580,14 +701,15 @@ function waterCard(ctx, gameDefaults) {
     compute(st) {
       const changes = [];
       const lines = [];
+      const edited = editedFn(fields, st);
       const thrust = tNum(st.thrust);
       let newTotal = total;
-      if (thrust >= 0) {
+      if (edited('thrust') && thrust >= 0) {
         newTotal = thrust * jets.length;
         for (const j of jets) changes.push({ ctx, pathStr: j.pathStr, name: 'thrust', type: 'real', value: thrust, label: tt('thrustEach') + ' ' + j.pathStr.split('/').pop() });
       }
       const y = tNum(st.jetY);
-      if (hasIntake && Number.isFinite(y) && !nearlyEqual(y, intakeOf(jets[0], true)[1])) {
+      if (hasIntake && edited('jetY') && Number.isFinite(y) && !nearlyEqual(y, intakeOf(jets[0], true)[1])) {
         for (const j of jets) {
           const inl = intakeOf(j, true);
           const ex = tCur(ctx, j.pathStr, 'exhaust');
@@ -602,7 +724,7 @@ function waterCard(ctx, gameDefaults) {
       }
       const newVals = coeffs.map((c, i) => {
         const v = tNum(st['coef' + i]);
-        if (!(v >= 0)) return c.cur;
+        if (!edited('coef' + i) || !(v >= 0)) return c.cur;
         if (!nearlyEqual(v, c.cur)) {
           const fromText = tCur(ctx, F, c.name) === undefined ? fmt(c.def, 4) + ' (' + tt('globalDefault') + ')' : undefined;
           changes.push({ ctx, pathStr: F, name: c.name, type: 'real', value: v, label: tt(c.labelKey) + ' ' + c.name, fromText });
@@ -692,7 +814,13 @@ function renderTuningView() {
     .filter((p) => p.name === 'weaponTrigger' && /^ammoStowages\/[^/]+$/.test(p.pathStr))
     .map((p) => String(p.value).toLowerCase()));
 
-  tuneCards = [mobilityCard(ctx), ...ammoCards(ctx), ...weaponCards(ctx, weaponCtxByBlk, stowageTriggers), waterCard(ctx, commonBundle.gameDefaults)].filter(Boolean);
+  const wpctx = makeWpcostCtx();
+  tuneCards = [
+    mobilityCard(ctx),
+    ...ammoCards(ctx, weaponCtxByBlk, wpctx),
+    ...weaponCards(ctx, weaponCtxByBlk, stowageTriggers, wpctx),
+    waterCard(ctx, commonBundle.gameDefaults),
+  ].filter(Boolean);
   if (tuneCards.length === 0) { container.innerHTML = '<div class="section muted-center">' + esc(tt('noCards')) + '</div>'; return; }
 
   let html = '<p class="tune-intro">' + esc(tt('intro')) + '</p><div class="tune-grid">';

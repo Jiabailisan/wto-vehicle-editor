@@ -1589,9 +1589,14 @@ async function loadCommonPhysBundle() {
   const container = document.getElementById('commonPhysContainer');
   container.innerHTML = '<div class="section" style="text-align:center;color:var(--muted);padding:20px">正在读取载具本体、气动与主/副武器常用参数...</div>';
   renderTuningView();
-  const res = await apiGet('/blk/common?id=' + encodeURIComponent(reqVehId));
+  // Quick Tuning also reads the vehicle's wpcost block (per-belt limits that must follow total ammo)
+  const [res, wp] = await Promise.all([
+    apiGet('/blk/common?id=' + encodeURIComponent(reqVehId)),
+    apiGet('/blk/wpcost?id=' + encodeURIComponent(reqVehId)).catch(() => null),
+  ]);
   if (selectedId !== reqVehId) return;
   commonBundle = res;
+  tuneWpcost = wp && wp.ok ? { id: reqVehId, file: wp } : null;
   renderCommonPhysView();
   renderTuningView();
 }
