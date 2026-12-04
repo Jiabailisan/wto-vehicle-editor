@@ -202,6 +202,7 @@ interface GenericBlkOpSpec {
   /** Single value when `repeated` is falsy; array of values when `repeated` is true. */
   value: unknown;
   repeated?: boolean;
+  createBlocks?: boolean;
 }
 
 interface AcesPatchEntry {
@@ -808,20 +809,20 @@ function collectPatchFilesRecursive(rootDir: string, baseDir = rootDir): string[
 }
 
 type SerializedBlkOp =
-  | { op: 'setParam'; path: string[]; name: string; value: { type: AnyBlkType; value: unknown } }
+  | { op: 'setParam'; path: string[]; name: string; value: { type: AnyBlkType; value: unknown }; createBlocks?: boolean }
   | { op: 'removeParam'; path: string[]; name: string }
-  | { op: 'addParam'; path: string[]; name: string; value: { type: AnyBlkType; value: unknown } };
+  | { op: 'addParam'; path: string[]; name: string; value: { type: AnyBlkType; value: unknown }; createBlocks?: boolean };
 
 function expandGenericOp(op: GenericBlkOpSpec, pathPrefix: readonly string[] = []): SerializedBlkOp[] {
   const fullPath = [...pathPrefix, ...op.path];
   if (op.repeated && Array.isArray(op.value)) {
     const out: SerializedBlkOp[] = [{ op: 'removeParam', path: fullPath, name: op.name }];
     for (const item of op.value) {
-      out.push({ op: 'addParam', path: fullPath, name: op.name, value: { type: op.type, value: item } });
+      out.push({ op: 'addParam', path: fullPath, name: op.name, value: { type: op.type, value: item }, ...(op.createBlocks ? { createBlocks: true } : {}) });
     }
     return out;
   }
-  return [{ op: 'setParam', path: fullPath, name: op.name, value: { type: op.type, value: op.value } }];
+  return [{ op: 'setParam', path: fullPath, name: op.name, value: { type: op.type, value: op.value }, ...(op.createBlocks ? { createBlocks: true } : {}) }];
 }
 
 function syncClientBlkPatches(
@@ -1044,11 +1045,11 @@ function syncClientBlkPatches(
           if (!hasBullet || injectedBelts.has(bName)) continue;
           injectedBelts.add(bName);
           wpcostOps.push(
-            { op: 'setParam', path: [vehId, 'modifications', bName], name: 'tier', value: { type: 'int', value: 0 } },
-            { op: 'setParam', path: [vehId, 'modifications', bName], name: 'value', value: { type: 'int', value: 0 } },
-            { op: 'setParam', path: [vehId, 'modifications', bName], name: 'costGold', value: { type: 'int', value: 0 } },
-            { op: 'setParam', path: [vehId, 'modifications', bName], name: 'maxCount', value: { type: 'int', value: 40 } },
-            { op: 'setParam', path: [vehId, 'modifications', bName], name: 'validIfBought', value: { type: 'bool', value: false } },
+            { op: 'setParam', path: [vehId, 'modifications', bName], name: 'tier', value: { type: 'int', value: 0 }, createBlocks: true },
+            { op: 'setParam', path: [vehId, 'modifications', bName], name: 'value', value: { type: 'int', value: 0 }, createBlocks: true },
+            { op: 'setParam', path: [vehId, 'modifications', bName], name: 'costGold', value: { type: 'int', value: 0 }, createBlocks: true },
+            { op: 'setParam', path: [vehId, 'modifications', bName], name: 'maxCount', value: { type: 'int', value: 40 }, createBlocks: true },
+            { op: 'setParam', path: [vehId, 'modifications', bName], name: 'validIfBought', value: { type: 'bool', value: false }, createBlocks: true },
           );
           if (primaryUnitHost) {
             pushOp(primaryUnitHost, {
@@ -1056,6 +1057,7 @@ function syncClientBlkPatches(
               name: 'tier',
               type: 'int',
               value: 0,
+              createBlocks: true,
             });
           }
         }
