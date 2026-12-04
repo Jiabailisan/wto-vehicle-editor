@@ -6,6 +6,7 @@
  *   node scripts/self-check.mjs --real-game /mnt/f/WTOffline
  */
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -42,6 +43,15 @@ check('All server TypeScript modules import cleanly', () => {
   assert.equal(typeof htmlMod.renderPanelTuningJs, 'function');
   assert.equal(typeof htmlMod.renderPanelAppJs, 'function');
   assert.equal(typeof tuningMod.TUNING_SCRIPT, 'string');
+});
+
+check('Manifest version matches PANEL_ASSET_VERSION and menu localization CSV exists', () => {
+  const modJsonc = fs.readFileSync(path.join(rootDir, 'mod.jsonc'), 'utf8');
+  const m = /"version"\s*:\s*"([^"]+)"/.exec(modJsonc);
+  assert.ok(m, 'mod.jsonc missing version');
+  assert.equal(htmlMod.PANEL_ASSET_VERSION, m[1], `PANEL_ASSET_VERSION (${htmlMod.PANEL_ASSET_VERSION}) != mod.jsonc (${m[1]})`);
+  const menuCsv = fs.readFileSync(path.join(rootDir, 'client/packs/lang.vromfs.bin/lang/menu.csv.patch.csv'), 'utf8');
+  assert.ok(menuCsv.includes('wto/vehicleEditor/ctxMenuTitle'), 'menu.csv.patch.csv missing ctxMenuTitle');
 });
 
 // 2. Frontend asset split & JS syntax compilation

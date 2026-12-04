@@ -1571,8 +1571,9 @@ function airSlotsCards(ctx, weaponCtxByBlk) {
     let w = slotWeapons.get(p.pathStr);
     if (!w) { w = { pathStr: p.pathStr, trigger: '', blk: '' }; slotWeapons.set(p.pathStr, w); }
     const nl = p.name.toLowerCase();
-    if (nl === 'trigger') w.trigger = String(p.value || '');
-    if (nl === 'blk') w.blk = String(p.value || '').replace(/\\/g, '/').toLowerCase();
+    const curVal = tCur(ctx, p.pathStr, p.name);
+    if (nl === 'trigger') w.trigger = String(curVal || '');
+    if (nl === 'blk') w.blk = String(curVal || '').replace(/\\/g, '/').toLowerCase();
   }
   const byGroup = new Map();
   for (const w of slotWeapons.values()) {
@@ -1866,6 +1867,13 @@ function shellCards(weaponCtxByBlk) {
   };
   for (const p of weaponCtxByBlk.keys()) if (isGunBlk(p)) gunBlks.add(p);
   for (const p of (currentDetail.availableAcesBlks || [])) if (isGunBlk(p)) gunBlks.add(p.toLowerCase());
+  for (const [, ovMap] of draftAcesByFile.entries()) {
+    for (const op of ovMap.values()) {
+      if (op.name && op.name.toLowerCase() === 'blk' && typeof op.value === 'string' && isGunBlk(op.value)) {
+        gunBlks.add(op.value.replace(/\\/g, '/').toLowerCase());
+      }
+    }
+  }
   const list = [...gunBlks].sort((a, b) => {
     const score = (x) => (/cannon|user_cannon|gun|mg/.test(x) ? 0 : 1);
     return score(a) - score(b) || a.localeCompare(b);

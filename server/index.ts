@@ -863,10 +863,11 @@ function syncClientBlkPatches(
   const usePrivateWeapons = store.settings.privateWeapons !== false;
 
   const pushOp = (targetBlk: string, op: GenericBlkOpSpec): void => {
-    let opMap = genericOpsByTarget.get(targetBlk);
+    const key = targetBlk.replaceAll('\\', '/').toLowerCase();
+    let opMap = genericOpsByTarget.get(key);
     if (!opMap) {
       opMap = new Map<string, GenericBlkOpSpec>();
-      genericOpsByTarget.set(targetBlk, opMap);
+      genericOpsByTarget.set(key, opMap);
     }
     opMap.set(`${op.path.join('/')}::${op.name}`, op);
   };
@@ -980,7 +981,7 @@ function syncClientBlkPatches(
             ? canonTarget.slice('gamedata/weapons/'.length)
             : basename(canonTarget);
           const privateBlkRel = `gamedata/weapons/wto_private/${safeVeh}/${relAfterWeapons}`;
-          desiredPrivateRelPaths.add(`${safeVeh}/${relAfterWeapons}`);
+          desiredPrivateRelPaths.add(`${safeVeh}/${relAfterWeapons}`.toLowerCase());
           const absPrivatePath = join(acesRoot, ...privateBlkRel.split('/'));
           writeFileAtomicIfChangedBinary(absPrivatePath, encodeBlk(stockTree));
 
@@ -1019,9 +1020,9 @@ function syncClientBlkPatches(
         const canonVal = canonicalizeWeaponBlkPath(op.value, weaponLangMap);
         if (canonVal !== op.value) {
           // Only update if not already redirected to a private clone by the block above
-          const existingOp = genericOpsByTarget.get(patch.targetBlk)?.get(`${op.path.join('/')}::${op.name}`);
+          const existingOp = genericOpsByTarget.get(targetLow)?.get(`${op.path.join('/')}::${op.name}`);
           if (!existingOp || (typeof existingOp.value === 'string' && !existingOp.value.includes('/wto_private/'))) {
-            pushOp(patch.targetBlk, { ...op, value: canonVal });
+            pushOp(targetLow, { ...op, value: canonVal });
           }
         }
         if (!/\/(rocketguns|bombguns|containers|equipment|drop_tank|torpedoes|mines|wto_private)\//.test(valLow)) {
@@ -1030,6 +1031,28 @@ function syncClientBlkPatches(
       }
     }
     if (swappedGunPaths.size > 0 && validVehicleIds.has(vehId)) {
+      if (!primaryUnitHost) {
+        const vehBlks = inspector.findVehicleAcesBlks(vehId);
+        const foundUnit = vehBlks.find((b) => {
+          const l = b.toLowerCase();
+          return !l.includes('/weapons/') && !l.includes('/fm/') && !l.includes('/sensors/') && !l.includes('/weaponpresets/');
+        });
+        if (foundUnit) primaryUnitHost = foundUnit.toLowerCase();
+      }
+      const stockWp = inspector.inspectWpcostVehicle(vehId);
+      const existingWpMods = new Set<string>();
+      if (stockWp.ok) {
+        for (const p of stockWp.params) {
+          if (p.path.length >= 2 && p.path[0]!.toLowerCase() === 'modifications') {
+            existingWpMods.add(p.path[1]!.toLowerCase());
+          }
+        }
+      }
+      for (const rawOp of entry.wpcostRaw) {
+        if (rawOp.path.length >= 2 && rawOp.path[0]!.toLowerCase() === 'modifications') {
+          existingWpMods.add(rawOp.path[1]!.toLowerCase());
+        }
+      }
       const injectedBelts = new Set<string>();
       for (const gunPath of swappedGunPaths) {
         const gunTree = inspector.readStockAcesBlkTree(gunPath);
@@ -1042,7 +1065,7 @@ function syncClientBlkPatches(
             || bLow === 'damage' || bLow === 'visual' || bLow.endsWith('_new_gun')
           ) continue;
           const hasBullet = blk.blocks.some((c) => c.name.toLowerCase() === 'bullet');
-          if (!hasBullet || injectedBelts.has(bName)) continue;
+          if (!hasBullet || injectedBelts.has(bName) || existingWpMods.has(bLow)) continue;
           injectedBelts.add(bName);
           wpcostOps.push(
             { op: 'setParam', path: [vehId, 'modifications', bName], name: 'tier', value: { type: 'int', value: 0 }, createBlocks: true },
@@ -1094,10 +1117,10 @@ function syncClientBlkPatches(
     }
   }
 
-  // Clean up orphan private weapon .blk files & empty directories
+  // Clean up orphan private weapon .blk files & empty directories (case-insensitive for Windows NTFS)
   const existingPrivateBlks = collectFilesWithSuffixRecursive(privateWeaponsRoot, '.blk');
   for (const relPath of existingPrivateBlks) {
-    if (!desiredPrivateRelPaths.has(relPath)) {
+    if (!desiredPrivateRelPaths.has(relPath.toLowerCase())) {
       const absPath = join(privateWeaponsRoot, ...relPath.split('/'));
       try {
         rmSync(absPath, { force: true });
@@ -1764,15 +1787,15 @@ export default {
         const isCombatAction = action === 'turretSpeedMul' || action === 'fireRateMul' || action === 'bulletsMul' || action === 'powerMul';
 
         const upsertBlkOp = (
-          patches: AcesFileOverride[],
+          patches: AcesPatchEntry[],
           targetBlk: string,
-          op: BlkPatchOp,
-        ): AcesFileOverride[] => {
-          const low = targetBlk.toLowerCase();
-          const next = patches.map((p) => ({ targetBlk: p.targetBlk, ops: [...p.ops] }));
-          let entry = next.find((p) => p.targetBlk.toLowerCase() === low);
+          op: GenericBlkOpSpec,
+        ): AcesPatchEntry[] => {
+          const low = targetBlk.replaceAll('\\', '/').toLowerCase();
+          const next = patches.map((p) => ({ targetBlk: p.targetBlk.replaceAll('\\', '/').toLowerCase(), ops: [...p.ops] }));
+          let entry = next.find((p) => p.targetBlk === low);
           if (!entry) {
-            entry = { targetBlk, ops: [] };
+            entry = { targetBlk: low, ops: [] };
             next.push(entry);
           }
           const opKey = `${op.path.join('/')}/${op.name}`.toLowerCase();
@@ -1780,6 +1803,22 @@ export default {
           if (idx >= 0) entry.ops[idx] = op;
           else entry.ops.push(op);
           return next;
+        };
+
+        const removeBlkOp = (
+          patches: AcesPatchEntry[],
+          targetBlk: string,
+          pathArr: readonly string[],
+          name: string,
+        ): AcesPatchEntry[] => {
+          const low = targetBlk.replaceAll('\\', '/').toLowerCase();
+          const opKey = `${pathArr.join('/')}/${name}`.toLowerCase();
+          return patches
+            .map((p) => {
+              if (p.targetBlk.replaceAll('\\', '/').toLowerCase() !== low) return p;
+              return { targetBlk: low, ops: p.ops.filter((o) => `${o.path.join('/')}/${o.name}`.toLowerCase() !== opKey) };
+            })
+            .filter((p) => p.ops.length > 0);
         };
 
         const targets: IndexedVehicle[] = [];
@@ -1822,7 +1861,7 @@ export default {
           const base = store.baselines[item.id]!;
           const existing = store.vehicles[item.id] ?? { wpcost: {}, wpcostRaw: [], aces: [] };
           const nextWpcost: Record<string, number> = { ...existing.wpcost };
-          let nextAces: AcesFileOverride[] = existing.aces;
+          let nextAces: AcesPatchEntry[] = existing.aces;
 
           if (isCombatAction) {
             const blks = inspector.findVehicleAcesBlks(item.id).filter((b) => {
@@ -1851,14 +1890,20 @@ export default {
                 ) {
                   newVal = Math.round(p.value * combatFactor * 10) / 10;
                 }
-                if (newVal !== null && Math.abs(newVal - p.value) > 1e-6) {
-                  nextAces = upsertBlkOp(nextAces, blkPath, {
-                    path: [...p.path],
-                    name: p.name,
-                    type: p.type === 'int' ? 'int' : 'real',
-                    value: p.type === 'int' ? Math.round(newVal) : newVal,
-                  });
-                  vehChanged = true;
+                if (newVal !== null) {
+                  if (Math.abs(newVal - p.value) <= 1e-6) {
+                    const before = nextAces;
+                    nextAces = removeBlkOp(nextAces, blkPath, p.path, p.name);
+                    if (nextAces !== before) vehChanged = true;
+                  } else {
+                    nextAces = upsertBlkOp(nextAces, blkPath, {
+                      path: [...p.path],
+                      name: p.name,
+                      type: p.type === 'int' ? 'int' : 'real',
+                      value: p.type === 'int' ? Math.round(newVal) : newVal,
+                    });
+                    vehChanged = true;
+                  }
                 }
               }
             }
