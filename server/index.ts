@@ -1126,6 +1126,7 @@ export default {
     let unitClasses: string[] = [];
     let maxRank = 9;
     let lastPatchStats = { wpcostOps: 0, acesFiles: 0, privateWeapons: 0 };
+    let gameParamDefaults: Record<string, number> | undefined;
     let weaponLangMap: Map<string, WeaponLangEntry> | undefined;
 
     const getWeaponLangMap = (): Map<string, WeaponLangEntry> => {
@@ -1426,7 +1427,8 @@ export default {
       if (req.method === 'GET' && apiPath === '/blk/common') {
         const id = (req.query.id ?? '').trim();
         if (!id) return jsonResponse({ ok: false, error: 'MISSING_ID' }, 400);
-        return jsonResponse(inspector.inspectVehicleBundle(id));
+        gameParamDefaults ??= inspector.readGameParams(['defaultHullWaterCoeff']);
+        return jsonResponse({ ...inspector.inspectVehicleBundle(id), gameDefaults: gameParamDefaults });
       }
 
       // GET /api/blk/wpcost?id=<vehicleId>

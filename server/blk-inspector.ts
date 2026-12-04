@@ -475,6 +475,26 @@ export class VehicleBlkInspector {
     return matches;
   }
 
+  /**
+   * Read numeric root parameters of `config/gameparams.blk` (global defaults that vehicle BLKs can
+   * override, e.g. `defaultHullWaterCoeff` for amphibious hull water drag).
+   */
+  readGameParams(names: readonly string[]): Record<string, number> {
+    const out: Record<string, number> = {};
+    const pack = this.#getPack('aces.vromfs.bin');
+    if (!pack) return out;
+    try {
+      const root = this.#readBlkFromPack(pack, 'config/gameparams.blk');
+      for (const param of root?.params ?? []) {
+        if (!names.includes(param.name)) continue;
+        if (param.value.type === 'real' || param.value.type === 'int') out[param.name] = param.value.value;
+      }
+    } catch {
+      // Optional defaults; the panel falls back to "unknown"
+    }
+    return out;
+  }
+
   inspectWpcostVehicle(vehicleId: string): InspectedBlkResult {
     const pack = this.#getPack('char.vromfs.bin');
     if (!pack) {
