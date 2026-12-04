@@ -526,15 +526,28 @@ ${TUNING_CSS}
   <div class="modal-card" style="width:640px;max-height:85vh;display:flex;flex-direction:column">
     <h3 id="wpkTitle">跨车武器 / 导弹替换选择器</h3>
     <p id="wpkCurrent" class="mono" style="margin-bottom:8px;font-size:11px;word-break:break-all"></p>
-    <div style="display:flex;gap:8px;margin-bottom:8px;align-items:center">
-      <input id="wpkSearch" type="text" placeholder="搜索全游任意武器中英文名或路径（如 霹雳-12、阿姆拉姆、aim_120、rvv_sd、FAB-5000、125mm）..." style="flex:1">
+    <div style="display:flex;gap:8px;margin-bottom:8px;align-items:center;flex-wrap:wrap">
+      <input id="wpkSearch" type="text" placeholder="搜索全游任意武器中英文名或路径（如 霹雳-12、阿姆拉姆、aim_120、rvv_sd、FAB-5000、125mm）..." style="flex:1;min-width:220px">
       <label class="check-label" style="white-space:nowrap" title="勾选后将本文件内所有使用相同原武器的挂架/槽位一并替换"><input type="checkbox" id="wpkReplaceAllSame" checked> 同步替换同款 (<span id="wpkSameCount">1</span>)</label>
+      <label class="check-label" style="white-space:nowrap" title="勾选后替换完成立即跳转到该武器的 BLK 参数页进行微调"><input type="checkbox" id="wpkJumpEdit"> 替换后立即编辑</label>
     </div>
     <div class="blk-chips" id="wpkCategoryChips" style="margin-bottom:8px"></div>
     <div id="wpkStats" style="font-size:11px;color:var(--muted);margin-bottom:6px">加载全游武器库中...</div>
     <div id="wpkList" style="flex:1;overflow:auto;max-height:46vh;border:1px solid var(--border);border-radius:6px;background:#0e141c"></div>
     <div class="modal-actions" style="margin-top:10px">
       <button id="btnWpkClose">取消</button>
+    </div>
+  </div>
+</div>
+
+<!-- Vehicle Modification Diff Summary Modal -->
+<div class="modal-backdrop" id="diffModal">
+  <div class="modal-card" style="width:720px;max-height:85vh;display:flex;flex-direction:column">
+    <h3 id="diffTitle">本车全部改动清单</h3>
+    <p id="diffSummaryText" style="margin-bottom:8px;font-size:12px"></p>
+    <div id="diffList" style="flex:1;overflow:auto;max-height:58vh;border:1px solid var(--border);border-radius:6px;background:#0e141c;padding:8px"></div>
+    <div class="modal-actions" style="margin-top:10px">
+      <button id="btnDiffClose">关闭</button>
     </div>
   </div>
 </div>
@@ -1708,7 +1721,12 @@ function updateModSummaryBadges() {
   if (wpCount > 0) badges.push('<span class="badge accent">经济改动 ' + wpCount + '</span>');
   if (acesCount > 0) badges.push('<span class="badge accent">物理BLK改动 ' + acesCount + '</span>');
   if (draftWpcostRaw.size > 0) badges.push('<span class="badge accent">wpcost原始改动 ' + draftWpcostRaw.size + '</span>');
+  if (wpCount + acesCount + draftWpcostRaw.size > 0) {
+    badges.push('<button class="small" id="btnOpenDiff" title="查看本车全部已修改项并支持单项还原">📋 ' + (lang === 'zh' ? '改动清单' : 'Changes') + '</button>');
+  }
   el.innerHTML = badges.join('');
+  const diffBtn = document.getElementById('btnOpenDiff');
+  if (diffBtn) diffBtn.addEventListener('click', openDiffModal);
 }
 
 function renderEditor() {
@@ -2229,6 +2247,7 @@ function renderGroupedBlkExplorer(opts) {
           inputHtml = '<div style="display:flex;gap:4px;align-items:center">'
             + '<input class="mono" style="flex:1;min-width:0" type="text" data-bi="' + idx + '" value="' + esc(displayVal) + '">'
             + '<button class="small" style="white-space:nowrap" data-pickwep="' + idx + '" title="从全游武器库选择任意导弹/航弹/火炮替换">' + esc(t('swapWep')) + '</button>'
+            + (valLower.endsWith('.blk') ? '<button class="small" style="white-space:nowrap;padding:3px 6px" data-editwep="' + esc(displayVal) + '" title="直接打开此武器 BLK 进行参数微调">✎</button>' : '')
             + '</div>';
         } else {
           inputHtml = '<input class="mono" type="' + inputType + '"' + stepAttr + ' data-bi="' + idx + '" value="' + esc(displayVal) + '">';
@@ -2273,6 +2292,24 @@ function renderGroupedBlkExplorer(opts) {
     const p = slice[idx];
     btn.addEventListener('click', () => {
       openWeaponPickerModal(p, inspected, overridesMap, onMutate);
+    });
+  }
+  for (const btn of container.querySelectorAll('[data-editwep]')) {
+    btn.addEventListener('click', () => {
+      const targetBlk = btn.getAttribute('data-editwep');
+      if (!targetBlk) return;
+      const sel = document.getElementById('acesFileSelect');
+      if (sel && ![...sel.options].some((o) => o.value.toLowerCase() === targetBlk.toLowerCase())) {
+        const opt = document.createElement('option');
+        opt.value = targetBlk;
+        opt.textContent = targetBlk;
+        sel.appendChild(opt);
+      }
+      if (sel) {
+        const matchOpt = [...sel.options].find((o) => o.value.toLowerCase() === targetBlk.toLowerCase());
+        if (matchOpt) sel.value = matchOpt.value;
+      }
+      loadAcesBlk(targetBlk);
     });
   }
   for (const btn of container.querySelectorAll('[data-brevert]')) {
@@ -2747,9 +2784,19 @@ async function loadWeaponCatalogList() {
         opt.textContent = chosenPath + ' (新替换)';
         sel.appendChild(opt);
       }
+      const jumpAfter = Boolean(document.getElementById('wpkJumpEdit') && document.getElementById('wpkJumpEdit').checked);
       weaponPickerModal.classList.remove('open');
       wpkContext.onMutate();
-      showToast('已将 ' + targets.length + ' 处武器槽位替换为 ' + chosenPath.split('/').pop() + '（可直接在上方目标 BLK 中继续微调该武器参数）', 'ok');
+      if (jumpAfter) {
+        if (sel) {
+          const matchOpt = [...sel.options].find((o) => o.value.toLowerCase() === chosenPath.toLowerCase());
+          if (matchOpt) sel.value = matchOpt.value;
+        }
+        loadAcesBlk(chosenPath);
+        showToast('已替换为 ' + chosenPath.split('/').pop() + ' 并已跳转至该武器 BLK 编辑页！', 'ok');
+      } else {
+        showToast('已将 ' + targets.length + ' 处武器槽位替换为 ' + chosenPath.split('/').pop() + '（可点右侧 ✎ 或上方目标 BLK 继续微调）', 'ok');
+      }
     });
   }
 }
@@ -2759,6 +2806,105 @@ document.getElementById('wpkSearch').addEventListener('input', () => {
   clearTimeout(wpkTimer);
   wpkTimer = setTimeout(() => loadWeaponCatalogList(), 150);
 });
+
+// Vehicle Modification Diff Summary Modal
+const diffModal = document.getElementById('diffModal');
+document.getElementById('btnDiffClose').addEventListener('click', () => diffModal.classList.remove('open'));
+
+function openDiffModal() {
+  if (!currentDetail) return;
+  document.getElementById('diffTitle').textContent = (lang === 'zh' ? '改动清单 · ' : 'Changes · ') + (lang === 'zh' ? currentDetail.nameZh : currentDetail.nameEn);
+  const rows = [];
+  // 1. Economy summary fields
+  for (const grp of FIELD_GROUPS) {
+    for (const f of grp.fields) {
+      const val = draftWpcost[f.key];
+      const bv = currentDetail.base[f.key];
+      if (val !== undefined && (bv === undefined || Math.abs(Number(val) - Number(bv)) > 1e-6)) {
+        rows.push({
+          kind: 'wpcost',
+          group: lang === 'zh' ? '常用经济与分房 (wpcost)' : 'Common Economy (wpcost)',
+          key: f.key,
+          label: (lang === 'zh' ? f.zh : f.en) + ' (' + f.key + ')',
+          from: bv === undefined ? '-' : String(bv),
+          to: String(val),
+        });
+      }
+    }
+  }
+  // 2. wpcost raw ops
+  for (const [k, op] of draftWpcostRaw.entries()) {
+    rows.push({
+      kind: 'wpcostRaw',
+      group: 'char.vromfs.bin · config/wpcost.blk',
+      key: k,
+      label: ((op.path && op.path.length) ? op.path.join('/') + '/' : '') + op.name,
+      from: 'stock',
+      to: formatBlkVal(op.value, op.type, op.repeated),
+    });
+  }
+  // 3. aces BLK ops
+  for (const [blkPath, opMap] of draftAcesByFile.entries()) {
+    for (const [k, op] of opMap.entries()) {
+      rows.push({
+        kind: 'aces',
+        blkPath,
+        group: blkPath,
+        key: k,
+        label: ((op.path && op.path.length) ? op.path.join('/') + '/' : '') + op.name,
+        from: 'stock',
+        to: formatBlkVal(op.value, op.type, op.repeated),
+      });
+    }
+  }
+
+  document.getElementById('diffSummaryText').textContent = lang === 'zh'
+    ? ('共 ' + rows.length + ' 项自定义修改（可点击单项「↺ 还原」撤回）：')
+    : (rows.length + ' custom overrides (click Revert on any item to undo):');
+
+  const listEl = document.getElementById('diffList');
+  if (rows.length === 0) {
+    listEl.innerHTML = '<div style="padding:18px;text-align:center;color:var(--muted)">' + (lang === 'zh' ? '当前载具暂无改动。' : 'No overrides for this vehicle.') + '</div>';
+  } else {
+    let html = '';
+    let lastGrp = null;
+    rows.forEach((r, idx) => {
+      if (r.group !== lastGrp) {
+        lastGrp = r.group;
+        html += '<div class="mono" style="font-size:11px;color:var(--accent);padding:6px 6px 3px;border-bottom:1px solid var(--border);margin-top:4px">' + esc(r.group) + '</div>';
+      }
+      html += '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 6px;border-bottom:1px solid rgba(42,54,71,0.45);font-size:12px">'
+        + '<div style="min-width:0;flex:1"><div class="mono" style="word-break:break-all">' + esc(r.label) + '</div>'
+        + '<div class="mono" style="font-size:11px;color:var(--muted)">' + esc(r.from) + ' → <span style="color:var(--ok)">' + esc(r.to) + '</span></div></div>'
+        + '<button class="small danger" data-diffrev="' + idx + '">' + esc(t('revert')) + '</button>'
+        + '</div>';
+    });
+    listEl.innerHTML = html;
+    for (const btn of listEl.querySelectorAll('[data-diffrev]')) {
+      btn.addEventListener('click', () => {
+        const r = rows[Number(btn.getAttribute('data-diffrev'))];
+        if (r.kind === 'wpcost') {
+          if (currentDetail.base[r.key] === undefined) delete draftWpcost[r.key];
+          else draftWpcost[r.key] = currentDetail.base[r.key];
+          renderWpcostFields();
+        } else if (r.kind === 'wpcostRaw') {
+          draftWpcostRaw.delete(r.key);
+          if (activeTab === 'wpcostRaw') renderWpcostRawView();
+        } else if (r.kind === 'aces') {
+          const m = draftAcesByFile.get(r.blkPath);
+          if (m) m.delete(r.key);
+          if (activeTab === 'aces') renderAcesBlkView();
+          if (activeTab === 'commonPhys') renderCommonPhysView();
+          if (activeTab === 'tuning') { tuneState.clear(); renderTuningView(); }
+        }
+        setDirty(true);
+        updateModSummaryBadges();
+        openDiffModal();
+      });
+    }
+  }
+  diffModal.classList.add('open');
+}
 
 // External browser URL copy helper
 document.getElementById('btnCopyUrl').addEventListener('click', async () => {

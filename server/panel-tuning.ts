@@ -14,9 +14,11 @@
 export const TUNING_CSS = String.raw`
   .muted-center { text-align: center; color: var(--muted); padding: 20px; }
   .tune-intro {
-    margin: 0 0 11px; padding: 8px 12px; border: 1px solid var(--border); border-left: 3px solid var(--accent);
-    border-radius: 8px; background: var(--panel); color: var(--muted); font-size: 12px; line-height: 1.55;
+    margin: 0; padding: 8px 12px; border: 1px solid var(--border); border-left: 3px solid var(--accent);
+    border-radius: 8px; background: var(--panel); color: var(--muted); font-size: 12px; line-height: 1.55; flex: 1;
   }
+  .tune-topbar { display: flex; gap: 10px; align-items: stretch; margin-bottom: 11px; flex-wrap: wrap; }
+  .tune-topbar-actions { display: flex; align-items: center; gap: 8px; }
   .tune-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(430px, 1fr)); gap: 11px; align-items: start; }
   .tune-card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
   .tune-card.changed { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(224,168,59,0.25); }
@@ -63,7 +65,8 @@ const TUNE_TEXT = {
     noData: '未能读取该载具的 BLK 数据，请到「完整载具参数」手动指定路径。',
     noCards: '当前载具没有可用的快速调校项目，请使用「常用载具参数」或「完整载具参数」。',
     intro: '输入想要的结果，面板会反算底层参数并预览将要写入的改动。点「应用」后改动进入草稿，最后点底部的「保存并应用」。武器参数会同时写入改装件携带的武器副本（例如装上烟雾弹改件后游戏换用的那一份）。',
-    apply: '应用', revert: '还原本组', stock: '原版', willWrite: '将写入', noChange: '没有改动',
+    apply: '应用', applyAll: '全部应用到草稿', appliedAll: '已将 {n} 张卡片的改动写入草稿，记得点底部的「保存并应用」。',
+    revert: '还原本组', stock: '原版', willWrite: '将写入', noChange: '没有改动',
     synced: '同时写入 {n} 处改装件武器副本',
     twinSynced: '同时写入另外 {n} 门同款武器',
     applied: '已写入草稿，记得点底部的「保存并应用」。',
@@ -131,13 +134,20 @@ const TUNE_TEXT = {
     navDcCoeff: '综合损管效率系数', navRepSpd: '破口堵漏速率', navMinCal: '最小破口口径', navMaxHeel: '最大抗横倾角', navDrownTime: '致命破口沉没时间',
     navDcStat: '损管效率', navRepStat: '堵漏速率', navCalStat: '破口门槛',
     navSurvHint: '调大综合损管效率与堵漏速率可显著加快灭火与抽水；最小破口口径已换算为毫米（mm），调大后小口径炮弹将无法在船体打出进水破口。',
+    // Air WeaponSlots (fixed cannons & countermeasures) + Ordnance (missiles/rockets)
+    airCmTitle: '干扰物 · 热诱 / 箔条', airCmBullets: '单发器干扰物数量', airCmTotal: '单套预设总量', airCmSlots: '同步挂架槽位',
+    airCmHint: '改动会同步写入本机所有挂载预设中的同款干扰物发射器，一键拉满热诱/箔条备弹。',
+    airGunTitle: '机载火炮 · ', airGunHint: '改动同步写入 WeaponSlots 中所有同款机炮槽位，射速与备弹仅对本机生效。',
+    ordTitle: '导弹 / 火箭 · ', ordMaxDist: '最大射程', ordMaxG: '最大过载', ordEndSpd: '末端极速', ordExpl: '装药当量', ordProx: '近炸引信半径', ordSeeker: '导引头锁定距离',
+    ordHint: '修改导弹/火箭武器 BLK；开启「私有武器克隆」后保存时会自动克隆为本机专属武器，不污染其他载具与 AI。',
   },
   en: {
     loading: 'Loading vehicle data...',
     noData: 'Could not read this vehicle\'s BLK data. Pick a path in "Full Vehicle BLK".',
     noCards: 'No quick-tuning items for this vehicle. Use "Common Vehicle Params" or "Full Vehicle BLK".',
     intro: 'Type the result you want; the panel derives the underlying parameters and previews every write. "Apply" puts the changes into the draft, then use "Save & Apply" at the bottom. Weapon edits are also written into the weapon copies carried by modifications (e.g. the set the game switches to when the smoke-grenade modification is installed).',
-    apply: 'Apply', revert: 'Revert group', stock: 'Stock', willWrite: 'Will write', noChange: 'No changes',
+    apply: 'Apply', applyAll: 'Apply All to Draft', appliedAll: 'Applied {n} cards to draft. Remember to click "Save & Apply".',
+    revert: 'Revert group', stock: 'Stock', willWrite: 'Will write', noChange: 'No changes',
     synced: 'also written to {n} modification weapon copies',
     twinSynced: 'also written to {n} more identical weapons',
     applied: 'Added to the draft. Remember to click "Save & Apply".',
@@ -205,6 +215,12 @@ const TUNE_TEXT = {
     navDcCoeff: 'Damage control coeff', navRepSpd: 'Breach repair speed', navMinCal: 'Min breach caliber', navMaxHeel: 'Max heeling angle', navDrownTime: 'Fatal breach drown time',
     navDcStat: 'Damage ctrl', navRepStat: 'Breach repair', navCalStat: 'Min caliber',
     navSurvHint: 'Raising damage control coeff and breach repair speed accelerates firefighting & pumping. Min breach caliber is converted to mm; raising it prevents small shells from causing flooding breaches.',
+    // Air WeaponSlots (fixed cannons & countermeasures) + Ordnance (missiles/rockets)
+    airCmTitle: 'Countermeasures · Flares / Chaff', airCmBullets: 'Rounds per dispenser', airCmTotal: 'Total per preset', airCmSlots: 'Synced slots',
+    airCmHint: 'Edits are written to every matching countermeasure dispenser slot across all presets of this aircraft.',
+    airGunTitle: 'Air Cannon · ', airGunHint: 'Edits are synced across all matching WeaponSlots cannon entries of this aircraft only.',
+    ordTitle: 'Missile / Rocket · ', ordMaxDist: 'Max range', ordMaxG: 'Max G-load', ordEndSpd: 'Max speed', ordExpl: 'Explosive mass', ordProx: 'Proxy fuse radius', ordSeeker: 'Seeker lock range',
+    ordHint: 'Edits the missile/rocket weapon BLK; with Private Weapon Cloning ON, changes are isolated to this vehicle without affecting AI.',
   },
 };
 
@@ -381,12 +397,20 @@ const TWIN_SIG = [['', 'speedYaw'], ['', 'speedPitch'], ['/limits', 'yaw'], ['/l
  * Gepard's two 35 mm guns or the ZSU-23-4's four 23 mm guns) so one card edits all of them. Groups the
  * player unlinked are returned as single-member groups.
  */
+function isNavalUnitCtx(ctx) {
+  return Boolean(ctx && (/\/ships\//i.test(ctx.file.blkPath || '') || ctx.file.params.some((p) => (p.pathStr || '').startsWith('ShipPhys/'))));
+}
+
 function weaponGroups(ctx) {
   const byKey = new Map();
   const groups = [];
+  const isNaval = isNavalUnitCtx(ctx);
   for (const w of ctx.weapons.mains) {
     if (/dummy/.test(w.blk)) continue;
-    const sig = w.trigger.toLowerCase() + '|' + w.blk + '|' + TWIN_SIG.map(([sub, n]) => JSON.stringify(tStock(ctx, w.pathStr + sub, n))).join('|');
+    // On naval ships, identical turrets use distinct gunner0/gunner1/... triggers & left/right yaw arcs; merge by blk + non-yaw signature!
+    const trigPart = isNaval ? '' : w.trigger.toLowerCase();
+    const sigFields = isNaval ? TWIN_SIG.filter(([, n]) => n !== 'yaw') : TWIN_SIG;
+    const sig = trigPart + '|' + w.blk + '|' + sigFields.map(([sub, n]) => JSON.stringify(tStock(ctx, w.pathStr + sub, n))).join('|');
     let g = byKey.get(sig);
     if (!g) { g = { id: w.pathStr, members: [] }; byKey.set(sig, g); groups.push(g); }
     g.members.push(w);
@@ -577,10 +601,18 @@ function ammoCards(ctx, weaponCtxByBlk, wpctx) {
   }
 
   const cards = [];
+  const isNaval = isNavalUnitCtx(ctx);
+  const seenNavalAmmoSig = new Set();
   for (const [S, groupMap] of stows) {
     const groups = [...groupMap.values()].sort((a, b) => a.index - b.index);
     const trigger = String(tCur(ctx, S, 'weaponTrigger') || '');
     const mains = ctx.weapons.mains.filter((w) => trigger && w.trigger.toLowerCase() === trigger.toLowerCase());
+    // On naval vessels with 10+ identical turret stowages (ammo1..ammo15), avoid flooding with duplicate uneditable stowage cards
+    if (isNaval) {
+      const nSig = (mains[0]?.blk || trigger.replace(/\d+$/, '')) + '|' + groups.map((g) => g.slots.length).join(',');
+      if (seenNavalAmmoSig.has(nSig)) continue;
+      seenNavalAmmoSig.add(nSig);
+    }
     // Identical guns on one rack (Gepard x2, ZSU-23-4 x4): the rack holds the sum of their ammo, split evenly
     const sameGuns = mains.length > 1 && mains.every((m) => m.blk === mains[0].blk
       && tStock(ctx, m.pathStr, 'bullets') === tStock(ctx, mains[0].pathStr, 'bullets'));
@@ -1500,6 +1532,199 @@ function navalSurvivabilityCard(ctx) {
   };
 }
 
+// --- Cards: Aircraft / Helicopter WeaponSlots (Cannons & Countermeasures) -----
+function airSlotsCards(ctx, weaponCtxByBlk) {
+  if (!ctx) return [];
+  const slotWeapons = new Map();
+  const SLOT_WEP_RE = /^WeaponSlots\/.*\/Weapon(?:\[\d+\])?$/;
+  for (const p of ctx.file.params) {
+    if (!SLOT_WEP_RE.test(p.pathStr || '')) continue;
+    let w = slotWeapons.get(p.pathStr);
+    if (!w) { w = { pathStr: p.pathStr, trigger: '', blk: '' }; slotWeapons.set(p.pathStr, w); }
+    const nl = p.name.toLowerCase();
+    if (nl === 'trigger') w.trigger = String(p.value || '');
+    if (nl === 'blk') w.blk = String(p.value || '').replace(/\\/g, '/').toLowerCase();
+  }
+  const byGroup = new Map();
+  for (const w of slotWeapons.values()) {
+    if (!w.blk || /dummy/.test(w.blk)) continue;
+    const tl = w.trigger.toLowerCase();
+    const isCm = tl === 'countermeasures' || /countermeasure|flare|chaff/.test(w.blk);
+    const isGun = tl === 'cannon' || tl === 'machinegun' || tl === 'additionalguns' || (tl === 'gunner0' && /cannon|gun/.test(w.blk));
+    if (!isCm && !isGun) continue;
+    const key = (isCm ? 'cm|' : 'gun|') + w.blk;
+    if (!byGroup.has(key)) byGroup.set(key, { isCm, blk: w.blk, trigger: w.trigger, members: [] });
+    byGroup.get(key).members.push(w);
+  }
+
+  const cards = [];
+  for (const [gKey, g] of byGroup.entries()) {
+    const w0 = g.members[0];
+    const P = w0.pathStr;
+    const blkShort = g.blk.split('/').pop().replace(/\.blk$/i, '');
+    const bulParam = ctx.byKey.get(paramKey(P, 'bullets'));
+    const bulCurRaw = tCur(ctx, P, 'bullets');
+    const bulStkRaw = tStock(ctx, P, 'bullets');
+    const isRepBul = Boolean(bulParam && bulParam.repeated && Array.isArray(bulCurRaw));
+    const bulCur = isRepBul ? bulCurRaw.reduce((a, b) => a + (Number(b) || 0), 0) : tNum(bulCurRaw);
+    const bulStk = isRepBul && Array.isArray(bulStkRaw) ? bulStkRaw.reduce((a, b) => a + (Number(b) || 0), 0) : tNum(bulStkRaw);
+    const wctx = weaponCtxByBlk.get(g.blk) || null;
+    const freqStock = !g.isCm ? tNum(mountValue(ctx, wctx, P, 'shotFreq', true)) : NaN;
+    const freqCur = !g.isCm ? tNum(mountValue(ctx, wctx, P, 'shotFreq', false)) : NaN;
+
+    const fields = [];
+    const keys = [];
+    if (bulParam && Number.isFinite(bulCur)) {
+      fields.push({
+        key: 'bullets',
+        label: g.isCm ? tt('airCmBullets') : tt('bullets'),
+        unit: tt('rounds'),
+        value: fmt(bulCur, 0),
+        stock: fmt(bulStk, 0),
+        step: g.isCm ? 32 : 50,
+        min: 1,
+      });
+      for (const m of g.members) keys.push({ ctx, pathStr: m.pathStr, name: 'bullets' });
+    }
+    if (!g.isCm && freqStock > 0) {
+      fields.push({
+        key: 'rpm',
+        label: tt('fireRate'),
+        unit: tt('rpmUnit'),
+        value: fmt(freqCur * 60, 0),
+        stock: fmt(freqStock * 60, 0),
+        step: 100,
+        min: 10,
+      });
+      for (const m of g.members) keys.push({ ctx, pathStr: m.pathStr, name: 'shotFreq' });
+    }
+    if (fields.length === 0) continue;
+
+    const stats = [];
+    if (Number.isFinite(bulCur)) stats.push([g.isCm ? tt('airCmBullets') : tt('bullets'), fmt(bulCur, 0), tt('stock') + ' ' + fmt(bulStk, 0)]);
+    stats.push([tt('airCmSlots'), String(g.members.length), blkShort]);
+    if (!g.isCm && freqCur > 0) stats.push([tt('fireRate'), fmt(freqCur * 60, 0) + ' ' + tt('rpmUnit'), '']);
+
+    cards.push({
+      id: 'airslot:' + gKey,
+      title: (g.isCm ? tt('airCmTitle') : (tt('airGunTitle') + blkShort)) + (g.members.length > 1 ? ' ×' + g.members.length : ''),
+      sub: g.blk.split('/').pop(),
+      stats,
+      fields,
+      keys,
+      hint: g.isCm ? tt('airCmHint') : tt('airGunHint'),
+      compute(st) {
+        const changes = [];
+        const edited = editedFn(fields, st);
+        if (bulParam && edited('bullets') && tNum(st.bullets) > 0) {
+          const nextTotal = Math.round(tNum(st.bullets));
+          g.members.forEach((m, idx) => {
+            const mp = ctx.byKey.get(paramKey(m.pathStr, 'bullets'));
+            if (!mp) return;
+            if (mp.repeated && Array.isArray(mp.value)) {
+              const oldSum = mp.value.reduce((a, b) => a + (Number(b) || 0), 0) || 1;
+              const scaled = mp.value.map((x) => Math.max(1, Math.round((Number(x) || 0) * nextTotal / oldSum)));
+              changes.push({ ctx, pathStr: m.pathStr, name: 'bullets', type: 'int', value: scaled, repeated: true, label: tt('bullets'), twin: idx > 0 });
+            } else {
+              changes.push({ ctx, pathStr: m.pathStr, name: 'bullets', type: 'int', value: nextTotal, label: g.isCm ? tt('airCmBullets') : tt('bullets'), twin: idx > 0 });
+            }
+          });
+        }
+        if (!g.isCm && freqStock > 0 && edited('rpm') && tNum(st.rpm) > 0) {
+          const nextFreq = roundTo(tNum(st.rpm) / 60, 4);
+          g.members.forEach((m, idx) => {
+            changes.push({ ctx, pathStr: m.pathStr, name: 'shotFreq', type: 'real', value: nextFreq, label: tt('fireRate') + ' (' + fmt(tNum(st.rpm), 0) + ' ' + tt('rpmUnit') + ')', twin: idx > 0 });
+          });
+        }
+        return { changes };
+      },
+    });
+  }
+  return cards;
+}
+
+// --- Cards: Missile / Rocket Ordnance Quick Tuning (private-cloned weapon BLKs) ---
+function ordnanceCards(weaponCtxByBlk) {
+  const cards = [];
+  for (const [blkLower, wctx] of weaponCtxByBlk.entries()) {
+    if (/countermeasure|flare|chaff/.test(blkLower)) continue;
+    const maxDistM = tNum(tCur(wctx, 'rocket', 'maxDistance'));
+    const maxG = tNum(tCur(wctx, 'rocket', 'loadFactorMax'));
+    const endSpd = tNum(tCur(wctx, 'rocket', 'endSpeed'));
+    const explKg = tNum(tCur(wctx, 'rocket', 'explosiveMass'));
+    const proxM = tNum(tCur(wctx, 'rocket/proximityFuse', 'radius'));
+    const seekerParam = wctx.byKey.get(paramKey('rocket/guidance/radarSeeker/receiver', 'rangeMax'))
+      || wctx.byKey.get(paramKey('rocket/guidance/irSeeker', 'rangeBand0'));
+    if (!(maxDistM > 0 || maxG > 0)) continue;
+
+    const fields = [];
+    const keys = [];
+    const stats = [];
+    if (maxDistM > 0) {
+      fields.push({ key: 'dist', label: tt('ordMaxDist'), unit: 'km', value: fmt(maxDistM / 1000, 1), stock: fmt(tNum(tStock(wctx, 'rocket', 'maxDistance')) / 1000, 1), step: 5, min: 0.5 });
+      keys.push({ ctx: wctx, pathStr: 'rocket', name: 'maxDistance' });
+      if (tStock(wctx, 'rocket', 'rangeMax') !== undefined) keys.push({ ctx: wctx, pathStr: 'rocket', name: 'rangeMax' });
+      stats.push([tt('ordMaxDist'), fmt(maxDistM / 1000, 1) + ' km', '']);
+    }
+    if (maxG > 0) {
+      fields.push({ key: 'maxG', label: tt('ordMaxG'), unit: 'G', value: fmt(maxG, 1), stock: fmt(tNum(tStock(wctx, 'rocket', 'loadFactorMax')), 1), step: 5, min: 1 });
+      keys.push({ ctx: wctx, pathStr: 'rocket', name: 'loadFactorMax' });
+      stats.push([tt('ordMaxG'), fmt(maxG, 1) + ' G', '']);
+    }
+    if (endSpd > 0) {
+      fields.push({ key: 'spd', label: tt('ordEndSpd'), unit: 'm/s', value: fmt(endSpd, 0), stock: fmt(tNum(tStock(wctx, 'rocket', 'endSpeed')), 0), step: 100, min: 50 });
+      keys.push({ ctx: wctx, pathStr: 'rocket', name: 'endSpeed' });
+    }
+    if (explKg > 0) {
+      fields.push({ key: 'expl', label: tt('ordExpl'), unit: 'kg', value: fmt(explKg, 2), stock: fmt(tNum(tStock(wctx, 'rocket', 'explosiveMass')), 2), step: 2, min: 0.1 });
+      keys.push({ ctx: wctx, pathStr: 'rocket', name: 'explosiveMass' });
+      stats.push([tt('ordExpl'), fmt(explKg, 2) + ' kg', '']);
+    }
+    if (proxM > 0) {
+      fields.push({ key: 'prox', label: tt('ordProx'), unit: 'm', value: fmt(proxM, 1), stock: fmt(tNum(tStock(wctx, 'rocket/proximityFuse', 'radius')), 1), step: 2, min: 0.5 });
+      keys.push({ ctx: wctx, pathStr: 'rocket/proximityFuse', name: 'radius' });
+    }
+    if (seekerParam) {
+      const skCur = tNum(tCur(wctx, seekerParam.pathStr, seekerParam.name));
+      const skStk = tNum(seekerParam.value);
+      if (skCur > 0) {
+        fields.push({ key: 'seeker', label: tt('ordSeeker'), unit: 'km', value: fmt(skCur / 1000, 1), stock: fmt(skStk / 1000, 1), step: 5, min: 0.5 });
+        keys.push({ ctx: wctx, pathStr: seekerParam.pathStr, name: seekerParam.name });
+      }
+    }
+    if (fields.length === 0) continue;
+
+    const shortName = wctx.file.blkPath.split('/').pop().replace(/\.blk$/i, '');
+    cards.push({
+      id: 'ord:' + blkLower,
+      title: tt('ordTitle') + shortName,
+      sub: wctx.file.blkPath.split('/').pop(),
+      stats: stats.slice(0, 3),
+      fields,
+      keys,
+      hint: tt('ordHint'),
+      compute(st) {
+        const changes = [];
+        const edited = editedFn(fields, st);
+        if (maxDistM > 0 && edited('dist') && tNum(st.dist) > 0) {
+          const mVal = Math.round(tNum(st.dist) * 1000);
+          changes.push({ ctx: wctx, pathStr: 'rocket', name: 'maxDistance', type: 'real', value: mVal, label: tt('ordMaxDist') + ' (' + fmt(tNum(st.dist), 1) + ' km)' });
+          if (tStock(wctx, 'rocket', 'rangeMax') !== undefined) {
+            changes.push({ ctx: wctx, pathStr: 'rocket', name: 'rangeMax', type: 'real', value: mVal, label: 'rocket/rangeMax', silent: true });
+          }
+        }
+        if (maxG > 0 && edited('maxG') && tNum(st.maxG) > 0) changes.push({ ctx: wctx, pathStr: 'rocket', name: 'loadFactorMax', type: 'real', value: roundTo(tNum(st.maxG), 1), label: 'loadFactorMax' });
+        if (endSpd > 0 && edited('spd') && tNum(st.spd) > 0) changes.push({ ctx: wctx, pathStr: 'rocket', name: 'endSpeed', type: 'real', value: roundTo(tNum(st.spd), 1), label: 'endSpeed' });
+        if (explKg > 0 && edited('expl') && tNum(st.expl) > 0) changes.push({ ctx: wctx, pathStr: 'rocket', name: 'explosiveMass', type: 'real', value: roundTo(tNum(st.expl), 3), label: 'explosiveMass' });
+        if (proxM > 0 && edited('prox') && tNum(st.prox) > 0) changes.push({ ctx: wctx, pathStr: 'rocket/proximityFuse', name: 'radius', type: 'real', value: roundTo(tNum(st.prox), 1), label: 'proximityFuse/radius' });
+        if (seekerParam && edited('seeker') && tNum(st.seeker) > 0) changes.push({ ctx: wctx, pathStr: seekerParam.pathStr, name: seekerParam.name, type: seekerParam.type, value: Math.round(tNum(st.seeker) * 1000), label: tt('ordSeeker') + ' (' + fmt(tNum(st.seeker), 1) + ' km)' });
+        return { changes };
+      },
+    });
+  }
+  return cards;
+}
+
 // --- View ------------------------------------------------------------------------
 let tuneCards = [];
 const tuneState = new Map();
@@ -1605,11 +1830,17 @@ function renderTuningView() {
     ctx ? navalSurvivabilityCard(ctx) : null,
     ...(ctx ? ammoCards(ctx, weaponCtxByBlk, wpctx) : []),
     ...(ctx ? weaponCards(ctx, weaponCtxByBlk, stowageTriggers, wpctx) : []),
+    ...(ctx ? airSlotsCards(ctx, weaponCtxByBlk) : []),
+    ...ordnanceCards(weaponCtxByBlk),
     ctx ? waterCard(ctx, commonBundle.gameDefaults) : null,
   ].filter(Boolean);
   if (tuneCards.length === 0) { container.innerHTML = '<div class="section muted-center">' + esc(tt('noCards')) + '</div>'; return; }
 
-  let html = '<p class="tune-intro">' + esc(tt('intro')) + '</p><div class="tune-grid">';
+  const countPendingCards = () => tuneCards.filter((c) => effectiveTuneChanges(c.compute(tuneStateFor(c)).changes).length > 0).length;
+  const initPending = countPendingCards();
+  let html = '<div class="tune-topbar"><p class="tune-intro">' + esc(tt('intro')) + '</p>'
+    + '<div class="tune-topbar-actions"><button class="primary" id="btnTuneApplyAll"' + (initPending ? '' : ' disabled') + '>'
+    + esc(tt('applyAll')) + (initPending ? ' (' + initPending + ')' : '') + '</button></div></div><div class="tune-grid">';
   tuneCards.forEach((card, ci) => {
     const st = tuneStateFor(card);
     const changed = card.keys.some((k) => k.ctx.ov.has(paramKey(k.pathStr, k.name)));
@@ -1629,6 +1860,36 @@ function renderTuningView() {
   html += '</div>';
   container.innerHTML = html;
 
+  const updateApplyAllBtn = () => {
+    const btn = container.querySelector('#btnTuneApplyAll');
+    if (!btn) return;
+    const n = countPendingCards();
+    btn.disabled = n === 0;
+    btn.textContent = tt('applyAll') + (n ? ' (' + n + ')' : '');
+  };
+  const applyAllBtn = container.querySelector('#btnTuneApplyAll');
+  if (applyAllBtn) {
+    applyAllBtn.addEventListener('click', () => {
+      let appliedCards = 0;
+      for (const card of tuneCards) {
+        const eff = effectiveTuneChanges(card.compute(tuneStateFor(card)).changes);
+        if (eff.length === 0) continue;
+        for (const c of eff) {
+          if (c.unset) c.ctx.ov.delete(paramKey(c.pathStr, c.name));
+          else tSet(c.ctx, c.pathStr, c.name, c.type, c.value, c.repeated);
+        }
+        tuneState.delete(card.id);
+        appliedCards++;
+      }
+      if (appliedCards > 0) {
+        setDirty(true);
+        updateModSummaryBadges();
+        renderTuningView();
+        showToast(tt('appliedAll', { n: appliedCards }), 'ok');
+      }
+    });
+  }
+
   for (const el of container.querySelectorAll('[data-tc]')) {
     const ci = Number(el.getAttribute('data-tc'));
     const key = el.getAttribute('data-tk');
@@ -1640,6 +1901,7 @@ function renderTuningView() {
       const pv = tunePreviewHtml(card);
       container.querySelector('[data-tpv="' + ci + '"]').innerHTML = pv.html;
       container.querySelector('[data-tapply="' + ci + '"]').disabled = pv.count === 0;
+      updateApplyAllBtn();
     };
     el.addEventListener('input', onEdit);
     el.addEventListener('change', onEdit);
