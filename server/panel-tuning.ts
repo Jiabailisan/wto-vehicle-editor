@@ -108,7 +108,9 @@ const TUNE_TEXT = {
     airJetThrust: '单发静推力 ThrustMax0', airAbBoost: '加力推力倍率 AfterburnerBoost', airThrBoost: '油门加力倍率 ThrottleBoost',
     airPower: '单发额定功率 Power', airEmptyMass: '空机质量 EmptyMass', airMaxFuel: '最大内油 MaxFuelMass0',
     airTotalThrust: '总静推力', airAbThrust: '加力总推力', airTwStat: '空重推重比', airTotalPower: '总功率', airMassStat: '空机 / 满油',
-    airEngHint: '喷气机直接调高 ThrustMax0 与 AfterburnerBoost 可大幅增强加速与爬升；螺旋桨/直升机调整 Power 时会自动按比例同步增压器各级（Compressor/Power*）功率，确保高低空动力一致提升。减轻 EmptyMass 可直接提高推重比与机动性。',
+    airSyncFuel: '按推力/功率反比例降低比油耗（保持原版续航时间）',
+    airSyncFuelLine: '同步调整比油耗（{n} 项）：÷{r}（保持续航时间）',
+    airEngHint: '喷气机直接调高 ThrustMax0 与 AfterburnerBoost 可大幅增强加速与爬升；螺旋桨/直升机调整 Power 时会自动按比例同步增压器各级（Compressor/Power*）功率，确保高低空动力一致提升。勾选油耗补偿会自动按反比例降低 FuelConsumptionOn* 比油耗，避免加大推力后可用油量骤减。',
     airEnvTitle: '航空包线 · 速度、过载与结构强度',
     airVne: '最大解体表速 VNE', airMne: '最大解体马赫 MNE', airPosG: '最大正过载 (+G)', airNegG: '最大负过载 (-G)',
     airGearSpd: '起落架解体速度', airFlapsSpd: '襟翼解体速度 (P0)',
@@ -178,7 +180,9 @@ const TUNE_TEXT = {
     airJetThrust: 'Static thrust ThrustMax0', airAbBoost: 'AfterburnerBoost', airThrBoost: 'ThrottleBoost',
     airPower: 'Engine power', airEmptyMass: 'Empty mass', airMaxFuel: 'Max internal fuel',
     airTotalThrust: 'Total thrust', airAbThrust: 'Afterburner', airTwStat: 'Dry T/W', airTotalPower: 'Total power', airMassStat: 'Empty / Fuel',
-    airEngHint: 'For jets, raising ThrustMax0 and AfterburnerBoost increases climb and top speed. For props & helicopters, scaling Power also scales Compressor/Power* stages proportionally so high-altitude power follows.',
+    airSyncFuel: 'Scale fuel consumption inversely with thrust/power (keep flight time)',
+    airSyncFuelLine: 'Fuel consumption scaled ({n} params): ÷{r} (keeps flight time)',
+    airEngHint: 'For jets, raising ThrustMax0 and AfterburnerBoost increases climb and top speed. For props & helicopters, scaling Power also scales Compressor/Power* stages proportionally. Ticking fuel compensation scales FuelConsumptionOn* inversely so flight endurance stays intact.',
     airEnvTitle: 'Airframe Envelope · Speed & G-Load',
     airVne: 'Rip IAS (VNE)', airMne: 'Rip Mach (MNE)', airPosG: 'Max positive G (+G)', airNegG: 'Max negative G (-G)',
     airGearSpd: 'Gear rip IAS', airFlapsSpd: 'Flaps rip IAS (P0)',
@@ -1002,6 +1006,18 @@ function airEngineCard(fmCtx) {
 
   // Compressor power keys (for piston / turboshaft proportional scaling)
   const compPowerParams = fmCtx.file.params.filter((p) => /^EngineType\d+\/Compressor$/i.test(p.pathStr || '') && /^(Power\d*|PowerAtCeiling\d*|PowerConstRPM\d*)$/i.test(p.name));
+  // Specific fuel consumption keys (FuelConsumptionOnIdle/HalfThr/FullThr/WEP)
+  const FUEL_CONS_NAMES = ['FuelConsumptionOnIdle', 'FuelConsumptionOnHalfThr', 'FuelConsumptionOnFullThr', 'FuelConsumptionOnWEP'];
+  const fuelConsParams = [];
+  for (const et of types) {
+    for (const fn of FUEL_CONS_NAMES) {
+      const p = fmCtx.byKey.get(paramKey(et + '/Main', fn));
+      if (p && tNum(p.value) > 0) fuelConsParams.push(p);
+    }
+  }
+  if (fuelConsParams.length > 0) {
+    fields.push({ key: 'syncFuel', label: tt('airSyncFuel'), type: 'check', value: true });
+  }
 
   const keys = [
     { ctx: fmCtx, pathStr: 'Mass', name: 'EmptyMass' },
@@ -1014,6 +1030,7 @@ function airEngineCard(fmCtx) {
     keys.push({ ctx: fmCtx, pathStr: et + '/Main', name: 'ThrottleBoost' });
   }
   for (const cp of compPowerParams) keys.push({ ctx: fmCtx, pathStr: cp.pathStr, name: cp.name });
+  for (const fp of fuelConsParams) keys.push({ ctx: fmCtx, pathStr: fp.pathStr, name: fp.name });
 
   const stats = [];
   if (isJet && thrust0 > 0) {
@@ -1039,33 +1056,37 @@ function airEngineCard(fmCtx) {
     hint: tt('airEngHint'),
     compute(st) {
       const changes = [];
+      const lines = [];
       const edited = editedFn(fields, st);
+      let baseRatio = 1;
+      let abRatio = 1;
       if (isJet && edited('thrust')) {
         const v = tNum(st.thrust);
         if (v > 0 && thrust0 > 0) {
-          const ratio = v / thrust0;
+          baseRatio = v / thrust0;
           for (const et of types) {
             const curT = tNum(tCur(fmCtx, et + '/Main/ThrustMax', 'ThrustMax0'));
-            if (curT > 0) changes.push({ ctx: fmCtx, pathStr: et + '/Main/ThrustMax', name: 'ThrustMax0', type: 'real', value: roundTo(curT * ratio, 1), label: et + '/ThrustMax0' });
+            if (curT > 0) changes.push({ ctx: fmCtx, pathStr: et + '/Main/ThrustMax', name: 'ThrustMax0', type: 'real', value: roundTo(curT * baseRatio, 1), label: et + '/ThrustMax0' });
           }
         }
       }
       if (!isJet && edited('power')) {
         const v = tNum(st.power);
         if (v > 0 && power0 > 0) {
-          const ratio = v / power0;
+          baseRatio = v / power0;
           for (const et of types) {
             const curP = tNum(tCur(fmCtx, et + '/Main', 'Power'));
-            if (curP > 0) changes.push({ ctx: fmCtx, pathStr: et + '/Main', name: 'Power', type: 'real', value: roundTo(curP * ratio, 1), label: et + '/Power' });
+            if (curP > 0) changes.push({ ctx: fmCtx, pathStr: et + '/Main', name: 'Power', type: 'real', value: roundTo(curP * baseRatio, 1), label: et + '/Power' });
           }
           for (const cp of compPowerParams) {
             const curC = tNum(tCur(fmCtx, cp.pathStr, cp.name));
-            if (curC > 0) changes.push({ ctx: fmCtx, pathStr: cp.pathStr, name: cp.name, type: cp.type, value: roundTo(curC * ratio, 1), label: cp.pathStr + '/' + cp.name, silent: true });
+            if (curC > 0) changes.push({ ctx: fmCtx, pathStr: cp.pathStr, name: cp.name, type: cp.type, value: roundTo(curC * baseRatio, 1), label: cp.pathStr + '/' + cp.name, silent: true });
           }
         }
       }
       if (edited('ab') && tNum(st.ab) > 0) {
         const v = roundTo(tNum(st.ab), 4);
+        if (abBoost > 0) abRatio = v / abBoost;
         for (const et of types) {
           if (tStock(fmCtx, et + '/Main', 'AfterburnerBoost') !== undefined) {
             changes.push({ ctx: fmCtx, pathStr: et + '/Main', name: 'AfterburnerBoost', type: 'real', value: v, label: et + '/AfterburnerBoost' });
@@ -1080,13 +1101,30 @@ function airEngineCard(fmCtx) {
           }
         }
       }
+      if (st.syncFuel && fuelConsParams.length > 0 && (baseRatio !== 1 || abRatio !== 1)) {
+        let countScaled = 0;
+        for (const fp of fuelConsParams) {
+          const div = fp.name === 'FuelConsumptionOnWEP' ? (baseRatio * abRatio) : baseRatio;
+          if (Math.abs(div - 1) < 1e-6) continue;
+          const curF = tNum(tCur(fmCtx, fp.pathStr, fp.name));
+          if (curF > 0) {
+            const nextF = Math.max(0.0001, roundTo(curF / div, 6));
+            changes.push({ ctx: fmCtx, pathStr: fp.pathStr, name: fp.name, type: fp.type, value: nextF, silent: true });
+            countScaled++;
+          }
+        }
+        if (countScaled > 0) {
+          const dispR = baseRatio !== 1 ? fmt(baseRatio, 2) : fmt(abRatio, 2);
+          lines.push(tt('airSyncFuelLine', { n: countScaled, r: dispR }));
+        }
+      }
       if (edited('empty') && tNum(st.empty) > 0) {
         changes.push({ ctx: fmCtx, pathStr: 'Mass', name: 'EmptyMass', type: 'real', value: roundTo(tNum(st.empty), 1), label: 'Mass/EmptyMass' });
       }
       if (edited('fuel') && tNum(st.fuel) > 0) {
         changes.push({ ctx: fmCtx, pathStr: 'Mass', name: 'MaxFuelMass0', type: 'real', value: roundTo(tNum(st.fuel), 1), label: 'Mass/MaxFuelMass0' });
       }
-      return { changes };
+      return { changes, lines };
     },
   };
 }
