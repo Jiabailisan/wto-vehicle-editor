@@ -9,12 +9,16 @@ import {
   DOMAIN_SECTION_RULES,
   PARAM_META_EXACT,
   PRIORITY_PARAM_NAMES,
+  SENSOR_PARAM_META,
+  WEAPON_PARAM_META,
   WPCOST_SECTION_RULES,
 } from './param-i18n.ts';
 import { TUNING_CSS, TUNING_SCRIPT } from './panel-tuning.ts';
 
 export function renderPanelHtml(): string {
   const paramMetaJson = JSON.stringify(PARAM_META_EXACT);
+  const sensorMetaJson = JSON.stringify(SENSOR_PARAM_META);
+  const weaponMetaJson = JSON.stringify(WEAPON_PARAM_META);
   const contextMetaJson = JSON.stringify(CONTEXT_PARAM_META);
   const priorityJson = JSON.stringify(PRIORITY_PARAM_NAMES);
   const domainSectionsJson = JSON.stringify(DOMAIN_SECTION_RULES);
@@ -557,6 +561,8 @@ ${TUNING_CSS}
 <script>
 const API_BASE = '/mods/jiabailisan.vehicle-editor/api';
 const PARAM_META_EXACT = ${paramMetaJson};
+const SENSOR_PARAM_META = ${sensorMetaJson};
+const WEAPON_PARAM_META = ${weaponMetaJson};
 const CONTEXT_PARAM_META = ${contextMetaJson};
 const PRIORITY_SET = new Set(${priorityJson}.map((s) => s.toLowerCase()));
 const DOMAIN_SECTION_RULES = ${domainSectionsJson};
@@ -576,6 +582,22 @@ const PARAM_META_LOWER = Object.create(null);
 for (const [k, v] of Object.entries(PARAM_META_EXACT)) {
   PARAM_META_LOWER[k.toLowerCase()] = v;
 }
+const SENSOR_META_LOWER = Object.create(null);
+for (const [k, v] of Object.entries(SENSOR_PARAM_META)) {
+  SENSOR_META_LOWER[k.toLowerCase()] = v;
+}
+const WEAPON_META_LOWER = Object.create(null);
+for (const [k, v] of Object.entries(WEAPON_PARAM_META)) {
+  WEAPON_META_LOWER[k.toLowerCase()] = v;
+}
+
+const DOMAIN_TOKEN_ZH = {
+  sensor: { track: '跟踪', lock: '锁定', search: '搜索', launch: '发射', wing: '波束', turret: '天线', range: '探测距离' },
+  weapon: { wing: '弹翼', track: '追踪', turret: '发射架' },
+  aircraft: { turret: '转塔/云台', track: '追踪' },
+  helicopter: { turret: '转塔/云台', track: '追踪' },
+  naval: { track: '追踪' },
+};
 
 const TOKEN_ZH = {
   max: '最大', min: '最小', hor: '水平', ver: '垂直', fwd: '前进', rev: '倒车',
@@ -686,6 +708,8 @@ function describeParam(p, domain) {
 
   // 0.5 Domain-specific overrides (prevent tank/aircraft/sensor/weapon cross-domain terminology leakage)
   if (domain === 'sensor') {
+    if (SENSOR_PARAM_META[name]) return SENSOR_PARAM_META[name];
+    if (SENSOR_META_LOWER[lower]) return SENSOR_META_LOWER[lower];
     if (lower === 'power') return { zh: '雷达发射机功率 (W)', effect: '调大可提升雷达最大探测距离与锁定距离，调小则缩短作用距离。' };
     if (lower === 'rangemax') return { zh: '雷达最大探测距离 (m)', effect: '调大可增加该雷达通道的最远探测与跟踪距离，调小则缩短。' };
     if (lower === 'rangemin') return { zh: '雷达最小盲区距离 (m)', effect: '调小可缩短雷达近距探测盲区，调大则扩大盲区。' };
@@ -694,10 +718,12 @@ function describeParam(p, domain) {
     if (lower === 'width') return { zh: '波束/扇区水平宽度', effect: '调大可展宽波束或扫描扇区覆盖范围，调小则收窄。' };
     if (lower === 'barheight') return { zh: '单行扫描俯仰高度', effect: '调大可增加多行扫描时相邻扫描行的俯仰间隔。' };
     if (lower === 'barscount') return { zh: '垂直扫描行数 (Bars)', effect: '调大可增加单帧扫描覆盖的垂直行数，同时会增加单帧耗时。' };
-    if (lower === 'track') return { zh: '目标跟踪 (Track) 开关', effect: '设为 true 启用该模式或威胁组的目标跟踪判定，设为 false 禁用。' };
-    if (lower === 'lock') return { zh: '目标锁定 (Lock) 开关', effect: '设为 true 启用该模式或威胁组的锁定判定，设为 false 禁用。' };
     if (lower === 'detectlaunch') return { zh: '导弹发射告警判定开关', effect: '设为 true 启用对敌方导弹发射信号的告警识别，设为 false 关闭。' };
     if (lower === 'threatflag') return { zh: 'RWR 威胁告警类别标志', effect: '定义该雷达威胁组触发的告警级别与图标分类。' };
+    const spM = /^scanPattern(\\d+)$/i.exec(name);
+    if (spM) return { zh: '扫描模式槽位 ' + spM[1], effect: '指定该扫描模式集合中第 ' + spM[1] + ' 档引用的扫描波束模式名。' };
+    const rgM = /^range(\\d+)$/i.exec(name);
+    if (rgM) return { zh: '雷达屏幕量程档位 ' + rgM[1] + ' (m)', effect: '定义雷达显示器第 ' + rgM[1] + ' 档可切换的量程距离。' };
   }
   if (domain === 'aircraft' || domain === 'helicopter') {
     if (lower === 'speedyaw') return { zh: '转塔 / 光电云台水平角速度 (°/s)', effect: '调大可提高机载武器转塔或光电观瞄云台的水平旋转速度。' };
@@ -720,8 +746,12 @@ function describeParam(p, domain) {
     }
   }
   if (domain === 'weapon') {
+    if (WEAPON_PARAM_META[name]) return WEAPON_PARAM_META[name];
+    if (WEAPON_META_LOWER[lower]) return WEAPON_META_LOWER[lower];
     if (lower === 'wingareamult') return { zh: '弹翼气动面积倍率', effect: '调大可增强导弹或尾翼稳定弹丸的气动升力与机动过载能力。' };
     if (lower === 'price' || lower === 'preset_cost') return { zh: '弹药 / 挂载预设费用', effect: '调整该弹药或挂载预设的补给基准费用，设为 0 则免费。' };
+    const ttgM = /^timeToHitToGain(\\d+)$/i.exec(name);
+    if (ttgM) return { zh: '剩余命中时间-增益节点 ' + ttgM[1], effect: '定义导弹自动驾驶仪随剩余飞行时间调节控制增益的第 ' + ttgM[1] + ' 组插值点。' };
   }
 
   // 1. Context-specific exact match
@@ -1064,11 +1094,47 @@ function describeParam(p, domain) {
     };
   }
 
-  // 3. Smart token-based Chinese meaning
+  const aoaAddM = /^AoaShiftAdd(\\d+)$/i.exec(name);
+  if (aoaAddM) return { zh: '机翼迎角偏移修正节点 ' + aoaAddM[1], effect: '定义气动翼面第 ' + aoaAddM[1] + ' 档迎角偏移插值点。' };
+
+  const airFlowM = /^AirFlow(\\d+)$/i.exec(name);
+  if (airFlowM) return { zh: '桨盘下洗气流修正节点 ' + airFlowM[1], effect: '定义螺旋桨或旋翼第 ' + airFlowM[1] + ' 档诱导气流插值点。' };
+
+  const angMultIdxM = /^AnglesMultiplier(Roll|Pitch|Yaw)(\\d+)$/i.exec(name);
+  if (angMultIdxM) {
+    const axZh = angMultIdxM[1].toLowerCase() === 'roll' ? '滚转' : (angMultIdxM[1].toLowerCase() === 'pitch' ? '俯仰' : '偏航');
+    return { zh: '舵面' + axZh + '力矩倍率节点 ' + angMultIdxM[2], effect: '定义该舵面在' + axZh + '轴向的第 ' + angMultIdxM[2] + ' 组气动力矩倍率插值点。' };
+  }
+
+  const flapRipM = /^FlapsDestructionIndSpeedP(\\d+)$/i.exec(name);
+  if (flapRipM) return { zh: '襟翼解体表速节点 P' + flapRipM[1], effect: '定义襟翼展开度与对应解体表速 [展开度, km/h]，调大第 2 项可提高襟翼耐速。' };
+
+  const propEngM = /^(prop|engine|Propeller|Table)(\\d+)$/i.exec(name);
+  if (propEngM) {
+    const pk = propEngM[1].toLowerCase();
+    if (pk === 'table') return { zh: '配平曲线数据表节点 ' + propEngM[2], effect: '定义飞控配平插值表第 ' + propEngM[2] + ' 组坐标点。' };
+    if (pk === 'engine') return { zh: '关联发动机编号 ' + propEngM[2], effect: '指定该推进组绑定的发动机索引编号。' };
+    return { zh: '关联螺旋桨/旋翼编号 ' + propEngM[2], effect: '指定该推进组绑定的螺旋桨或旋翼索引编号。' };
+  }
+
+  if (/^hatch_\\d+$/i.test(name) && pathLower.includes('dmgangles')) {
+    return { zh: '舱盖受损开启角度区间 (' + name + ')', effect: '控制载具损毁或起火时舱盖弹开的视觉旋转角度区间，纯视觉参数。' };
+  }
+
+  if (lower === 'speed' && (pathLower.includes('wreckages') || pathLower.includes('unitfx'))) {
+    return { zh: '爆炸残骸初速区间 (m/s)', effect: '控制受损或殉爆时飞散残骸的最小与最大弹出初速度，纯视觉参数。' };
+  }
+
+  if (lower === 'time' && pathLower.includes('display')) {
+    return { zh: 'MFD 显示当前时间开关', effect: '设为 true 时在座舱多功能显示屏上绘制时间读数，纯视觉参数。' };
+  }
+
+  // 3. Smart token-based Chinese meaning (domain-aware!)
   const tokens = tokenizeParamName(name);
+  const domTok = DOMAIN_TOKEN_ZH[domain] || {};
   const translated = [];
   for (const tk of tokens) {
-    const zh = TOKEN_ZH[tk];
+    const zh = domTok[tk] || TOKEN_ZH[tk];
     if (zh && !translated.includes(zh)) translated.push(zh);
   }
   let zhLabel = translated.slice(0, 4).join('·');
