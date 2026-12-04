@@ -1435,9 +1435,9 @@ function syncClientBlkPatches(
     const csvLines: string[] = ['"<ID|readonly|noverify>";"<English>";"<Chinese>";"<TChinese>";"<HChinese>"'];
     for (const vehId of aiClonedVehicleIds) {
       const aiId = toAiCloneId(vehId);
-      const loc = unitLangMap?.get(vehId);
-      const en = loc?.en || vehId;
-      const zh = loc?.zh || en;
+      const loc = unitLangMap?.get(vehId) ?? unitLangMap?.get(vehId.toLowerCase());
+      const en = loc?.shopEn || vehId;
+      const zh = loc?.shopZh || en;
       for (const suf of ['_shop', '_0', '_1', '_2']) {
         csvLines.push([
           escapeCsvCell(`${aiId}${suf}`),

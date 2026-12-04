@@ -19,7 +19,7 @@ import {
 } from './param-i18n.ts';
 import { TUNING_CSS, TUNING_SCRIPT } from './panel-tuning.ts';
 
-export const PANEL_ASSET_VERSION = '1.5.0';
+export const PANEL_ASSET_VERSION = '1.5.1';
 
 const WEB_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'web');
 
