@@ -560,6 +560,18 @@ export const HELICOPTER_COMMON_GROUPS: readonly CommonGroupRule[] = [
     ]
   },
   {
+    "id": "ch_sensor_swap",
+    "titleZh": "雷达 / 传感器挂载与替换（雷达 / RWR / MLWS / 光电）",
+    "titleEn": "Radar / Sensor Mounts & Replacement",
+    "fileScope": "unit",
+    "pathIncludes": [
+      "sensors"
+    ],
+    "names": [
+      "blk"
+    ]
+  },
+  {
     "id": "ch_optics",
     "titleZh": "光电倍率与热成像",
     "titleEn": "Optics & Thermal",

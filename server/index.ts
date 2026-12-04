@@ -2901,6 +2901,34 @@ export default {
         });
       }
 
+      // GET /api/sensors/catalog?q=...&category=...&limit=...
+      if (req.method === 'GET' && apiPath === '/sensors/catalog') {
+        const q = (req.query.q ?? '').trim().toLowerCase();
+        const category = (req.query.category ?? '').trim().toLowerCase();
+        const limit = Math.max(10, Math.min(300, Number(req.query.limit ?? 150) || 150));
+        const all = inspector.listAllSensorBlks();
+        const counts: Record<string, number> = { all: all.length, radar: 0, rwr: 0, mlws: 0, irst: 0, naval: 0 };
+        for (const s of all) {
+          counts[s.category] = (counts[s.category] ?? 0) + 1;
+        }
+        const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+        const matched: Array<{ path: string; name: string; category: string }> = [];
+        for (const s of all) {
+          if (category && category !== 'all' && s.category !== category) continue;
+          if (tokens.length > 0) {
+            const hay = `${s.name} ${s.path}`.toLowerCase();
+            if (!tokens.every((tk) => hay.includes(tk))) continue;
+          }
+          matched.push({ path: s.path, name: s.name, category: s.category });
+        }
+        return jsonResponse({
+          ok: true,
+          total: matched.length,
+          counts,
+          items: matched.slice(0, limit),
+        });
+      }
+
       // GET /api/settings
       if (req.method === 'GET' && apiPath === '/settings') {
         return jsonResponse({ ok: true, settings: store.settings, patchStats: lastPatchStats });

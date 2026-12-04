@@ -140,6 +140,7 @@ export class VehicleBlkInspector {
   #charPack: OpenedPack | null | undefined;
   #wpcostRoot: BlkBlock | null | undefined;
   #weaponCatalogCache: ReadonlyArray<{ readonly path: string; readonly name: string; readonly category: string }> | undefined;
+  #sensorCatalogCache: ReadonlyArray<{ readonly path: string; readonly name: string; readonly category: string }> | undefined;
   readonly #vehicleBlksCache = new Map<string, readonly string[]>();
   readonly #acesInspectCache = new Map<string, InspectedBlkResult>();
   static readonly #MAX_INSPECT_CACHE = 256;
@@ -469,6 +470,31 @@ export class VehicleBlkInspector {
       items.push({ path: p, name: base.replace(/\.blk$/i, ''), category });
     }
     this.#weaponCatalogCache = items;
+    return items;
+  }
+
+  /**
+   * Enumerate all sensor / radar / RWR / MLWS / IRST BLKs from `aces.vromfs.bin` (cached once).
+   */
+  listAllSensorBlks(): ReadonlyArray<{ readonly path: string; readonly name: string; readonly category: string }> {
+    if (this.#sensorCatalogCache) return this.#sensorCatalogCache;
+    const pack = this.#getPack('aces.vromfs.bin');
+    if (!pack) return [];
+    const items: Array<{ readonly path: string; readonly name: string; readonly category: string }> = [];
+    for (const p of pack.allPaths) {
+      const l = p.toLowerCase();
+      if (!l.startsWith('gamedata/sensors/') || !l.endsWith('.blk')) continue;
+      if (l.includes('/wto_ai/')) continue;
+      const base = (p.split('/').pop() ?? p).replace(/\.blk$/i, '');
+      const bl = base.toLowerCase();
+      let category = 'radar';
+      if (l.includes('/naval/') || /naval|ship|maritime/.test(bl)) category = 'naval';
+      else if (/mlws|maws|lws|aar_47|aar_54|aar_57|praetorian_lws|dircm|ld_/.test(bl)) category = 'mlws';
+      else if (/rwr|apr_|alr_|spo_|ari_|serval|spectra|sherloc|tarang|j_apr|an_alr/.test(bl)) category = 'rwr';
+      else if (/irst|ols|pirate|osf|flir|tp_|opt|laser|tads|pnvs|sniper|litening|damocles|targeting/.test(bl)) category = 'irst';
+      items.push({ path: p, name: base, category });
+    }
+    this.#sensorCatalogCache = items;
     return items;
   }
 

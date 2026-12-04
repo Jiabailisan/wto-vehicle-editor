@@ -488,5 +488,17 @@ export const NAVAL_COMMON_GROUPS: readonly CommonGroupRule[] = [
     "names": [
       "blk"
     ]
+  },
+  {
+    "id": "cn_sensor_swap",
+    "titleZh": "雷达 / 传感器挂载与替换（舰载雷达 / 火控）",
+    "titleEn": "Radar / Sensor Mounts & Replacement",
+    "fileScope": "unit",
+    "pathIncludes": [
+      "sensors"
+    ],
+    "names": [
+      "blk"
+    ]
   }
 ];

@@ -2061,10 +2061,24 @@ let radarLastVeh = '';
 function radarCards() {
   if (!currentDetail) return [];
   if (radarLastVeh !== currentDetail.id) { radarSelectedBlk = ''; radarLastVeh = currentDetail.id; }
-  const sensorBlks = (currentDetail.availableAcesBlks || [])
-    .map((p) => String(p).replace(/\\/g, '/').toLowerCase())
-    .filter((p) => p.startsWith('gamedata/sensors/') && p.endsWith('.blk'));
-  const list = [...new Set(sensorBlks)].sort((a, b) => {
+  const sensorSet = new Set();
+  for (const p of (currentDetail.availableAcesBlks || [])) {
+    const low = String(p).replace(/\\/g, '/').toLowerCase();
+    if (low.startsWith('gamedata/sensors/') && low.endsWith('.blk')) sensorSet.add(low);
+  }
+  // Include any replaced or newly added sensors from draft overrides (e.g. swapped radar or added MLWS)
+  for (const [fileKey, ovMap] of draftAcesByFile.entries()) {
+    const fk = String(fileKey).replace(/\\/g, '/').toLowerCase();
+    if (fk.startsWith('gamedata/sensors/') && fk.endsWith('.blk') && ovMap && ovMap.size > 0) sensorSet.add(fk);
+    if (!ovMap) continue;
+    for (const op of ovMap.values()) {
+      if (op && op.type === 'string' && typeof op.value === 'string') {
+        const vLow = op.value.trim().replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
+        if (vLow.startsWith('gamedata/sensors/') && vLow.endsWith('.blk')) sensorSet.add(vLow);
+      }
+    }
+  }
+  const list = [...sensorSet].sort((a, b) => {
     const isAux = (x) => /ir_tracker|tgp|rwr|alr|spo|optics|laser|lds|lws|mlws|maws|auto_target_tracker/.test(x) ? 1 : 0;
     return isAux(a) - isAux(b) || a.localeCompare(b);
   });

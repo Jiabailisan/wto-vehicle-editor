@@ -375,6 +375,21 @@
   </div>
 </div>
 
+<!-- Sensor / Radar Picker Modal -->
+<div class="modal-backdrop" id="sensorPickerModal">
+  <div class="modal-card" style="width:680px;max-height:85vh;display:flex;flex-direction:column">
+    <h3 id="spkTitle">选择雷达 / 传感器替换或加装</h3>
+    <div id="spkCurrent" class="mono" style="font-size:11px;color:var(--muted);margin-bottom:8px;word-break:break-all"></div>
+    <input id="spkSearch" type="text" placeholder="搜索传感器名称（如 apg_81, captor, zhuk, aar_47, praetorian, irst, rwr）..." style="margin-bottom:8px">
+    <div class="chips" id="spkCategoryChips" style="margin-bottom:8px"></div>
+    <div id="spkStats" style="font-size:11px;color:var(--muted);margin-bottom:6px"></div>
+    <div id="spkList" style="flex:1;overflow:auto;max-height:46vh;border:1px solid var(--border);border-radius:6px;background:#0e141c;padding:4px"></div>
+    <div class="modal-actions" style="margin-top:10px">
+      <button id="btnSpkClose">关闭</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script src="/mods/jiabailisan.vehicle-editor/assets/i18n.js?v={{ASSET_VERSION}}"></script>

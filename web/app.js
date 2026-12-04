@@ -1033,7 +1033,7 @@ const UI_TEXT = {
     unsavedTitle: '存在未保存修改',
     unsavedMsg: '当前载具存在未保存的参数修改，切换载具将丢弃这些未保存内容。确定继续切换吗？',
     copyUrlBtn: '通过外部浏览器打开', batchBtn: '批量操作',
-    onlyModBlk: '仅看已修改', pinModBlk: '已修改置顶', allSections: '全部分区', swapWep: '🔄 换武器',
+    onlyModBlk: '仅看已修改', pinModBlk: '已修改置顶', allSections: '全部分区', swapWep: '🔄 换武器', swapSensor: '📡 换传感器', addSensorBtn: '+ 加装新传感器',
   },
   en: {
     title: 'WT-Offline Vehicle Parameter Editor',
@@ -1057,7 +1057,7 @@ const UI_TEXT = {
     unsavedTitle: 'Unsaved Changes',
     unsavedMsg: 'The current vehicle has unsaved edits. Switching vehicles will discard them. Continue?',
     copyUrlBtn: 'Open in External Browser', batchBtn: 'Batch Ops',
-    onlyModBlk: 'Modified Only', pinModBlk: 'Pin Modified', allSections: 'All Sections', swapWep: '🔄 Swap',
+    onlyModBlk: 'Modified Only', pinModBlk: 'Pin Modified', allSections: 'All Sections', swapWep: '🔄 Swap', swapSensor: '📡 Swap Sensor', addSensorBtn: '+ Add Sensor',
   },
 };
 
@@ -1724,7 +1724,25 @@ function renderCommonPhysView() {
       }
       allEntries.push({ file, blkPath, blkShort, isWeaponFile, isNonGunWeapon, wepTag, p, mirrors });
     }
+    // Also surface newly added custom sensor BLK overrides (e.g. sensors/sensor[2]/blk for MLWS/MAWS)
+    if (!isWeaponFile && !blkPath.toLowerCase().includes('/fm/')) {
+      const ovMap = getOrCreateAcesFileMap(blkPath);
+      for (const [k, op] of ovMap.entries()) {
+        if (stockByKey.has(k)) continue;
+        const pStr = (op.path || []).join('/');
+        if (pStr.toLowerCase().startsWith('sensors/') && op.name.toLowerCase() === 'blk' && op.type === 'string') {
+          const cp = { path: op.path, pathStr: pStr, name: op.name, type: op.type, value: undefined, repeated: false, count: 1, isCustom: true };
+          allEntries.push({ file, blkPath, blkShort, isWeaponFile: false, isNonGunWeapon: false, wepTag: '', p: cp, mirrors: [] });
+        }
+      }
+    }
   }
+
+  // Locate primary unit BLK for "+ Add Sensor" action
+  const primaryUnitFile = files.find((f) => {
+    const l = (f.blkPath || '').toLowerCase();
+    return !l.includes('/weapons/') && !l.includes('/fm/') && !l.includes('/sensors/') && !l.includes('/weaponpresets/');
+  });
 
   let totalShown = 0;
   const renderedRows = [];
@@ -1735,6 +1753,7 @@ function renderCommonPhysView() {
     const exactSet = new Set(grp.names.map((n) => n.toLowerCase()));
     const containsList = (grp.nameContains || []).map((s) => s.toLowerCase());
     const isSwapGroup = grp.id.endsWith('_weapon_swap');
+    const isSensorSwapGroup = grp.id.endsWith('_sensor_swap');
 
     const matched = allEntries.filter(({ blkPath, blkShort, isWeaponFile, isNonGunWeapon, wepTag, p }) => {
       if (grp.fileScope === 'weapon' && (!isWeaponFile || isNonGunWeapon)) return false;
@@ -1754,6 +1773,9 @@ function renderCommonPhysView() {
         const valLower = String(ov ? ov.value : p.value || '').trim().replace(/\\/g, '/').toLowerCase();
         if (!valLower.includes('gamedata/weapons/') || valLower.includes('/weaponpresets/') || /dummy|empty_weapon/.test(valLower)) return false;
       }
+      if (isSensorSwapGroup) {
+        if (p.type !== 'string' || p.repeated) return false;
+      }
       if (commonQ) {
         const desc = describeParam(p, isWeaponFile ? 'weapon' : domain);
         const hay = (p.name + ' ' + p.pathStr + ' ' + blkShort + ' ' + wepTag + ' ' + desc.zh + ' ' + desc.effect).toLowerCase();
@@ -1761,7 +1783,7 @@ function renderCommonPhysView() {
       }
       return true;
     });
-    if (matched.length === 0) continue;
+    if (matched.length === 0 && !(isSensorSwapGroup && primaryUnitFile && !commonQ)) continue;
 
     matched.sort((a, b) => (a.isWeaponFile === b.isWeaponFile ? 0 : a.isWeaponFile ? -1 : 1));
     const capped = matched.slice(0, 60);
@@ -1813,11 +1835,19 @@ function renderCommonPhysView() {
         const isWeaponBlkField = !p.repeated && p.type === 'string' && p.name.toLowerCase() === 'blk'
           && !valLower.includes('/weaponpresets/')
           && (valLower.includes('gamedata/weapons/') || pathLowerForWep.includes('commonweapons') || pathLowerForWep.includes('weaponslots'));
+        const isSensorBlkField = !p.repeated && p.type === 'string' && p.name.toLowerCase() === 'blk'
+          && (valLower.includes('gamedata/sensors/') || pathLowerForWep.startsWith('sensors/'));
         if (isWeaponBlkField) {
           inputHtml = '<div style="display:flex;gap:4px;align-items:center">'
             + '<input class="mono" style="flex:1;min-width:0" type="text" data-ci="' + rowIdx + '" value="' + esc(displayVal) + '">'
             + '<button class="small" style="white-space:nowrap" data-cpickwep="' + rowIdx + '" title="' + (lang === 'zh' ? '从全游武器库选择任意导弹/航弹/火炮替换' : 'Pick any missile/bomb/gun from the game catalog') + '">' + esc(t('swapWep')) + '</button>'
             + (valLower.endsWith('.blk') ? '<button class="small" style="white-space:nowrap;padding:3px 6px" data-ceditwep="' + esc(displayVal) + '" title="' + (lang === 'zh' ? '直接打开此武器 BLK 进行参数微调' : 'Open this weapon BLK directly') + '">✎</button>' : '')
+            + '</div>';
+        } else if (isSensorBlkField) {
+          inputHtml = '<div style="display:flex;gap:4px;align-items:center">'
+            + '<input class="mono" style="flex:1;min-width:0" type="text" data-ci="' + rowIdx + '" value="' + esc(displayVal) + '">'
+            + '<button class="small" style="white-space:nowrap" data-cpicksensor="' + rowIdx + '" title="' + (lang === 'zh' ? '从全游传感器库选择雷达/RWR/MLWS/光电替换' : 'Pick any radar/RWR/MLWS/IRST from the sensor catalog') + '">' + esc(t('swapSensor')) + '</button>'
+            + (valLower.endsWith('.blk') ? '<button class="small" style="white-space:nowrap;padding:3px 6px" data-ceditwep="' + esc(displayVal) + '" title="' + (lang === 'zh' ? '直接打开此传感器 BLK 进行参数微调' : 'Open this sensor BLK directly') + '">✎</button>' : '')
             + '</div>';
         } else {
           inputHtml = '<input class="mono" type="text" data-ci="' + rowIdx + '" value="' + esc(displayVal) + '"'
@@ -1834,7 +1864,9 @@ function renderCommonPhysView() {
         + (item.mirrors.length ? '<span class="sync-tag" title="' + esc(t('copySyncTip')) + '">' + esc(t('copySyncTag')) + ' ×' + item.mirrors.length + '</span>' : '');
       const locHint = (wepTag ? '[' + wepTag + '] ' : '') + blkShort + (p.pathStr ? ' · ' + p.pathStr : '');
       html += '<tr class="' + (changed ? 'changed' : '') + '">'
-        + '<td><div class="param-zh"><span>' + esc(desc.zh) + '</span>' + sharedBadge + '</div>'
+        + '<td><div class="param-zh">'
+        + (p.isCustom ? '<span class="badge ok" style="font-size:10px;padding:1px 5px">' + (lang === 'zh' ? '自定义' : 'Custom') + '</span>' : '')
+        + '<span>' + esc(desc.zh) + '</span>' + sharedBadge + '</div>'
         + '<div class="param-key mono">' + esc(p.name)
         + '<span class="type-tag">' + esc(p.type) + '</span>'
         + (p.repeated ? '<span class="multi-tag">×' + p.count + '</span>' : '')
@@ -1843,6 +1875,13 @@ function renderCommonPhysView() {
         + '<td>' + inputHtml + '<div class="stock-val mono">' + esc(t('stockValPrefix')) + esc(stockStr) + (curHint ? ' → ' + esc(curHint) : '') + '</div></td>'
         + '<td>' + (changed ? '<button class="small danger" data-crevert="' + rowIdx + '">' + esc(t('revert')) + '</button>' : '<span style="color:var(--muted);font-size:11px">' + esc(t('stock')) + '</span>') + '</td>'
         + '</tr>';
+    }
+    if (isSensorSwapGroup && primaryUnitFile) {
+      html += '<tr><td colspan="4" style="padding:8px 10px;background:#0e141c">'
+        + '<button class="small primary" data-caddsensor="1">' + esc(t('addSensorBtn')) + '</button>'
+        + '<span style="margin-left:8px;font-size:11px;color:var(--muted)">'
+        + (lang === 'zh' ? '自动分配下一个 sensors/sensor[N] 槽位，可一键加装 MLWS 导弹逼近告警、RWR 或机载雷达。' : 'Automatically allocates the next sensors/sensor[N] slot for MLWS, RWR, or radar.')
+        + '</span></td></tr>';
     }
     html += '</tbody></table></details>';
   }
@@ -1863,8 +1902,15 @@ function renderCommonPhysView() {
       if (!isValidParsedBlkValue(parsed)) return;
       for (const target of [p, ...mirrors]) {
         const k = paramKey(target.pathStr, target.name);
-        if (valuesEqual(parsed, target.value)) ovMap.delete(k);
-        else ovMap.set(k, { path: [...target.path], name: target.name, type: target.type, value: parsed, ...(target.repeated ? { repeated: true } : {}) });
+        if (!target.isCustom && valuesEqual(parsed, target.value)) ovMap.delete(k);
+        else {
+          const prevOv = ovMap.get(k);
+          ovMap.set(k, {
+            path: [...target.path], name: target.name, type: target.type, value: parsed,
+            ...(target.repeated ? { repeated: true } : {}),
+            ...((target.isCustom || (prevOv && prevOv.createBlocks)) && target.path.length > 0 ? { createBlocks: true } : {}),
+          });
+        }
       }
       setDirty(true);
       updateModSummaryBadges();
@@ -1876,6 +1922,46 @@ function renderCommonPhysView() {
       const { file, blkPath, p } = renderedRows[Number(btn.getAttribute('data-cpickwep'))];
       const ovMap = getOrCreateAcesFileMap(blkPath);
       openWeaponPickerModal(p, file, ovMap, () => {
+        setDirty(true);
+        updateModSummaryBadges();
+        renderCommonPhysView();
+        renderTuningView();
+      });
+    });
+  }
+  for (const btn of container.querySelectorAll('[data-cpicksensor]')) {
+    btn.addEventListener('click', () => {
+      const { blkPath, p } = renderedRows[Number(btn.getAttribute('data-cpicksensor'))];
+      const ovMap = getOrCreateAcesFileMap(blkPath);
+      openSensorPickerModal(p, ovMap, () => {
+        setDirty(true);
+        updateModSummaryBadges();
+        renderCommonPhysView();
+        renderTuningView();
+      });
+    });
+  }
+  for (const btn of container.querySelectorAll('[data-caddsensor]')) {
+    btn.addEventListener('click', () => {
+      if (!primaryUnitFile) return;
+      const ovMap = getOrCreateAcesFileMap(primaryUnitFile.blkPath);
+      let maxIdx = -1;
+      const checkPath = (ps) => {
+        const m = /^sensors\/sensor(?:\[(\d+)\])?$/i.exec(ps || '');
+        if (m) maxIdx = Math.max(maxIdx, m[1] !== undefined ? Number(m[1]) : 0);
+      };
+      for (const p of primaryUnitFile.params) checkPath(p.pathStr);
+      for (const op of ovMap.values()) checkPath((op.path || []).join('/'));
+      const nextIdx = maxIdx + 1;
+      const newParam = {
+        path: ['sensors', 'sensor[' + nextIdx + ']'],
+        pathStr: 'sensors/sensor[' + nextIdx + ']',
+        name: 'blk',
+        type: 'string',
+        value: '',
+        isCustom: true,
+      };
+      openSensorPickerModal(newParam, ovMap, () => {
         setDirty(true);
         updateModSummaryBadges();
         renderCommonPhysView();
@@ -2013,7 +2099,9 @@ function renderGroupedBlkExplorer(opts) {
         count: op.repeated && Array.isArray(op.value) ? op.value.length : 1, isCustom: true,
       };
       const desc = describeParam(p, domain);
-      combined.push({ ...p, zh: desc.zh, effect: desc.effect, sec: classifyParamSection(p, rules), isPriority: true });
+      const nl = p.name.toLowerCase();
+      const isPriority = PRIORITY_SET.has(nl) && (domain === 'wpcost' || !WPCOST_ONLY_KEYS.has(nl));
+      combined.push({ ...p, zh: desc.zh, effect: desc.effect, sec: classifyParamSection(p, rules), isPriority });
     }
   }
 
@@ -2153,18 +2241,29 @@ function renderGroupedBlkExplorer(opts) {
         const isPresetRef = valLower.includes('/weaponpresets/') || pathLowerForWep.includes('weapon_presets');
         const isWeaponBlkField = !p.repeated && p.type === 'string' && p.name.toLowerCase() === 'blk' && !isPresetRef
           && (valLower.includes('gamedata/weapons/') || pathLowerForWep.includes('commonweapons') || pathLowerForWep.includes('weaponslots') || /^weapon(\[\d+\])?$/.test(pathLowerForWep));
+        const isSensorBlkField = !p.repeated && p.type === 'string' && p.name.toLowerCase() === 'blk'
+          && (valLower.includes('gamedata/sensors/') || pathLowerForWep.startsWith('sensors/'));
         if (isWeaponBlkField) {
           inputHtml = '<div style="display:flex;gap:4px;align-items:center">'
             + '<input class="mono" style="flex:1;min-width:0" type="text" data-bi="' + idx + '" value="' + esc(displayVal) + '">'
             + '<button class="small" style="white-space:nowrap" data-pickwep="' + idx + '" title="从全游武器库选择任意导弹/航弹/火炮替换">' + esc(t('swapWep')) + '</button>'
             + (valLower.endsWith('.blk') ? '<button class="small" style="white-space:nowrap;padding:3px 6px" data-editwep="' + esc(displayVal) + '" title="直接打开此武器 BLK 进行参数微调">✎</button>' : '')
             + '</div>';
+        } else if (isSensorBlkField) {
+          inputHtml = '<div style="display:flex;gap:4px;align-items:center">'
+            + '<input class="mono" style="flex:1;min-width:0" type="text" data-bi="' + idx + '" value="' + esc(displayVal) + '">'
+            + '<button class="small" style="white-space:nowrap" data-picksensor="' + idx + '" title="从全游传感器库选择雷达/RWR/MLWS/光电替换">' + esc(t('swapSensor')) + '</button>'
+            + (valLower.endsWith('.blk') ? '<button class="small" style="white-space:nowrap;padding:3px 6px" data-editwep="' + esc(displayVal) + '" title="直接打开此传感器 BLK 进行参数微调">✎</button>' : '')
+            + '</div>';
         } else {
           inputHtml = '<input class="mono" type="' + inputType + '"' + stepAttr + ' data-bi="' + idx + '" value="' + esc(displayVal) + '">';
         }
       }
       html += '<tr class="' + (changed ? 'changed' : '') + '">'
-        + '<td><div class="param-zh">' + (p.isPriority ? '<span class="star-tag">★ 常用</span>' : '') + '<span>' + esc(p.zh) + '</span></div>'
+        + '<td><div class="param-zh">'
+        + (p.isCustom ? '<span class="badge ok" style="font-size:10px;padding:1px 5px">' + (lang === 'zh' ? '自定义' : 'Custom') + '</span>' : '')
+        + (p.isPriority ? '<span class="star-tag">★ 常用</span>' : '')
+        + '<span>' + esc(p.zh) + '</span></div>'
         + '<div class="param-key mono">' + esc(p.name)
         + '<span class="type-tag">' + esc(p.type) + '</span>'
         + (p.repeated ? '<span class="multi-tag">列表 ×' + p.count + '</span>' : '')
@@ -2173,6 +2272,13 @@ function renderGroupedBlkExplorer(opts) {
         + '<td>' + inputHtml + '<div class="stock-val mono">' + esc(t('stockValPrefix')) + esc(stockStr) + '</div></td>'
         + '<td>' + (changed ? '<button class="small danger" data-brevert="' + idx + '">' + esc(t('revert')) + '</button>' : '<span style="color:var(--muted);font-size:11px">' + esc(t('stock')) + '</span>') + '</td>'
         + '</tr>';
+    }
+    if (isSensorSwapGroup && primaryUnitFile) {
+      html += '<tr><td colspan="4" style="padding:8px 10px;background:#0e141c">'
+        + '<button class="small primary" data-caddsensor="1">' + esc(t('addSensorBtn')) + '</button>'
+        + '<span style="margin-left:8px;font-size:11px;color:var(--muted)">'
+        + (lang === 'zh' ? '自动分配下一个 sensors/sensor[N] 槽位，可一键加装 MLWS 导弹逼近告警、RWR 或机载雷达。' : 'Automatically allocates the next sensors/sensor[N] slot for MLWS, RWR, or radar.')
+        + '</span></td></tr>';
     }
     html += '</tbody></table></details>';
   }
@@ -2189,9 +2295,11 @@ function renderGroupedBlkExplorer(opts) {
       if (!p.isCustom && valuesEqual(parsed, p.value)) {
         overridesMap.delete(k);
       } else {
+        const prevOv = overridesMap.get(k);
         overridesMap.set(k, {
           path: [...p.path], name: p.name, type: p.type, value: parsed,
           ...(p.repeated ? { repeated: true } : {}),
+          ...((p.isCustom || (prevOv && prevOv.createBlocks)) && p.path.length > 0 ? { createBlocks: true } : {}),
         });
       }
       onMutate();
@@ -2202,6 +2310,13 @@ function renderGroupedBlkExplorer(opts) {
     const p = slice[idx];
     btn.addEventListener('click', () => {
       openWeaponPickerModal(p, inspected, overridesMap, onMutate);
+    });
+  }
+  for (const btn of container.querySelectorAll('[data-picksensor]')) {
+    const idx = Number(btn.getAttribute('data-picksensor'));
+    const p = slice[idx];
+    btn.addEventListener('click', () => {
+      openSensorPickerModal(p, overridesMap, onMutate);
     });
   }
   for (const btn of container.querySelectorAll('[data-editwep]')) {
@@ -2404,12 +2519,20 @@ document.getElementById('btnAddCustomAces').addEventListener('click', () => {
   const parsed = parseSingleVal(v, t);
   if (!isValidParsedBlkValue(parsed)) { showToast('数值格式无效，请检查后重试', 'err'); return; }
   const ovMap = getOrCreateAcesFileMap(acesCurrentBlkPath);
-  ovMap.set(paramKey(pathArr.join('/'), n), { path: pathArr, name: n, type: t, value: parsed, ...(pathArr.length > 0 ? { createBlocks: true } : {}) });
+  const fullPathStr = pathArr.join('/');
+  ovMap.set(paramKey(fullPathStr, n), { path: pathArr, name: n, type: t, value: parsed, ...(pathArr.length > 0 ? { createBlocks: true } : {}) });
   document.getElementById('customAcesName').value = '';
   document.getElementById('customAcesVal').value = '';
+  // Clear filters that could hide the newly added custom parameter and surface it immediately
+  const blockSel = document.getElementById('acesBlockSelect');
+  if (blockSel && blockSel.value && blockSel.value !== fullPathStr) blockSel.value = '';
+  const pinChk = document.getElementById('acesPinModCheck');
+  if (pinChk && pinChk.checked) acesPage = 0;
+  acesSectionFilter = '';
   setDirty(true);
   updateModSummaryBadges();
   renderAcesBlkView();
+  showToast((lang === 'zh' ? '已添加自定义参数：' : 'Added custom param: ') + (fullPathStr ? fullPathStr + '/' : '') + n, 'ok');
 });
 
 document.getElementById('wpSearchInput').addEventListener('input', () => { wpPage = 0; renderWpcostRawView(); });
@@ -2818,6 +2941,118 @@ document.getElementById('btnWpkClose').addEventListener('click', () => weaponPic
 document.getElementById('wpkSearch').addEventListener('input', () => {
   clearTimeout(wpkTimer);
   wpkTimer = setTimeout(() => loadWeaponCatalogList(), 150);
+});
+
+// Sensor / Radar Picker Modal
+const sensorPickerModal = document.getElementById('sensorPickerModal');
+let spkContext = null;
+let spkCategory = 'all';
+const SPK_CAT_LABELS = {
+  all: ['全部', 'All'],
+  radar: ['雷达', 'Radar'],
+  rwr: ['告警器 (RWR)', 'RWR'],
+  mlws: ['导弹逼近 (MLWS/MAWS)', 'MLWS/MAWS'],
+  irst: ['光电 / 红外 (IRST)', 'IRST / Optics'],
+  naval: ['舰载雷达', 'Naval'],
+};
+function spkCatLabel(key) {
+  const pair = SPK_CAT_LABELS[key];
+  return pair ? (lang === 'zh' ? pair[0] : pair[1]) : key;
+}
+
+function openSensorPickerModal(targetParam, overridesMap, onMutate) {
+  const curKey = paramKey(targetParam.pathStr, targetParam.name);
+  const curOv = overridesMap.get(curKey);
+  const curVal = String(curOv ? curOv.value : targetParam.value || '');
+  const curValNorm = curVal.trim().replace(/\\/g, '/').toLowerCase();
+
+  spkContext = { targetParam, overridesMap, onMutate };
+  if (targetParam.isCustom && !curValNorm) spkCategory = 'mlws';
+  else if (curValNorm.includes('/naval/')) spkCategory = 'naval';
+  else if (/mlws|maws|lws|aar_/.test(curValNorm)) spkCategory = 'mlws';
+  else if (/rwr|apr_|alr_|spo_/.test(curValNorm)) spkCategory = 'rwr';
+  else if (/irst|ols|pirate|flir/.test(curValNorm)) spkCategory = 'irst';
+  else spkCategory = 'all';
+
+  document.getElementById('spkTitle').textContent = targetParam.isCustom && !curValNorm
+    ? (lang === 'zh' ? '加装新传感器 (' + targetParam.pathStr + ')' : 'Add New Sensor (' + targetParam.pathStr + ')')
+    : (lang === 'zh' ? '选择雷达 / 传感器替换' : 'Select Radar / Sensor');
+  document.getElementById('spkCurrent').textContent = (lang === 'zh' ? '当前：' : 'Current: ') + (curVal || (lang === 'zh' ? '(新增槽位)' : '(new slot)')) + (lang === 'zh' ? ' （路径：' : ' (path: ') + (targetParam.pathStr || 'root') + (lang === 'zh' ? '）' : ')');
+  document.getElementById('spkSearch').value = '';
+  sensorPickerModal.classList.add('open');
+  loadSensorCatalogList();
+  setTimeout(() => document.getElementById('spkSearch').focus(), 40);
+}
+
+async function loadSensorCatalogList() {
+  const q = document.getElementById('spkSearch').value.trim();
+  const res = await apiGet('/sensors/catalog?q=' + encodeURIComponent(q) + '&category=' + encodeURIComponent(spkCategory) + '&limit=150');
+  if (!res.ok) return;
+
+  const chipsEl = document.getElementById('spkCategoryChips');
+  let chipsHtml = '';
+  for (const catKey of Object.keys(SPK_CAT_LABELS)) {
+    const cnt = (res.counts && res.counts[catKey]) || 0;
+    chipsHtml += '<span class="chip' + (spkCategory === catKey ? ' active' : '') + '" data-spkcat="' + catKey + '">' + esc(spkCatLabel(catKey)) + ' (' + cnt + ')</span>';
+  }
+  chipsEl.innerHTML = chipsHtml;
+  for (const ch of chipsEl.querySelectorAll('[data-spkcat]')) {
+    ch.addEventListener('click', () => {
+      spkCategory = ch.getAttribute('data-spkcat') || 'all';
+      loadSensorCatalogList();
+    });
+  }
+
+  document.getElementById('spkStats').textContent = lang === 'zh'
+    ? ('匹配 ' + res.total + ' 项（显示前 ' + res.items.length + ' 项，点击任意传感器即可写入；保存重启后生效）')
+    : ('Matched ' + res.total + ' items (showing top ' + res.items.length + '; click any sensor to apply)');
+  const listEl = document.getElementById('spkList');
+  if (!res.items.length) {
+    listEl.innerHTML = '<div style="padding:16px;text-align:center;color:var(--muted)">' + (lang === 'zh' ? '未找到匹配传感器，请更换关键词或切换到「全部」。' : 'No matching sensors found.') + '</div>';
+    return;
+  }
+  listEl.innerHTML = res.items.map((s) => '<div class="veh-item" data-spkpath="' + esc(s.path) + '" style="padding:7px 10px">'
+    + '<div class="veh-title"><span class="mono" style="color:var(--accent)">' + esc(s.name) + '</span>'
+    + '<span class="badge" style="font-size:10px">' + esc(spkCatLabel(s.category)) + '</span></div>'
+    + '<div class="veh-sub mono" style="font-size:11px">' + esc(s.path) + '</div>'
+    + '</div>').join('');
+
+  for (const row of listEl.querySelectorAll('[data-spkpath]')) {
+    row.addEventListener('click', () => {
+      if (!spkContext) return;
+      const chosenPath = row.getAttribute('data-spkpath');
+      const p = spkContext.targetParam;
+      const k = paramKey(p.pathStr, p.name);
+      if (!p.isCustom && String(p.value || '').toLowerCase() === chosenPath.toLowerCase()) {
+        spkContext.overridesMap.delete(k);
+      } else {
+        spkContext.overridesMap.set(k, {
+          path: [...p.path],
+          name: p.name,
+          type: 'string',
+          value: chosenPath,
+          ...(p.isCustom ? { createBlocks: true } : {}),
+        });
+      }
+      const sel = document.getElementById('acesFileSelect');
+      if (sel && ![...sel.options].some((o) => o.value.toLowerCase() === chosenPath.toLowerCase())) {
+        const opt = document.createElement('option');
+        opt.value = chosenPath;
+        opt.textContent = chosenPath + ' (新传感器)';
+        sel.appendChild(opt);
+      }
+      sensorPickerModal.classList.remove('open');
+      spkContext.onMutate();
+      showToast((lang === 'zh' ? '已设置传感器：' : 'Sensor set: ') + chosenPath.split('/').pop(), 'ok');
+    });
+  }
+}
+
+document.getElementById('btnSpkClose').addEventListener('click', () => sensorPickerModal.classList.remove('open'));
+let spkTimer = null;
+document.getElementById('spkSearch').addEventListener('input', () => {
+  clearTimeout(spkTimer);
+  spkTimer = setTimeout(loadSensorCatalogList, 160);
 });
 
 // Vehicle Modification Diff Summary Modal (with real stock lookup & Patch JSON preview)

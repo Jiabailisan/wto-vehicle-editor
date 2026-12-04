@@ -663,6 +663,18 @@ export const GROUND_COMMON_GROUPS: readonly CommonGroupRule[] = [
     ]
   },
   {
+    "id": "cg_sensor_swap",
+    "titleZh": "雷达 / 传感器挂载与替换（车体 BLK）",
+    "titleEn": "Radar / Sensor Mounts & Replacement",
+    "fileScope": "unit",
+    "pathIncludes": [
+      "sensors"
+    ],
+    "names": [
+      "blk"
+    ]
+  },
+  {
     "id": "cg_optics",
     "titleZh": "观瞄倍率与热成像清晰度",
     "titleEn": "Optics Zoom & Thermal Resolution",
