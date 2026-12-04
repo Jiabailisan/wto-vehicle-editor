@@ -684,16 +684,44 @@ function describeParam(p, domain) {
     return { zh: targetName + ' 设定数值', effect: '针对「' + (parentRaw || '当前动作') + '」写入的目标数值。' };
   }
 
-  // 0.5 Sensor-domain specific overrides (avoid aircraft engine/missile leakage)
+  // 0.5 Domain-specific overrides (prevent tank/aircraft/sensor/weapon cross-domain terminology leakage)
   if (domain === 'sensor') {
-    if (lower === 'power') return { zh: '雷达发射机功率 (W)', effect: '调大可显著提升雷达最大探测距离与锁定距离！' };
-    if (lower === 'rangemax') return { zh: '雷达最大探测距离 (m)', effect: '调大可增加该雷达/通道的最远探测与跟踪距离！' };
-    if (lower === 'rangemin') return { zh: '雷达最小盲区距离 (m)', effect: '调小可缩短雷达近距最小探测盲区。' };
-    if (lower === 'rcs') return { zh: '参考目标雷达反射截面 (RCS, m²)', effect: '标定探测距离所对应的基准目标 RCS；调小相当于等效提升对隐身目标的探测距离！' };
-    if (lower === 'period') return { zh: '雷达扫描周期 (s)', effect: '调小可显著加快雷达完整扫描一帧的速度！' };
-    if (lower === 'width') return { zh: '波束/扇区水平宽度', effect: '调整雷达波束宽窄或扫描扇区宽度。' };
-    if (lower === 'barheight') return { zh: '单行扫描俯仰高度', effect: '控制雷达多行扫描时每一行之间的垂直俯仰间隔。' };
-    if (lower === 'barscount') return { zh: '垂直扫描行数 (Bars)', effect: '控制雷达一帧扫描覆盖的垂直行数。' };
+    if (lower === 'power') return { zh: '雷达发射机功率 (W)', effect: '调大可提升雷达最大探测距离与锁定距离，调小则缩短作用距离。' };
+    if (lower === 'rangemax') return { zh: '雷达最大探测距离 (m)', effect: '调大可增加该雷达通道的最远探测与跟踪距离，调小则缩短。' };
+    if (lower === 'rangemin') return { zh: '雷达最小盲区距离 (m)', effect: '调小可缩短雷达近距探测盲区，调大则扩大盲区。' };
+    if (lower === 'rcs') return { zh: '参考目标雷达反射截面 (RCS, m²)', effect: '调小等效于提高对低可探测目标的探测距离，调大则降低。' };
+    if (lower === 'period') return { zh: '雷达扫描周期 (s)', effect: '调小可加快雷达完成单帧扫描的速度，调大则减慢扫描速率。' };
+    if (lower === 'width') return { zh: '波束/扇区水平宽度', effect: '调大可展宽波束或扫描扇区覆盖范围，调小则收窄。' };
+    if (lower === 'barheight') return { zh: '单行扫描俯仰高度', effect: '调大可增加多行扫描时相邻扫描行的俯仰间隔。' };
+    if (lower === 'barscount') return { zh: '垂直扫描行数 (Bars)', effect: '调大可增加单帧扫描覆盖的垂直行数，同时会增加单帧耗时。' };
+    if (lower === 'track') return { zh: '目标跟踪 (Track) 开关', effect: '设为 true 启用该模式或威胁组的目标跟踪判定，设为 false 禁用。' };
+    if (lower === 'lock') return { zh: '目标锁定 (Lock) 开关', effect: '设为 true 启用该模式或威胁组的锁定判定，设为 false 禁用。' };
+    if (lower === 'detectlaunch') return { zh: '导弹发射告警判定开关', effect: '设为 true 启用对敌方导弹发射信号的告警识别，设为 false 关闭。' };
+    if (lower === 'threatflag') return { zh: 'RWR 威胁告警类别标志', effect: '定义该雷达威胁组触发的告警级别与图标分类。' };
+  }
+  if (domain === 'aircraft' || domain === 'helicopter') {
+    if (lower === 'speedyaw') return { zh: '转塔 / 光电云台水平角速度 (°/s)', effect: '调大可提高机载武器转塔或光电观瞄云台的水平旋转速度。' };
+    if (lower === 'speedpitch') return { zh: '转塔 / 光电云台俯仰角速度 (°/s)', effect: '调大可提高机载武器转塔或光电观瞄云台的俯仰旋转速度。' };
+    if (lower === 'yaw') return { zh: '转塔 / 云台水平活动范围 [左限, 右限] (°)', effect: '扩大区间可增加机载武器转塔或光电观瞄云台的水平覆盖角度。' };
+    if (lower === 'pitch') return { zh: '转塔 / 云台俯仰活动范围 [下限, 上限] (°)', effect: '调小下限或调大上限可扩大机载武器转塔或光电观瞄云台的俯仰覆盖角度。' };
+    if (lower === 'defaultyaw') return { zh: '默认水平指向角 (°)', effect: '调整机载武器转塔或光电云台的初始水平归位角度。' };
+    if (lower === 'defaultpitch') return { zh: '默认俯仰指向角 (°)', effect: '调整机载武器转塔或光电云台的初始俯仰归位角度。' };
+    if (lower === 'head') return { zh: '转塔 / 云台水平旋转模型节点', effect: '绑定 3D 模型中随水平旋转的转塔或云台节点名，修改不当会导致旋转动画异常。' };
+    if (lower === 'parkindeadzone') return { zh: '进入活动死区自动归位', effect: '设为 true 时目标越过活动死区后自动停靠在边界处，设为 false 保持当前位置。' };
+    if (lower === 'mainturret') return { zh: '核心武器转塔标志', effect: '标识该转塔是否为机载主武器或核心观瞄转塔。' };
+    if (lower === 'turretno' || lower === 'turretidx' || lower === 'turretindex') {
+      return { zh: '关联转塔 / 光电云台索引号', effect: '指定该瞄具、显示屏或干扰设备绑定的机载转塔编号。' };
+    }
+    if (lower === 'turret' || lower === 'turretnodename') {
+      return { zh: '关联转塔 / 云台节点名', effect: '指定绑定的机载转塔或光电云台 3D 节点名称。' };
+    }
+    if (lower === 'firedamagepowerrel') {
+      return { zh: '起火相对持续灼烧伤害', effect: '调小可降低着火期间对机体结构的持续掉血速率，调大则加快。' };
+    }
+  }
+  if (domain === 'weapon') {
+    if (lower === 'wingareamult') return { zh: '弹翼气动面积倍率', effect: '调大可增强导弹或尾翼稳定弹丸的气动升力与机动过载能力。' };
+    if (lower === 'price' || lower === 'preset_cost') return { zh: '弹药 / 挂载预设费用', effect: '调整该弹药或挂载预设的补给基准费用，设为 0 则免费。' };
   }
 
   // 1. Context-specific exact match
@@ -762,7 +790,7 @@ function describeParam(p, domain) {
     return {
       zh: srcZh + (isDef ? '→矢量喷口偏转角映射' : '→喷口推力分配映射'),
       effect: isDef
-        ? '控制操纵 ' + srcZh + ' 时矢量喷口随之偏转的角度，调大可增强过失速超机动能力！'
+        ? '控制操纵 ' + srcZh + ' 时矢量喷口随之偏转的角度，调大可增强过失速机动响应。'
         : '控制操纵 ' + srcZh + ' 时对各喷口推力大小的分配比例。',
     };
   }
@@ -786,15 +814,15 @@ function describeParam(p, domain) {
     const descMap = {
       rpm: ['增压器第 ' + st + ' 级标定转速 (RPM)', '定义增压器该级工作时的基准发动机转速。'],
       ata: ['增压器第 ' + st + ' 级进气压力 (ATA)', '调大可提高增压进气压力与发动机出力。'],
-      altitude: ['增压器第 ' + st + ' 级临界高度 (m)', '调大可提高该级增压器维持满功率的最大海拔！'],
-      power: ['增压器第 ' + st + ' 级额定功率 (hp)', '调大直接提升该高度段的活塞发动机输出功率！'],
-      afterburnerboostmul: ['增压器第 ' + st + ' 级加力/WEP 增压倍率', '调大可增强开 WEP 时的额外功率增幅。'],
-      afterburnerpressureboost: ['增压器第 ' + st + ' 级加力进气增压比', '调大可提高开 WEP 时的进气压力与输出马力！'],
+      altitude: ['增压器第 ' + st + ' 级临界高度 (m)', '调大可提高该级增压器维持额定功率的最大海拔高度。'],
+      power: ['增压器第 ' + st + ' 级额定功率 (hp)', '调大直接提升该高度段的发动机输出功率。'],
+      afterburnerboostmul: ['增压器第 ' + st + ' 级加力/WEP 增压倍率', '调大可增强开启 WEP 时的额外功率增幅。'],
+      afterburnerpressureboost: ['增压器第 ' + st + ' 级加力进气增压比', '调大可提高开启 WEP 时的进气压力与输出功率。'],
       altitudeconstrpm: ['增压器第 ' + st + ' 级恒转海拔 (m)', '定义保持恒定最大转速的参考海拔。'],
       powerconstrpm: ['增压器第 ' + st + ' 级恒转功率 (hp)', '定义在恒定转速海拔下的额定输出功率。'],
       powerconstrpmcurvature: ['增压器第 ' + st + ' 级功率曲线曲率', '控制低空至临界高度之间功率过渡曲线的弯曲程度。'],
       ceiling: ['增压器第 ' + st + ' 级高空衰减上限 (m)', '定义该级增压器高空功率曲线的最高参考海拔。'],
-      poweratceiling: ['增压器第 ' + st + ' 级高空上限功率 (hp)', '调大可显著提升高空稀薄大气下的剩余马力！'],
+      poweratceiling: ['增压器第 ' + st + ' 级高空上限功率 (hp)', '调大可提高高空稀薄大气下的剩余输出功率。'],
     };
     const d = descMap[k];
     if (d) return { zh: d[0], effect: d[1] };
@@ -845,7 +873,7 @@ function describeParam(p, domain) {
   if (hitPowM) {
     return {
       zh: '距离 ' + hitPowM[1] + ' 米处动能毁伤威力 [倍率, 距离m]',
-      effect: '定义炮弹飞行至 ' + hitPowM[1] + ' 米时的剩余杀伤威力倍率；调大第 1 个数可增强远程伤害！',
+      effect: '定义弹丸飞行至 ' + hitPowM[1] + ' 米处的剩余毁伤威力倍率；调大第 1 项可提高远距伤害。',
     };
   }
 
@@ -853,7 +881,7 @@ function describeParam(p, domain) {
   if (armPowM) {
     return {
       zh: '距离 ' + armPowM[1] + ' 米处垂直穿深 [穿深mm, 距离m]',
-      effect: '定义炮弹在 ' + armPowM[1] + ' 米处的垂直穿甲厚度（mm）；调大第 1 个数可直接增加穿深！',
+      effect: '定义弹丸在 ' + armPowM[1] + ' 米处的垂直穿甲厚度（mm）；调大第 1 项可直接增加穿深。',
     };
   }
 
@@ -925,7 +953,7 @@ function describeParam(p, domain) {
   if (/^cls_/i.test(name) && pathLower.includes('collisionprops')) {
     return {
       zh: '碰撞体几何形态 (' + name + ')',
-      effect: '定义车体/炮塔/船体碰撞检测盒的几何类型（如 convex_hull 凸包），保持默认即可。',
+      effect: '定义该部件物理碰撞检测盒的几何类型（如 convex_hull 凸包），修改会影响碰撞判定轮廓。',
     };
   }
 
@@ -948,7 +976,7 @@ function describeParam(p, domain) {
   if (pathLower.includes('selfsealingtanks') && /^tank\\d+_dm$/i.test(name)) {
     return {
       zh: '自封油箱防护开关 (' + name + ')',
-      effect: '设为 true 为该油箱启用自封内衬，中弹后大幅降低漏油与起火概率！',
+      effect: '设为 true 为该油箱启用自封内衬，降低中弹后的漏油与起火概率；设为 false 则关闭。',
     };
   }
 
@@ -973,9 +1001,9 @@ function describeParam(p, domain) {
   if (fuelAccM) {
     const k = fuelAccM[1].toLowerCase();
     const idx = fuelAccM[2];
-    if (k === 'fuelaccumulatorcapacity') return { zh: '燃油稳压蓄油器 ' + idx + ' 容量 (kg)', effect: '负 G 机动时维持发动机不断油的缓冲油量，调大可防负 G 熄火！' };
+    if (k === 'fuelaccumulatorcapacity') return { zh: '燃油稳压蓄油器 ' + idx + ' 容量 (kg)', effect: '调大可增加负过载机动时维持发动机持续供油的缓冲油量。' };
     if (k === 'fuelaccumulatorflowrate') return { zh: '燃油稳压蓄油器 ' + idx + ' 供油速率', effect: '控制稳压蓄油器的最大供油流量。' };
-    if (k === 'minimalloadfactor') return { zh: '供油系统 ' + idx + ' 负 G 断油阈值 (G)', effect: '低于此负过载时主油箱停止供油；调小（如 -10）可彻底防止负 G 断油熄火！' };
+    if (k === 'minimalloadfactor') return { zh: '供油系统 ' + idx + ' 负 G 断油阈值 (G)', effect: '低于此负过载时主油箱停止供油；调小可放宽负过载断油限制。' };
     return { zh: '引擎供油管路 ' + idx + ' 最大流量', effect: '限制该燃油系统向发动机供油的最大速率。' };
   }
 
@@ -1032,7 +1060,7 @@ function describeParam(p, domain) {
   if (limM && pathLower.includes('limitstable')) {
     return {
       zh: '分段俯仰限位区间 ' + limM[1],
-      effect: '限制炮塔在特定水平朝向区间内的俯仰角（如避让车体凸起），调大俯角可解除遮挡限制。',
+      effect: '限制武器在特定水平方位区间内的俯仰角边界，扩大区间可放宽结构遮挡限位。',
     };
   }
 
@@ -1046,7 +1074,7 @@ function describeParam(p, domain) {
   let zhLabel = translated.slice(0, 4).join('·');
   if (!zhLabel) {
     // Derive from parent block context instead of generic "引擎参数"
-    if (pathLower.includes('turret')) zhLabel = '炮塔附属参数';
+    if (pathLower.includes('turret')) zhLabel = (domain === 'aircraft' || domain === 'helicopter') ? '转塔/云台附属参数' : '炮塔附属参数';
     else if (pathLower.includes('weapon')) zhLabel = '武器附属参数';
     else if (pathLower.includes('ammo')) zhLabel = '弹药架附属参数';
     else if (pathLower.includes('damage')) zhLabel = '毁伤模型参数';
