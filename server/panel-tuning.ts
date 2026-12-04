@@ -65,21 +65,30 @@ const TUNE_TEXT = {
     intro: '输入想要的结果，面板会反算底层参数并预览将要写入的改动。点「应用」后改动进入草稿，最后点底部的「保存并应用」。武器参数会同时写入改装件携带的武器副本（例如装上烟雾弹改件后游戏换用的那一份）。',
     apply: '应用', revert: '还原本组', stock: '原版', willWrite: '将写入', noChange: '没有改动',
     synced: '同时写入 {n} 处改装件武器副本',
+    twinSynced: '同时写入另外 {n} 门同款武器',
     applied: '已写入草稿，记得点底部的「保存并应用」。',
     reverted: '已还原本组参数（尚未保存）。',
     rounds: '发',
     mobTitle: '机动 · 传动极速', topFwd: '前进极速', topRev: '倒车极速', pw: '功重比',
     target: '目标前进极速', method: '调整方式', mMain: '主减速比（发动机参数不变）', mRpm: '发动机最高转速',
-    hp: '发动机马力', lblMain: '主减速比', lblRpm: '最高转速', lblHp: '马力', gearN: '挡', revShort: '倒',
-    mobHint: '传动极速 = 最高转速 × 主动轮周长 ÷ 总传动比，是发动机转到最高转速时的车速上限，能否跑到还取决于马力和路面。两种调整方式都会让所有挡位的速度按同一比例变化。',
+    hp: '发动机马力', rpm: '发动机最高转速', lblMain: '主减速比', lblRpm: '最高转速', lblHp: '马力', gearN: '挡', revShort: '倒',
+    rpmOverridden: '调整方式选了「发动机最高转速」，目标极速会重新反算转速，上面单独填的转速不生效；想同时定转速和极速，请改用「主减速比」。',
+    mobHint: '传动极速 = 最高转速 × 主动轮周长 ÷ 总传动比，是发动机转到最高转速时的车速上限，能否跑到还取决于马力和路面。单独改最高转速时，各挡速度按转速同比例变化；同时填了目标极速时，会在新转速下反算主减速比。',
     ammoTitle: '弹药 · ', ready: '待发弹架', autoLoader: '自动装弹机', rack: '弹架',
     slots: '{n} 个弹位', slowLoad: '装填耗时 ×{n}', readyStat: '待发弹药', capStat: '弹架总容量', bulletsStat: '总备弹',
     syncBullets: '总备弹设为弹架总容量', replDelay: '开始补弹前的延迟', replTime: '每发补弹时间',
     lblBullets: '总备弹', lblReplDelay: '补弹延迟', lblReplTime: '每发补弹时间',
     ammoHint: '待发弹药等于待发弹架（或自动装弹机）各弹位数量之和。容量会平均分到该组的每个弹位，每个弹位至少 1 发。总备弹与弹架总容量相同时，所有弹架都能装满。',
-    multiWeapon: '该触发组有多门武器，请在「常用载具参数」里分别设置备弹。',
+    multiWeapon: '该触发组有多门不同的武器，请在「常用载具参数」里分别设置备弹。',
+    twinAmmo: '{n} 门同款武器共用这个弹架，总备弹会平均分给每一门（每门 {each} 发）。',
     wepTitle: '武器 · ', speedYaw: '水平转速', speedPitch: '俯仰转速', pitchMin: '俯仰下限', pitchMax: '俯仰上限',
     stab: '稳定器工作上限', bullets: '备弹', fireRate: '射速', reload: '装填时间', rpmUnit: '发/分',
+    bulletsEach: '每门备弹', magRate: '弹夹内射速', magSize: '弹夹容量', magReload: '换弹夹时间',
+    salvoSize: '每轮导弹/火箭数', salvoRate: '一轮内发射间隔', salvoReload: '打完一轮后的装填时间', magInterval: '弹夹内射击间隔',
+    magStat: '弹夹', reloadStat: '换弹夹',
+    linked: '与另外 {n} 门同款武器联动',
+    twinTag: ' ×{n}',
+    magHint: '弹夹供弹：打完一个弹夹（bulletsCartridge 发）后要等 reloadTime 秒换弹夹，弹夹内按 shotFreq 连发。多联装导弹和火箭发射器也是同一套参数：一轮能连发几枚、打完后多久装好下一轮。',
     lblLimitsRow: '分区俯仰限位',
     ltFix: '分区俯仰限位表（limitsTable）还停留在原版范围，当前俯仰范围不会完全生效；点「应用」会一起修正。',
     bulletsMismatch: '提示：总备弹 {b} 与弹架总容量 {c} 不一致，改动容量时会按上面的勾选同步。',
@@ -88,7 +97,8 @@ const TUNE_TEXT = {
     limFix: '总备弹已经改过，但 wpcost 里每种弹链的携带上限（maxToRespawn）还是原版，装弹界面装不满，装填量低于总备弹的 20% 时游戏会拒绝出击；点「应用」会按备弹比例一起修正。',
     limitHint: '这门武器按弹箱装弹，每种弹链最多能带几箱写在 wpcost 的 maxToRespawn 里（一箱 = bulletsCartridge 发），改总备弹时会按比例一起调整；付费弹链的可购买数量 maxCount 不够时也会补齐。',
     wepHint: '改俯仰范围时，分区俯仰限位表（limitsTable）里与原版总限位相同的边界会一起改，避开车体的更严格限位保持不变。',
-    sharedNote: '射速和装填时间写在共享武器文件里，会影响装备同款武器的所有载具。',
+    sharedNote: '射速、装填时间和弹夹容量写在本车的武器挂载块里（覆盖武器文件的数值），只影响这辆车。',
+    linkHint: '同款武器（触发组、武器文件和原版参数都相同）默认联动，改一次就写入每一门；取消勾选后分成单独的卡片。',
     waterTitle: '水上 · 喷水推进', jetsStat: '推进器', perMassStat: '单位质量推力', speedStat: '水上速度估算', speedStatSub: '相对原版（按阻力 ∝ 速度²）',
     thrustEach: '每台推力', jetY: '推力作用高度（Y）', cogY: '重心', none: '无',
     hullCoeff: '车体水阻系数', cdCoeff: '浮力球阻力系数', globalDefault: '默认', accelSub: '决定入水加速快慢',
@@ -101,21 +111,30 @@ const TUNE_TEXT = {
     intro: 'Type the result you want; the panel derives the underlying parameters and previews every write. "Apply" puts the changes into the draft, then use "Save & Apply" at the bottom. Weapon edits are also written into the weapon copies carried by modifications (e.g. the set the game switches to when the smoke-grenade modification is installed).',
     apply: 'Apply', revert: 'Revert group', stock: 'Stock', willWrite: 'Will write', noChange: 'No changes',
     synced: 'also written to {n} modification weapon copies',
+    twinSynced: 'also written to {n} more identical weapons',
     applied: 'Added to the draft. Remember to click "Save & Apply".',
     reverted: 'Group reverted (not saved yet).',
     rounds: 'rds',
     mobTitle: 'Mobility · Gearbox Top Speed', topFwd: 'Forward', topRev: 'Reverse', pw: 'Power/weight',
     target: 'Target forward speed', method: 'Adjust via', mMain: 'Final drive ratio (engine unchanged)', mRpm: 'Engine max RPM',
-    hp: 'Engine horsepower', lblMain: 'Final drive', lblRpm: 'Max RPM', lblHp: 'Horsepower', gearN: '', revShort: 'R',
-    mobHint: 'Gearbox top speed = max RPM x drive sprocket circumference / total gear ratio: the speed cap at max RPM. Whether the vehicle reaches it also depends on power and terrain. Both methods scale every gear by the same factor.',
+    hp: 'Engine horsepower', rpm: 'Engine max RPM', lblMain: 'Final drive', lblRpm: 'Max RPM', lblHp: 'Horsepower', gearN: '', revShort: 'R',
+    rpmOverridden: '"Adjust via" is set to engine RPM, so the target speed recomputes the RPM and the RPM typed above is ignored; to set both RPM and top speed, adjust via the final drive.',
+    mobHint: 'Gearbox top speed = max RPM x drive sprocket circumference / total gear ratio: the speed cap at max RPM. Whether the vehicle reaches it also depends on power and terrain. Changing only the max RPM scales every gear with it; with a target speed as well, the final drive is derived at the new RPM.',
     ammoTitle: 'Ammo · ', ready: 'Ready rack', autoLoader: 'Autoloader', rack: 'Rack',
     slots: '{n} slots', slowLoad: 'loading x{n}', readyStat: 'Ready rounds', capStat: 'Rack capacity', bulletsStat: 'Total ammo',
     syncBullets: 'Set total ammo to rack capacity', replDelay: 'Delay before refilling', replTime: 'Refill time per round',
     lblBullets: 'Total ammo', lblReplDelay: 'Refill delay', lblReplTime: 'Refill time',
     ammoHint: 'Ready rounds are the sum of the ready-rack (or autoloader) slots. Capacity is spread evenly over the slots of a group, at least 1 round per slot. With total ammo equal to rack capacity every rack is filled.',
-    multiWeapon: 'Several weapons share this trigger; set their ammo separately in "Common Vehicle Params".',
+    multiWeapon: 'Several different weapons share this trigger; set their ammo separately in "Common Vehicle Params".',
+    twinAmmo: '{n} identical weapons share this rack; total ammo is split evenly ({each} each).',
     wepTitle: 'Weapon · ', speedYaw: 'Traverse speed', speedPitch: 'Elevation speed', pitchMin: 'Min elevation', pitchMax: 'Max elevation',
     stab: 'Stabilizer speed limit', bullets: 'Ammo', fireRate: 'Rate of fire', reload: 'Reload time', rpmUnit: 'rpm',
+    bulletsEach: 'Ammo per weapon', magRate: 'Rate within magazine', magSize: 'Magazine size', magReload: 'Magazine reload',
+    salvoSize: 'Missiles/rockets per load', salvoRate: 'Interval within a load', salvoReload: 'Reload after a load', magInterval: 'Interval within magazine',
+    magStat: 'Magazine', reloadStat: 'Mag reload',
+    linked: 'Linked with {n} identical weapons',
+    twinTag: ' x{n}',
+    magHint: 'Magazine feed: after a magazine (bulletsCartridge rounds) is empty the weapon waits reloadTime seconds; within a magazine it fires at shotFreq. Multi-tube missile and rocket launchers use the same parameters: how many shots per load and how long until the next load is ready.',
     lblLimitsRow: 'Sector limit',
     ltFix: 'The per-sector limitsTable still has the stock range, so the current elevation range is not fully in effect; "Apply" fixes it as well.',
     bulletsMismatch: 'Note: total ammo {b} differs from rack capacity {c}; it is synced (if ticked) when a capacity changes.',
@@ -124,7 +143,8 @@ const TUNE_TEXT = {
     limFix: 'Total ammo was changed but the per-belt limits in wpcost (maxToRespawn) are still stock, so the loadout cannot be filled and the game refuses to start with less than 20% of the total loaded; "Apply" scales them with the ammo.',
     limitHint: 'This weapon is loaded by the box: how many boxes of each belt it may carry is wpcost maxToRespawn (one box = bulletsCartridge rounds). It is scaled together with total ammo, and maxCount (purchasable belts) of paid belts is raised when it falls short.',
     wepHint: 'When the elevation range changes, limitsTable borders equal to the stock global limits follow; tighter sectors (e.g. over the engine deck) stay as they are.',
-    sharedNote: 'Rate of fire and reload time live in the shared weapon file and affect every vehicle using that weapon.',
+    sharedNote: 'Rate of fire, reload time and magazine size are written into this vehicle\'s weapon mount (overriding the weapon file), so only this vehicle changes.',
+    linkHint: 'Identical weapons (same trigger, weapon file and stock values) are linked: one edit is written to each of them. Untick to split them into separate cards.',
     waterTitle: 'Water · Water Jets', jetsStat: 'Jets', perMassStat: 'Thrust/mass', speedStat: 'Water speed estimate', speedStatSub: 'vs stock (drag ∝ speed²)',
     thrustEach: 'Thrust per jet', jetY: 'Thrust height (Y)', cogY: 'CoG', none: 'none',
     hullCoeff: 'Hull water drag', cdCoeff: 'Float volume Cd', globalDefault: 'default', accelSub: 'sets acceleration on water',
@@ -255,6 +275,76 @@ function weaponLabel(w) {
   return [name, blk].filter(Boolean).join(' · ');
 }
 
+// --- Weapon mount helpers ----------------------------------------------------------
+// shotFreq / reloadTime / bulletsCartridge may be overridden in the vehicle's Weapon block (e.g. the ZSU-23-4
+// sets reloadTime=4 there, aircraft presets set bulletsCartridge); the weapon file holds the default.
+function mountValue(ctx, wctx, pathStr, name, stock) {
+  const own = stock ? tStock(ctx, pathStr, name) : tCur(ctx, pathStr, name);
+  if (own !== undefined) return own;
+  if (!wctx) return undefined;
+  return stock ? tStock(wctx, '', name) : tCur(wctx, '', name);
+}
+
+/**
+ * Write a mount parameter on every linked weapon (and its modification copies). When the value equals the
+ * weapon-file default and the mount had no stock override, the override is removed instead of duplicated.
+ */
+function mountChanges(ctx, wctx, members, name, type, value, label) {
+  const out = [];
+  const fileValue = wctx ? tCur(wctx, '', name) : undefined;
+  const fromText = fmtVal(mountValue(ctx, wctx, members[0].pathStr, name, false));
+  members.forEach((m, i) => {
+    // Overrides are usually absent from stock blocks, so modification copies get them whether or not they have the key
+    const paths = [m.pathStr, ...ctx.weapons.mirrorPaths(m.pathStr)];
+    paths.forEach((pathStr, j) => {
+      const stockOwn = tStock(ctx, pathStr, name);
+      const unset = stockOwn === undefined && fileValue !== undefined && nearlyEqual(value, fileValue);
+      out.push({ ctx, pathStr, name, type, value, label, unset, fromText, copy: j > 0, twin: i > 0 });
+    });
+  });
+  return out;
+}
+
+/** Same change on every linked weapon block (plus copies); weapons after the first are flagged as twins. */
+function linkedChanges(ctx, members, sub, name, type, value, label) {
+  const out = [];
+  members.forEach((m, i) => {
+    for (const c of syncedChanges(ctx, m.pathStr + sub, name, type, value, label)) out.push(i > 0 ? { ...c, twin: true } : c);
+  });
+  return out;
+}
+
+const tuneUnlinked = new Set();
+let tuneUnlinkedVeh = '';
+const TWIN_SIG = [['', 'speedYaw'], ['', 'speedPitch'], ['/limits', 'yaw'], ['/limits', 'pitch'], ['', 'bullets'], ['', 'shotFreq'],
+  ['', 'reloadTime'], ['', 'bulletsCartridge'], ['/gunStabilizer', 'horizontalSpeedLimitKPH'], ['/gunStabilizer', 'verticalSpeedLimitKPH']];
+
+/**
+ * Group identical main weapons (same trigger, weapon file and stock values of every tuned parameter, e.g. the
+ * Gepard's two 35 mm guns or the ZSU-23-4's four 23 mm guns) so one card edits all of them. Groups the
+ * player unlinked are returned as single-member groups.
+ */
+function weaponGroups(ctx) {
+  const byKey = new Map();
+  const groups = [];
+  for (const w of ctx.weapons.mains) {
+    if (/dummy/.test(w.blk)) continue;
+    const sig = w.trigger.toLowerCase() + '|' + w.blk + '|' + TWIN_SIG.map(([sub, n]) => JSON.stringify(tStock(ctx, w.pathStr + sub, n))).join('|');
+    let g = byKey.get(sig);
+    if (!g) { g = { id: w.pathStr, members: [] }; byKey.set(sig, g); groups.push(g); }
+    g.members.push(w);
+  }
+  const out = [];
+  for (const g of groups) {
+    if (g.members.length > 1 && tuneUnlinked.has(g.id)) {
+      for (const m of g.members) out.push({ id: g.id, members: [m], size: g.members.length, split: true });
+    } else {
+      out.push({ id: g.id, members: g.members, size: g.members.length, split: false });
+    }
+  }
+  return out;
+}
+
 // --- Card: gearbox top speed ------------------------------------------------
 function mobilityCard(ctx) {
   const E = 'VehiclePhys/engine', M = 'VehiclePhys/mechanics', G = 'VehiclePhys/mechanics/gearRatios';
@@ -287,6 +377,8 @@ function mobilityCard(ctx) {
       options: hasMain ? [['main', tt('mMain')], ['rpm', tt('mRpm')]] : [['rpm', tt('mRpm')]],
     },
   ];
+  const minRpm = tNum(tCur(ctx, E, 'minRPM'));
+  fields.push({ key: 'rpm', label: tt('rpm') + ' maxRPM', unit: 'rpm', value: fmt(rpm, 1), stock: fmt(tNum(tStock(ctx, E, 'maxRPM')), 1), step: 100, min: minRpm > 0 ? minRpm + 1 : 1 });
   if (Number.isFinite(hp)) fields.push({ key: 'hp', label: tt('hp'), unit: 'hp', value: fmt(hp, 1), stock: fmt(tNum(tStock(ctx, E, 'horsePowers')), 1), step: 10, min: 1 });
 
   return {
@@ -303,18 +395,24 @@ function mobilityCard(ctx) {
     hint: tt('mobHint'),
     compute(st) {
       const changes = [];
+      const notes = [];
       const edited = editedFn(fields, st);
       const target = tNum(st.target);
-      let newRpm = rpm, newMain = main;
-      if (edited('target') && target > 0 && Math.abs(target - topF) >= 0.05) {
+      const rpmIn = tNum(st.rpm);
+      // Engine RPM on its own scales every gear; a target speed on top of it is reached through the final drive
+      let newRpm = edited('rpm') && rpmIn > 0 && !(minRpm > 0 && rpmIn <= minRpm) ? rpmIn : rpm;
+      let newMain = main;
+      const topAt = speedAt(newRpm, main, fwd[fwd.length - 1]);
+      if (edited('target') && target > 0 && Math.abs(target - topAt) >= 0.05) {
         if (st.method === 'rpm' || !hasMain) {
+          if (newRpm !== rpm) notes.push(tt('rpmOverridden'));
           newRpm = roundTo(rpm * target / topF, 1);
-          changes.push({ ctx, pathStr: E, name: 'maxRPM', type: 'real', value: newRpm, label: tt('lblRpm') + ' maxRPM' });
         } else {
-          newMain = roundTo(main * topF / target, 4);
-          changes.push({ ctx, pathStr: M, name: 'mainGearRatio', type: 'real', value: newMain, label: tt('lblMain') + ' mainGearRatio' });
+          newMain = roundTo(main * topAt / target, 4);
         }
       }
+      if (newRpm !== rpm) changes.push({ ctx, pathStr: E, name: 'maxRPM', type: 'real', value: newRpm, label: tt('lblRpm') + ' maxRPM' });
+      if (newMain !== main) changes.push({ ctx, pathStr: M, name: 'mainGearRatio', type: 'real', value: newMain, label: tt('lblMain') + ' mainGearRatio' });
       const newHp = tNum(st.hp);
       if (edited('hp') && newHp > 0 && Number.isFinite(hp) && !nearlyEqual(newHp, hp)) {
         changes.push({ ctx, pathStr: E, name: 'horsePowers', type: 'real', value: newHp, label: tt('lblHp') + ' horsePowers' });
@@ -326,7 +424,7 @@ function mobilityCard(ctx) {
       };
       const gears = fwd.map((g, i) => cell((i + 1) + tt('gearN'), g));
       if (rev.length) gears.push(cell(tt('revShort'), rev[rev.length - 1]));
-      return { changes, extra: '<div class="gear-row">' + gears.join('') + '</div>' };
+      return { changes, notes, extra: '<div class="gear-row">' + gears.join('') + '</div>' };
     },
   };
 }
@@ -362,10 +460,8 @@ function bulletLimitInfo(ctx, wpctx, weapon, wctx) {
   }
   if (sets.length === 0) return null;
   // Steps of the loadout slider: the Weapon block may override the weapon file's bulletsCartridge
-  const unitCart = tNum(tCur(ctx, weapon.pathStr, 'bulletsCartridge'));
-  const fileCart = tNum(tCur(wctx, '', 'bulletsCartridge'));
-  const cart = unitCart > 0 ? unitCart : fileCart > 0 ? fileCart : 1;
-  return { wpctx, sets, cart };
+  const cartOf = (stock) => { const v = tNum(mountValue(ctx, wctx, weapon.pathStr, 'bulletsCartridge', stock)); return v > 0 ? v : 1; };
+  return { wpctx, sets, stockCart: cartOf(true), cart: cartOf(false) };
 }
 
 function bulletLimitKeys(info) {
@@ -379,11 +475,12 @@ function bulletLimitKeys(info) {
 }
 
 /** Scale maxToRespawn by the change in boxes and keep maxCount (belts that can be bought) at least as large. */
-function bulletLimitChanges(info, stockBullets, bullets) {
+function bulletLimitChanges(info, stockBullets, bullets, newCart) {
   const out = { changes: [], lines: [], outdated: false };
   if (!info || !(stockBullets > 0) || !(bullets > 0)) return out;
-  const { wpctx, sets, cart } = info;
-  const stockSteps = Math.max(1, Math.ceil(stockBullets / cart));
+  const { wpctx, sets } = info;
+  const cart = newCart > 0 ? newCart : info.cart;
+  const stockSteps = Math.max(1, Math.ceil(stockBullets / info.stockCart));
   const steps = Math.max(1, Math.ceil(bullets / cart));
   let nMax = 0, nCount = 0, maxFrom, maxTo, countFrom, countTo;
   for (const s of sets) {
@@ -427,7 +524,11 @@ function ammoCards(ctx, weaponCtxByBlk, wpctx) {
     const groups = [...groupMap.values()].sort((a, b) => a.index - b.index);
     const trigger = String(tCur(ctx, S, 'weaponTrigger') || '');
     const mains = ctx.weapons.mains.filter((w) => trigger && w.trigger.toLowerCase() === trigger.toLowerCase());
-    const weapon = mains.length === 1 && tStock(ctx, mains[0].pathStr, 'bullets') !== undefined ? mains[0] : null;
+    // Identical guns on one rack (Gepard x2, ZSU-23-4 x4): the rack holds the sum of their ammo, split evenly
+    const sameGuns = mains.length > 1 && mains.every((m) => m.blk === mains[0].blk
+      && tStock(ctx, m.pathStr, 'bullets') === tStock(ctx, mains[0].pathStr, 'bullets'));
+    const guns = (mains.length === 1 || sameGuns) && tStock(ctx, mains[0].pathStr, 'bullets') !== undefined ? mains : [];
+    const weapon = guns[0] || null;
     let rackNo = 0;
     for (const g of groups) {
       g.auto = tCur(ctx, g.path, 'autoLoad') === true;
@@ -441,9 +542,11 @@ function ammoCards(ctx, weaponCtxByBlk, wpctx) {
     const hasReady = groups.some((g) => g.ready);
     const readyNow = groups.filter((g) => g.ready).reduce((acc, g) => acc + g.cur, 0);
     const capNow = groups.reduce((acc, g) => acc + g.cur, 0);
-    const bulletsNow = weapon ? tNum(tCur(ctx, weapon.pathStr, 'bullets')) : NaN;
-    const bulletsStock = weapon ? tNum(tStock(ctx, weapon.pathStr, 'bullets')) : NaN;
+    const perGunNow = weapon ? tNum(tCur(ctx, weapon.pathStr, 'bullets')) : NaN;
+    const bulletsNow = weapon ? guns.reduce((acc, g) => acc + tNum(tCur(ctx, g.pathStr, 'bullets')), 0) : NaN;
+    const perGunStock = weapon ? tNum(tStock(ctx, weapon.pathStr, 'bullets')) : NaN;
     const limits = weapon ? bulletLimitInfo(ctx, wpctx, weapon, weapon.blk ? weaponCtxByBlk.get(weapon.blk) : null) : null;
+    const splitTotal = (total) => guns.map((_, i) => Math.floor(total / guns.length) + (i < total % guns.length ? 1 : 0));
 
     const fields = groups.map((g, i) => ({
       key: 'cap' + i,
@@ -463,29 +566,33 @@ function ammoCards(ctx, weaponCtxByBlk, wpctx) {
 
     const keys = [];
     for (const g of groups) for (const s of g.slots) keys.push({ ctx, pathStr: s.pathStr, name: 'count' });
-    if (weapon) keys.push(...changeKeys(syncedChanges(ctx, weapon.pathStr, 'bullets', 'int', 0, '')));
+    if (weapon) keys.push(...changeKeys(linkedChanges(ctx, guns, '', 'bullets', 'int', 0, '')));
     for (const [n] of replNames) keys.push({ ctx, pathStr: S, name: n });
     keys.push(...bulletLimitKeys(limits));
 
     const stats = [];
     if (hasReady) stats.push([tt('readyStat'), String(readyNow), '']);
     stats.push([tt('capStat'), String(capNow), '']);
-    if (weapon) stats.push([tt('bulletsStat'), fmt(bulletsNow, 0), '']);
+    if (weapon) stats.push([tt('bulletsStat'), fmt(bulletsNow, 0), guns.length > 1 ? guns.length + ' × ' + fmt(perGunNow, 0) : '']);
 
     cards.push({
       id: 'ammo:' + S,
-      title: tt('ammoTitle') + (weapon ? weaponLabel(weapon) : trigger || S.split('/').pop()),
+      title: tt('ammoTitle') + (weapon ? weaponLabel(weapon) + (guns.length > 1 ? tt('twinTag', { n: guns.length }) : '') : trigger || S.split('/').pop()),
       sub: S,
       stats,
       fields,
       keys,
-      hint: tt('ammoHint') + (mains.length > 1 ? ' ' + tt('multiWeapon') : '') + (limits ? ' ' + tt('limitHint') : ''),
+      twinCount: guns.length - 1,
+      hint: tt('ammoHint')
+        + (mains.length > 1 && !sameGuns ? ' ' + tt('multiWeapon') : '')
+        + (guns.length > 1 ? ' ' + tt('twinAmmo', { n: guns.length, each: fmt(perGunNow, 0) }) : '')
+        + (limits ? ' ' + tt('limitHint') : ''),
       compute(st) {
         const changes = [];
         const lines = [];
         const notes = [];
         let total = 0;
-        let finalBullets = bulletsNow;
+        let finalBullets = perGunNow;
         groups.forEach((g, i) => {
           let target = Math.round(tNum(st['cap' + i]));
           if (!Number.isFinite(target)) target = g.cur;
@@ -502,17 +609,22 @@ function ammoCards(ctx, weaponCtxByBlk, wpctx) {
         });
         // Only follow the capacity when the player actually changed it, so opening the card never proposes writes
         if (weapon && st.sync && total !== capNow) {
-          changes.push(...syncedChanges(ctx, weapon.pathStr, 'bullets', 'int', total, tt('lblBullets') + ' bullets'));
-          finalBullets = total;
+          const each = splitTotal(total);
+          const label = (guns.length > 1 ? tt('bulletsEach') : tt('lblBullets')) + ' bullets';
+          guns.forEach((g, i) => {
+            for (const c of syncedChanges(ctx, g.pathStr, 'bullets', 'int', each[i], label)) changes.push(i > 0 ? { ...c, twin: true } : c);
+          });
+          finalBullets = each[0];
         } else if (weapon && Number.isFinite(bulletsNow) && bulletsNow !== capNow) {
           notes.push(tt('bulletsMismatch', { b: bulletsNow, c: capNow }));
         }
         if (limits) {
-          const lim = bulletLimitChanges(limits, bulletsStock, finalBullets);
+          // The loadout counts boxes per gun (identical guns are merged), so the per-gun ammo sets the limit
+          const lim = bulletLimitChanges(limits, perGunStock, finalBullets);
           changes.push(...lim.changes);
           lines.push(...lim.lines);
           // An earlier bullets edit (here or in another tab) left the wpcost limits behind
-          if (lim.outdated && finalBullets === bulletsNow) notes.push(tt('limFix'));
+          if (lim.outdated && finalBullets === perGunNow) notes.push(tt('limFix'));
         }
         const edited = editedFn(fields, st);
         for (const [n, , lblKey] of replNames) {
@@ -529,9 +641,10 @@ function ammoCards(ctx, weaponCtxByBlk, wpctx) {
 // --- Card: per-weapon turret, stabilizer, ammo and rate of fire ---------------
 function weaponCards(ctx, weaponCtxByBlk, stowageTriggers, wpctx) {
   const cards = [];
-  for (const w of ctx.weapons.mains) {
-    // dummy_weapon entries only drive commander sights / optics, there is nothing to tune
-    if (/dummy/.test(w.blk)) continue;
+  // dummy_weapon entries only drive commander sights / optics and are left out by weaponGroups
+  for (const grp of weaponGroups(ctx)) {
+    const members = grp.members;
+    const w = members[0];
     const P = w.pathStr;
     const has = (path, name) => tStock(ctx, path, name) !== undefined;
     const yawLim = tStock(ctx, P + '/limits', 'yaw');
@@ -551,18 +664,41 @@ function weaponCards(ctx, weaponCtxByBlk, stowageTriggers, wpctx) {
     const stabNames = ['horizontalSpeedLimitKPH', 'verticalSpeedLimitKPH'].filter((n) => has(SB, n));
     if (stabNames.length) fields.push({ key: 'stab', label: tt('stab'), unit: 'km/h', value: fmt(tNum(tCur(ctx, SB, stabNames[0])), 1), stock: fmt(tNum(tStock(ctx, SB, stabNames[0])), 1), step: 5, min: 0 });
     const ownBullets = !stowageTriggers.has(w.trigger.toLowerCase()) && has(P, 'bullets');
-    if (ownBullets) fields.push({ key: 'bullets', label: tt('bullets'), unit: tt('rounds'), value: fmt(tNum(tCur(ctx, P, 'bullets')), 0), stock: fmt(tNum(tStock(ctx, P, 'bullets')), 0), step: 1, min: 0 });
+    if (ownBullets) fields.push({ key: 'bullets', label: members.length > 1 ? tt('bulletsEach') : tt('bullets'), unit: tt('rounds'), value: fmt(tNum(tCur(ctx, P, 'bullets')), 0), stock: fmt(tNum(tStock(ctx, P, 'bullets')), 0), step: 1, min: 0 });
     const wctx = w.blk ? weaponCtxByBlk.get(w.blk) : null;
-    const limits = ownBullets ? bulletLimitInfo(ctx, wpctx, w, wctx) : null;
-    let rateKind = '';
-    if (wctx && tStock(wctx, '', 'shotFreq') !== undefined) rateKind = 'shotFreq';
-    else if (wctx && tStock(wctx, '', 'reloadTime') !== undefined) rateKind = 'reloadTime';
-    if (rateKind === 'shotFreq') fields.push({ key: 'rate', label: tt('fireRate'), unit: tt('rpmUnit'), value: fmt(tNum(tCur(wctx, '', 'shotFreq')) * 60, 1), stock: fmt(tNum(tStock(wctx, '', 'shotFreq')) * 60, 1), step: 10, min: 1 });
-    if (rateKind === 'reloadTime') fields.push({ key: 'rate', label: tt('reload'), unit: 's', value: fmt(tNum(tCur(wctx, '', 'reloadTime')), 3), stock: fmt(tNum(tStock(wctx, '', 'reloadTime')), 3), step: 0.1, min: 0.01 });
-    if (fields.length === 0) continue;
+    const limits = bulletLimitInfo(ctx, wpctx, w, wctx);
 
-    const LT = P + '/limitsTable';
-    const ltRows = hasPitch ? ctx.file.params.filter((p) => p.pathStr === LT && Array.isArray(p.value) && p.value.length === 4) : [];
+    // Fire control lives in the weapon file and may be overridden on this mount. Single-shot guns only have
+    // shotFreq (0.2 = 5 s reload); magazines and multi-tube launchers add bulletsCartridge (rounds per load)
+    // and reloadTime (time to reload once the load is empty).
+    const mv = (n, stock) => tNum(mountValue(ctx, wctx, P, n, stock));
+    const freqStock = mv('shotFreq', true), cartStock = mv('bulletsCartridge', true), reloadStock = mv('reloadTime', true);
+    const isLauncher = Boolean(wctx && wctx.file.params.some((p) => /(^|\/)rocket(\/|$)/.test(p.pathStr || '')));
+    const magazine = cartStock > 1 && reloadStock >= 0;
+    const fire = [];
+    if (freqStock > 0) {
+      const asInterval = isLauncher || freqStock <= 1;
+      const label = asInterval
+        ? (magazine ? (isLauncher ? tt('salvoRate') : tt('magInterval')) : tt('reload'))
+        : (magazine ? tt('magRate') : tt('fireRate'));
+      fire.push(asInterval
+        ? { key: 'rate', name: 'shotFreq', type: 'real', label, unit: 's', d: 3, show: (f) => 1 / f, toBlk: (v) => roundTo(1 / v, 6), step: 0.1, min: 0.01 }
+        : { key: 'rate', name: 'shotFreq', type: 'real', label, unit: tt('rpmUnit'), d: 1, show: (f) => f * 60, toBlk: (v) => roundTo(v / 60, 4), step: 10, min: 1 });
+    }
+    if (magazine) {
+      fire.push({ key: 'magSize', name: 'bulletsCartridge', type: 'int', label: isLauncher ? tt('salvoSize') : tt('magSize'), unit: tt('rounds'), d: 0, show: (x) => x, toBlk: (v) => Math.max(1, Math.round(v)), step: 1, min: 1 });
+      fire.push({ key: 'magReload', name: 'reloadTime', type: 'real', label: isLauncher ? tt('salvoReload') : tt('magReload'), unit: 's', d: 3, show: (x) => x, toBlk: (v) => v, step: 0.5, min: 0 });
+    } else if (!(freqStock > 0) && reloadStock > 0) {
+      fire.push({ key: 'rate', name: 'reloadTime', type: 'real', label: tt('reload'), unit: 's', d: 3, show: (x) => x, toBlk: (v) => v, step: 0.1, min: 0.01 });
+    }
+    for (const f of fire) {
+      fields.push({ key: f.key, label: f.label, unit: f.unit, value: fmt(f.show(mv(f.name, false)), f.d), stock: fmt(f.show(mv(f.name, true)), f.d), step: f.step, min: f.min });
+    }
+    if (fields.length === 0) continue;
+    if (grp.size > 1) fields.push({ key: 'link', label: tt('linked', { n: grp.size - 1 }), type: 'check', value: !grp.split });
+
+    const ltRowsOf = (m) => (hasPitch ? ctx.file.params.filter((p) => p.pathStr === m.pathStr + '/limitsTable' && Array.isArray(p.value) && p.value.length === 4) : []);
+    const ltRows = ltRowsOf(w);
 
     const compute = (st, force) => {
       const changes = [];
@@ -571,58 +707,88 @@ function weaponCards(ctx, weaponCtxByBlk, stowageTriggers, wpctx) {
       const num = (k) => tNum(st[k]);
       const edited = editedFn(fields, st, force);
       const hasField = (k) => fields.some((f) => f.key === k);
-      if (hasField('speedYaw') && edited('speedYaw') && num('speedYaw') >= 0) changes.push(...syncedChanges(ctx, P, 'speedYaw', 'real', num('speedYaw'), tt('speedYaw') + ' speedYaw'));
-      if (hasField('speedPitch') && edited('speedPitch') && num('speedPitch') >= 0) changes.push(...syncedChanges(ctx, P, 'speedPitch', 'real', num('speedPitch'), tt('speedPitch') + ' speedPitch'));
-      // Untouched pitch fields keep the exact current values, so the limitsTable check below still runs on open
-      const lo = hasPitch && edited('pitchMin') ? num('pitchMin') : hasPitch ? Number(pitchCur[0]) : NaN;
-      const hi = hasPitch && edited('pitchMax') ? num('pitchMax') : hasPitch ? Number(pitchCur[1]) : NaN;
-      if (hasPitch && Number.isFinite(lo) && Number.isFinite(hi) && lo < hi) {
-        changes.push(...syncedChanges(ctx, P + '/limits', 'pitch', 'point2', [lo, hi], tt('pitchMin') + '/' + tt('pitchMax') + ' limits/pitch'));
-        let rowsOutdated = false;
-        for (const row of ltRows) {
-          const cur = (tCur(ctx, LT, row.name) || row.value).map(Number);
-          const next = [cur[0], cur[1],
-            Number(row.value[2]) === Number(pitchStock[0]) ? lo : cur[2],
-            Number(row.value[3]) === Number(pitchStock[1]) ? hi : cur[3]];
-          if (!nearlyEqual(next, cur)) rowsOutdated = true;
-          changes.push(...syncedChanges(ctx, LT, row.name, 'point4', next, tt('lblLimitsRow') + ' ' + row.name));
-        }
+      if (hasField('speedYaw') && edited('speedYaw') && num('speedYaw') >= 0) changes.push(...linkedChanges(ctx, members, '', 'speedYaw', 'real', num('speedYaw'), tt('speedYaw') + ' speedYaw'));
+      if (hasField('speedPitch') && edited('speedPitch') && num('speedPitch') >= 0) changes.push(...linkedChanges(ctx, members, '', 'speedPitch', 'real', num('speedPitch'), tt('speedPitch') + ' speedPitch'));
+      if (hasPitch) {
+        let rowsOutdated = false, anyEdit = false;
+        members.forEach((m, mi) => {
+          // Untouched pitch fields keep each weapon's exact current values, so the limitsTable check still runs on open
+          const curM = tCur(ctx, m.pathStr + '/limits', 'pitch');
+          if (!Array.isArray(curM) || curM.length !== 2) return;
+          const lo = edited('pitchMin') ? num('pitchMin') : Number(curM[0]);
+          const hi = edited('pitchMax') ? num('pitchMax') : Number(curM[1]);
+          if (!(Number.isFinite(lo) && Number.isFinite(hi) && lo < hi)) return;
+          if (!nearlyEqual(lo, Number(curM[0])) || !nearlyEqual(hi, Number(curM[1]))) anyEdit = true;
+          const tag = (c) => (mi > 0 ? { ...c, twin: true } : c);
+          changes.push(...syncedChanges(ctx, m.pathStr + '/limits', 'pitch', 'point2', [lo, hi], tt('pitchMin') + '/' + tt('pitchMax') + ' limits/pitch').map(tag));
+          const LT = m.pathStr + '/limitsTable';
+          for (const row of ltRowsOf(m)) {
+            const cur = (tCur(ctx, LT, row.name) || row.value).map(Number);
+            const next = [cur[0], cur[1],
+              Number(row.value[2]) === Number(pitchStock[0]) ? lo : cur[2],
+              Number(row.value[3]) === Number(pitchStock[1]) ? hi : cur[3]];
+            if (!nearlyEqual(next, cur)) rowsOutdated = true;
+            changes.push(...syncedChanges(ctx, LT, row.name, 'point4', next, tt('lblLimitsRow') + ' ' + row.name).map(tag));
+          }
+        });
         // An older edit changed limits/pitch but left limitsTable at stock: say why rows show up unasked
-        const untouched = nearlyEqual(lo, Number(pitchCur[0])) && nearlyEqual(hi, Number(pitchCur[1]));
-        if (untouched && rowsOutdated) notes.push(tt('ltFix'));
+        if (!anyEdit && rowsOutdated) notes.push(tt('ltFix'));
       }
-      if (stabNames.length && edited('stab') && num('stab') >= 0) for (const n of stabNames) changes.push(...syncedChanges(ctx, SB, n, 'real', num('stab'), tt('stab') + ' ' + n));
+      if (stabNames.length && edited('stab') && num('stab') >= 0) for (const n of stabNames) changes.push(...linkedChanges(ctx, members, '/gunStabilizer', n, 'real', num('stab'), tt('stab') + ' ' + n));
       const bulletsEdited = ownBullets && edited('bullets') && num('bullets') >= 0;
-      if (bulletsEdited) changes.push(...syncedChanges(ctx, P, 'bullets', 'int', Math.round(num('bullets')), tt('bullets') + ' bullets'));
-      if (limits) {
+      if (bulletsEdited) changes.push(...linkedChanges(ctx, members, '', 'bullets', 'int', Math.round(num('bullets')), (members.length > 1 ? tt('bulletsEach') : tt('bullets')) + ' bullets'));
+      let newCart = NaN;
+      for (const f of fire) {
+        const v = num(f.key);
+        if (!edited(f.key) || !(v >= f.min) || (f.min === 0 && v < 0)) continue;
+        const blkValue = f.toBlk(v);
+        if (f.name === 'bulletsCartridge') newCart = blkValue;
+        changes.push(...mountChanges(ctx, wctx, members, f.name, f.type, blkValue, f.label + ' ' + f.name + (f.unit === tt('rpmUnit') ? ' (' + fmt(v, 1) + ' ' + f.unit + ')' : '')));
+      }
+      // Belt limits follow this card when it owns the ammo, or when the magazine size changes the box count
+      if (limits && (ownBullets || newCart > 0)) {
         const bulletsNow = tNum(tCur(ctx, P, 'bullets'));
         const finalBullets = bulletsEdited ? Math.round(num('bullets')) : bulletsNow;
-        const lim = bulletLimitChanges(limits, tNum(tStock(ctx, P, 'bullets')), finalBullets);
+        const lim = bulletLimitChanges(limits, tNum(tStock(ctx, P, 'bullets')), finalBullets, newCart);
         changes.push(...lim.changes);
         lines.push(...lim.lines);
-        if (lim.outdated && finalBullets === bulletsNow) notes.push(tt('limFix'));
+        if (lim.outdated && !bulletsEdited && !(newCart > 0)) notes.push(tt('limFix'));
       }
-      if (rateKind === 'shotFreq' && edited('rate') && num('rate') > 0) changes.push({ ctx: wctx, pathStr: '', name: 'shotFreq', type: 'real', value: roundTo(num('rate') / 60, 4), label: tt('fireRate') + ' shotFreq (' + fmt(num('rate'), 1) + ' ' + tt('rpmUnit') + ')' });
-      if (rateKind === 'reloadTime' && edited('rate') && num('rate') > 0) changes.push({ ctx: wctx, pathStr: '', name: 'reloadTime', type: 'real', value: num('rate'), label: tt('reload') + ' reloadTime' });
       return { changes, lines, notes };
     };
 
     const allState = {};
     for (const f of fields) allState[f.key] = f.value;
     const keys = changeKeys(compute(allState, true).changes);
+    // Earlier versions wrote fire-control edits into the shared weapon file: keep them revertable here
+    if (wctx) for (const f of fire) keys.push({ ctx: wctx, pathStr: '', name: f.name });
     const stats = [];
     if (has(P, 'speedYaw') && !fixed) stats.push([tt('speedYaw'), fmt(tNum(tCur(ctx, P, 'speedYaw')), 1) + ' °/s', '']);
-    if (rateKind === 'shotFreq') stats.push([tt('fireRate'), fmt(tNum(tCur(wctx, '', 'shotFreq')) * 60, 0) + ' ' + tt('rpmUnit'), '']);
-    if (rateKind === 'reloadTime') stats.push([tt('reload'), fmt(tNum(tCur(wctx, '', 'reloadTime')), 2) + ' s', '']);
+    for (const f of fire) {
+      const label = f.name === 'bulletsCartridge' ? tt('magStat') : f.name === 'reloadTime' && magazine ? tt('reloadStat') : f.label;
+      stats.push([label, fmt(f.show(mv(f.name, false)), f.unit === tt('rpmUnit') || f.d === 0 ? 0 : 2) + ' ' + f.unit, '']);
+    }
 
+    const linked = members.length > 1;
     cards.push({
-      id: 'weapon:' + P,
-      title: tt('wepTitle') + weaponLabel(w),
-      sub: P,
-      stats,
+      id: (grp.split ? 'weapon1:' : 'weapon:') + P,
+      title: tt('wepTitle') + weaponLabel(w) + (linked ? tt('twinTag', { n: members.length }) : ''),
+      sub: linked ? members.map((m) => m.pathStr.split('/').pop()).join(' + ') : P,
+      stats: stats.slice(0, 4),
       fields,
       keys,
-      hint: [hasPitch && ltRows.length ? tt('wepHint') : '', rateKind ? tt('sharedNote') : '', limits ? tt('limitHint') : ''].filter(Boolean).join(' '),
+      twinCount: members.length - 1,
+      onToggle: grp.size > 1 ? (on) => {
+        if (on) tuneUnlinked.delete(grp.id); else tuneUnlinked.add(grp.id);
+        renderTuningView();
+      } : null,
+      hint: [
+        hasPitch && ltRows.length ? tt('wepHint') : '',
+        magazine ? tt('magHint') : '',
+        fire.length ? tt('sharedNote') : '',
+        limits && (ownBullets || magazine) ? tt('limitHint') : '',
+        grp.size > 1 ? tt('linkHint') : '',
+      ].filter(Boolean).join(' '),
       compute,
     });
   }
@@ -767,13 +933,15 @@ function tunePreviewHtml(card) {
   const eff = effectiveTuneChanges(res.changes);
   const lines = [...(res.lines || [])];
   for (const c of eff) {
-    if (c.silent || c.copy) continue;
-    lines.push(c.label + ': ' + (c.fromText || fmtVal(tCur(c.ctx, c.pathStr, c.name))) + ' → ' + (c.unset ? tt('none') : fmtVal(c.value)));
+    if (c.silent || c.copy || c.twin) continue;
+    // Mount overrides that fall back to the weapon-file value carry that value, other unsets clear the parameter
+    lines.push(c.label + ': ' + (c.fromText || fmtVal(tCur(c.ctx, c.pathStr, c.name))) + ' → ' + (c.unset && c.value === undefined ? tt('none') : fmtVal(c.value)));
   }
-  const copies = eff.filter((c) => c.copy).length;
+  const copies = eff.filter((c) => c.copy && !c.twin).length;
   let html = lines.length
     ? '<div class="pv-title">' + esc(tt('willWrite')) + '</div>' + lines.map((l) => '<div>' + esc(l) + '</div>').join('')
     : '<div class="pv-none">' + esc(tt('noChange')) + '</div>';
+  if (card.twinCount && eff.some((c) => c.twin)) html += '<div class="pv-sync">' + esc(tt('twinSynced', { n: card.twinCount })) + '</div>';
   if (copies && lines.length) html += '<div class="pv-sync">' + esc(tt('synced', { n: copies })) + '</div>';
   for (const note of res.notes || []) html += '<div class="pv-note">' + esc(note) + '</div>';
   if (res.extra) html += res.extra;
@@ -808,6 +976,8 @@ function renderTuningView() {
   if (!unitFile) { container.innerHTML = '<div class="section muted-center">' + esc(tt('noData')) + '</div>'; return; }
 
   const ctx = makeTuneCtx(unitFile);
+  // Weapon groups are keyed by block path, so unlinked groups only make sense for the vehicle they came from
+  if (tuneUnlinkedVeh !== currentDetail.id) { tuneUnlinked.clear(); tuneUnlinkedVeh = currentDetail.id; }
   const weaponCtxByBlk = new Map();
   for (const f of files) if (/\/weapons\//i.test(f.blkPath)) weaponCtxByBlk.set(f.blkPath.toLowerCase(), makeTuneCtx(f));
   const stowageTriggers = new Set(ctx.file.params
@@ -848,6 +1018,8 @@ function renderTuningView() {
     const key = el.getAttribute('data-tk');
     const onEdit = () => {
       const card = tuneCards[ci];
+      // The link box regroups identical weapons into one card or separate cards
+      if (key === 'link' && card.onToggle) { card.onToggle(el.checked); return; }
       tuneStateFor(card)[key] = el.type === 'checkbox' ? el.checked : el.value;
       const pv = tunePreviewHtml(card);
       container.querySelector('[data-tpv="' + ci + '"]').innerHTML = pv.html;
