@@ -138,8 +138,8 @@ const TUNE_TEXT = {
     airCmTitle: '干扰物 · 热诱 / 箔条', airCmBullets: '单发器干扰物数量', airCmTotal: '单套预设总量', airCmSlots: '同步挂架槽位',
     airCmHint: '改动会同步写入本机所有挂载预设中的同款干扰物发射器，一键拉满热诱/箔条备弹。',
     airGunTitle: '机载火炮 · ', airGunHint: '改动同步写入 WeaponSlots 中所有同款机炮槽位，射速与备弹仅对本机生效。',
-    ordTitle: '导弹 / 火箭 · ', ordMaxDist: '最大射程', ordMaxG: '最大过载', ordEndSpd: '末端极速', ordExpl: '装药当量', ordProx: '近炸引信半径', ordSeeker: '导引头锁定距离',
-    ordHint: '修改导弹/火箭武器 BLK；开启「私有武器克隆」后保存时会自动克隆为本机专属武器，不污染其他载具与 AI。',
+    ordTitle: '导弹 / 火箭 · 快速调校', ordSelect: '选择挂载导弹 / 火箭', ordMaxDist: '最大射程', ordMaxG: '最大过载', ordEndSpd: '末端极速', ordExpl: '装药当量', ordProx: '近炸引信半径', ordSeeker: '导引头锁定距离',
+    ordHint: '下拉列表包含本机全部挂载导弹/火箭（含跨车新替换的武器）；开启「私有武器克隆」后保存时会自动克隆为本机专属武器，不污染其他载具与 AI。',
   },
   en: {
     loading: 'Loading vehicle data...',
@@ -219,8 +219,8 @@ const TUNE_TEXT = {
     airCmTitle: 'Countermeasures · Flares / Chaff', airCmBullets: 'Rounds per dispenser', airCmTotal: 'Total per preset', airCmSlots: 'Synced slots',
     airCmHint: 'Edits are written to every matching countermeasure dispenser slot across all presets of this aircraft.',
     airGunTitle: 'Air Cannon · ', airGunHint: 'Edits are synced across all matching WeaponSlots cannon entries of this aircraft only.',
-    ordTitle: 'Missile / Rocket · ', ordMaxDist: 'Max range', ordMaxG: 'Max G-load', ordEndSpd: 'Max speed', ordExpl: 'Explosive mass', ordProx: 'Proxy fuse radius', ordSeeker: 'Seeker lock range',
-    ordHint: 'Edits the missile/rocket weapon BLK; with Private Weapon Cloning ON, changes are isolated to this vehicle without affecting AI.',
+    ordTitle: 'Missile / Rocket · Quick Tuning', ordSelect: 'Select missile / rocket', ordMaxDist: 'Max range', ordMaxG: 'Max G-load', ordEndSpd: 'Max speed', ordExpl: 'Explosive mass', ordProx: 'Proxy fuse radius', ordSeeker: 'Seeker lock range',
+    ordHint: 'Dropdown lists ALL missiles/rockets on this vehicle (including newly swapped ones). With Private Weapon Cloning ON, edits are isolated to this vehicle without affecting AI.',
   },
 };
 
@@ -1643,86 +1643,161 @@ function airSlotsCards(ctx, weaponCtxByBlk) {
   return cards;
 }
 
-// --- Cards: Missile / Rocket Ordnance Quick Tuning (private-cloned weapon BLKs) ---
-function ordnanceCards(weaponCtxByBlk) {
-  const cards = [];
-  for (const [blkLower, wctx] of weaponCtxByBlk.entries()) {
-    if (/countermeasure|flare|chaff/.test(blkLower)) continue;
-    const maxDistM = tNum(tCur(wctx, 'rocket', 'maxDistance'));
-    const maxG = tNum(tCur(wctx, 'rocket', 'loadFactorMax'));
-    const endSpd = tNum(tCur(wctx, 'rocket', 'endSpeed'));
-    const explKg = tNum(tCur(wctx, 'rocket', 'explosiveMass'));
-    const proxM = tNum(tCur(wctx, 'rocket/proximityFuse', 'radius'));
-    const seekerParam = wctx.byKey.get(paramKey('rocket/guidance/radarSeeker/receiver', 'rangeMax'))
-      || wctx.byKey.get(paramKey('rocket/guidance/irSeeker', 'rangeBand0'));
-    if (!(maxDistM > 0 || maxG > 0)) continue;
+// --- Card: Unified Missile / Rocket Selector & Quick Tuning (ALL vehicle ordnance) ---
+const tuneOrdnanceCache = new Map();
+let tuneSelectedOrdnance = '';
+let tuneOrdnanceVehId = '';
+let tuneOrdnanceLoading = '';
 
-    const fields = [];
-    const keys = [];
-    const stats = [];
-    if (maxDistM > 0) {
-      fields.push({ key: 'dist', label: tt('ordMaxDist'), unit: 'km', value: fmt(maxDistM / 1000, 1), stock: fmt(tNum(tStock(wctx, 'rocket', 'maxDistance')) / 1000, 1), step: 5, min: 0.5 });
-      keys.push({ ctx: wctx, pathStr: 'rocket', name: 'maxDistance' });
-      if (tStock(wctx, 'rocket', 'rangeMax') !== undefined) keys.push({ ctx: wctx, pathStr: 'rocket', name: 'rangeMax' });
-      stats.push([tt('ordMaxDist'), fmt(maxDistM / 1000, 1) + ' km', '']);
-    }
-    if (maxG > 0) {
-      fields.push({ key: 'maxG', label: tt('ordMaxG'), unit: 'G', value: fmt(maxG, 1), stock: fmt(tNum(tStock(wctx, 'rocket', 'loadFactorMax')), 1), step: 5, min: 1 });
-      keys.push({ ctx: wctx, pathStr: 'rocket', name: 'loadFactorMax' });
-      stats.push([tt('ordMaxG'), fmt(maxG, 1) + ' G', '']);
-    }
-    if (endSpd > 0) {
-      fields.push({ key: 'spd', label: tt('ordEndSpd'), unit: 'm/s', value: fmt(endSpd, 0), stock: fmt(tNum(tStock(wctx, 'rocket', 'endSpeed')), 0), step: 100, min: 50 });
-      keys.push({ ctx: wctx, pathStr: 'rocket', name: 'endSpeed' });
-    }
-    if (explKg > 0) {
-      fields.push({ key: 'expl', label: tt('ordExpl'), unit: 'kg', value: fmt(explKg, 2), stock: fmt(tNum(tStock(wctx, 'rocket', 'explosiveMass')), 2), step: 2, min: 0.1 });
-      keys.push({ ctx: wctx, pathStr: 'rocket', name: 'explosiveMass' });
-      stats.push([tt('ordExpl'), fmt(explKg, 2) + ' kg', '']);
-    }
-    if (proxM > 0) {
-      fields.push({ key: 'prox', label: tt('ordProx'), unit: 'm', value: fmt(proxM, 1), stock: fmt(tNum(tStock(wctx, 'rocket/proximityFuse', 'radius')), 1), step: 2, min: 0.5 });
-      keys.push({ ctx: wctx, pathStr: 'rocket/proximityFuse', name: 'radius' });
-    }
-    if (seekerParam) {
-      const skCur = tNum(tCur(wctx, seekerParam.pathStr, seekerParam.name));
-      const skStk = tNum(seekerParam.value);
-      if (skCur > 0) {
-        fields.push({ key: 'seeker', label: tt('ordSeeker'), unit: 'km', value: fmt(skCur / 1000, 1), stock: fmt(skStk / 1000, 1), step: 5, min: 0.5 });
-        keys.push({ ctx: wctx, pathStr: seekerParam.pathStr, name: seekerParam.name });
-      }
-    }
-    if (fields.length === 0) continue;
-
-    const shortName = wctx.file.blkPath.split('/').pop().replace(/\.blk$/i, '');
-    cards.push({
-      id: 'ord:' + blkLower,
-      title: tt('ordTitle') + shortName,
-      sub: wctx.file.blkPath.split('/').pop(),
-      stats: stats.slice(0, 3),
-      fields,
-      keys,
-      hint: tt('ordHint'),
-      compute(st) {
-        const changes = [];
-        const edited = editedFn(fields, st);
-        if (maxDistM > 0 && edited('dist') && tNum(st.dist) > 0) {
-          const mVal = Math.round(tNum(st.dist) * 1000);
-          changes.push({ ctx: wctx, pathStr: 'rocket', name: 'maxDistance', type: 'real', value: mVal, label: tt('ordMaxDist') + ' (' + fmt(tNum(st.dist), 1) + ' km)' });
-          if (tStock(wctx, 'rocket', 'rangeMax') !== undefined) {
-            changes.push({ ctx: wctx, pathStr: 'rocket', name: 'rangeMax', type: 'real', value: mVal, label: 'rocket/rangeMax', silent: true });
-          }
-        }
-        if (maxG > 0 && edited('maxG') && tNum(st.maxG) > 0) changes.push({ ctx: wctx, pathStr: 'rocket', name: 'loadFactorMax', type: 'real', value: roundTo(tNum(st.maxG), 1), label: 'loadFactorMax' });
-        if (endSpd > 0 && edited('spd') && tNum(st.spd) > 0) changes.push({ ctx: wctx, pathStr: 'rocket', name: 'endSpeed', type: 'real', value: roundTo(tNum(st.spd), 1), label: 'endSpeed' });
-        if (explKg > 0 && edited('expl') && tNum(st.expl) > 0) changes.push({ ctx: wctx, pathStr: 'rocket', name: 'explosiveMass', type: 'real', value: roundTo(tNum(st.expl), 3), label: 'explosiveMass' });
-        if (proxM > 0 && edited('prox') && tNum(st.prox) > 0) changes.push({ ctx: wctx, pathStr: 'rocket/proximityFuse', name: 'radius', type: 'real', value: roundTo(tNum(st.prox), 1), label: 'proximityFuse/radius' });
-        if (seekerParam && edited('seeker') && tNum(st.seeker) > 0) changes.push({ ctx: wctx, pathStr: seekerParam.pathStr, name: seekerParam.name, type: seekerParam.type, value: Math.round(tNum(st.seeker) * 1000), label: tt('ordSeeker') + ' (' + fmt(tNum(st.seeker), 1) + ' km)' });
-        return { changes };
-      },
-    });
+function listVehicleOrdnanceBlks() {
+  if (!currentDetail) return [];
+  const seen = new Set();
+  const list = [];
+  for (const raw of [...(currentDetail.availableAcesBlks || []), ...draftAcesByFile.keys()]) {
+    const low = String(raw || '').toLowerCase();
+    if (!low.includes('/rocketguns/') || !low.endsWith('.blk')) continue;
+    if (/countermeasure|flare|chaff|dummy_weapon/.test(low)) continue;
+    if (seen.has(low)) continue;
+    seen.add(low);
+    list.push(raw);
   }
-  return cards;
+  return list;
+}
+
+function ordnanceCards(weaponCtxByBlk) {
+  if (!currentDetail) return [];
+  if (tuneOrdnanceVehId !== currentDetail.id) {
+    tuneOrdnanceVehId = currentDetail.id;
+    tuneSelectedOrdnance = '';
+    tuneOrdnanceLoading = '';
+  }
+  const allBlks = listVehicleOrdnanceBlks();
+  if (allBlks.length === 0) return [];
+
+  if (!tuneSelectedOrdnance || !allBlks.some((b) => b.toLowerCase() === tuneSelectedOrdnance.toLowerCase())) {
+    tuneSelectedOrdnance = allBlks[0];
+  }
+  const selLower = tuneSelectedOrdnance.toLowerCase();
+  let wctx = weaponCtxByBlk.get(selLower) || tuneOrdnanceCache.get(selLower) || null;
+  if (wctx && wctx.ov !== getOrCreateAcesFileMap(wctx.file.blkPath)) {
+    wctx = makeTuneCtx(wctx.file);
+    tuneOrdnanceCache.set(selLower, wctx);
+  }
+
+  const options = allBlks.map((b) => {
+    const short = b.split('/').pop().replace(/\.blk$/i, '');
+    const hasMod = (draftAcesByFile.get(b.toLowerCase())?.size || 0) > 0;
+    return [b.toLowerCase(), short + (hasMod ? (lang === 'zh' ? ' ● 已改' : ' ● Mod') : '')];
+  });
+
+  if (!wctx) {
+    if (tuneOrdnanceLoading !== selLower) {
+      tuneOrdnanceLoading = selLower;
+      const reqId = currentDetail.id;
+      const targetPath = tuneSelectedOrdnance;
+      apiGet('/blk/aces?id=' + encodeURIComponent(reqId) + '&path=' + encodeURIComponent(targetPath)).then((res) => {
+        if (tuneOrdnanceLoading === selLower) tuneOrdnanceLoading = '';
+        if (res && res.ok) {
+          tuneOrdnanceCache.set(selLower, makeTuneCtx(res));
+          if (selectedId === reqId && activeTab === 'tuning') renderTuningView();
+        }
+      }).catch(() => {
+        if (tuneOrdnanceLoading === selLower) tuneOrdnanceLoading = '';
+      });
+    }
+    return [{
+      id: 'ord_picker',
+      title: tt('ordTitle') + ' (' + allBlks.length + ')',
+      sub: tuneSelectedOrdnance.split('/').pop(),
+      stats: [],
+      fields: [{ key: 'ordBlk', label: tt('ordSelect'), type: 'select', value: selLower, options }],
+      keys: [],
+      hint: tt('loading'),
+      onSelectOrdnance(nextLower) {
+        tuneSelectedOrdnance = allBlks.find((b) => b.toLowerCase() === nextLower) || nextLower;
+        tuneState.delete('ord_picker');
+        renderTuningView();
+      },
+      compute() { return { changes: [] }; },
+    }];
+  }
+
+  const maxDistM = tNum(tCur(wctx, 'rocket', 'maxDistance'));
+  const maxG = tNum(tCur(wctx, 'rocket', 'loadFactorMax'));
+  const endSpd = tNum(tCur(wctx, 'rocket', 'endSpeed'));
+  const explKg = tNum(tCur(wctx, 'rocket', 'explosiveMass'));
+  const proxM = tNum(tCur(wctx, 'rocket/proximityFuse', 'radius'));
+  const seekerParam = wctx.byKey.get(paramKey('rocket/guidance/radarSeeker/receiver', 'rangeMax'))
+    || wctx.byKey.get(paramKey('rocket/guidance/irSeeker', 'rangeBand0'));
+
+  const fields = [{ key: 'ordBlk', label: tt('ordSelect'), type: 'select', value: selLower, options }];
+  const keys = [];
+  const stats = [];
+  if (maxDistM > 0) {
+    fields.push({ key: 'dist', label: tt('ordMaxDist'), unit: 'km', value: fmt(maxDistM / 1000, 1), stock: fmt(tNum(tStock(wctx, 'rocket', 'maxDistance')) / 1000, 1), step: 5, min: 0.5 });
+    keys.push({ ctx: wctx, pathStr: 'rocket', name: 'maxDistance' });
+    if (tStock(wctx, 'rocket', 'rangeMax') !== undefined) keys.push({ ctx: wctx, pathStr: 'rocket', name: 'rangeMax' });
+    stats.push([tt('ordMaxDist'), fmt(maxDistM / 1000, 1) + ' km', '']);
+  }
+  if (maxG > 0) {
+    fields.push({ key: 'maxG', label: tt('ordMaxG'), unit: 'G', value: fmt(maxG, 1), stock: fmt(tNum(tStock(wctx, 'rocket', 'loadFactorMax')), 1), step: 5, min: 1 });
+    keys.push({ ctx: wctx, pathStr: 'rocket', name: 'loadFactorMax' });
+    stats.push([tt('ordMaxG'), fmt(maxG, 1) + ' G', '']);
+  }
+  if (endSpd > 0) {
+    fields.push({ key: 'spd', label: tt('ordEndSpd'), unit: 'm/s', value: fmt(endSpd, 0), stock: fmt(tNum(tStock(wctx, 'rocket', 'endSpeed')), 0), step: 100, min: 50 });
+    keys.push({ ctx: wctx, pathStr: 'rocket', name: 'endSpeed' });
+  }
+  if (explKg > 0) {
+    fields.push({ key: 'expl', label: tt('ordExpl'), unit: 'kg', value: fmt(explKg, 2), stock: fmt(tNum(tStock(wctx, 'rocket', 'explosiveMass')), 2), step: 2, min: 0.1 });
+    keys.push({ ctx: wctx, pathStr: 'rocket', name: 'explosiveMass' });
+    stats.push([tt('ordExpl'), fmt(explKg, 2) + ' kg', '']);
+  }
+  if (proxM > 0) {
+    fields.push({ key: 'prox', label: tt('ordProx'), unit: 'm', value: fmt(proxM, 1), stock: fmt(tNum(tStock(wctx, 'rocket/proximityFuse', 'radius')), 1), step: 2, min: 0.5 });
+    keys.push({ ctx: wctx, pathStr: 'rocket/proximityFuse', name: 'radius' });
+  }
+  if (seekerParam) {
+    const skCur = tNum(tCur(wctx, seekerParam.pathStr, seekerParam.name));
+    const skStk = tNum(seekerParam.value);
+    if (skCur > 0) {
+      fields.push({ key: 'seeker', label: tt('ordSeeker'), unit: 'km', value: fmt(skCur / 1000, 1), stock: fmt(skStk / 1000, 1), step: 5, min: 0.5 });
+      keys.push({ ctx: wctx, pathStr: seekerParam.pathStr, name: seekerParam.name });
+    }
+  }
+
+  return [{
+    id: 'ord_picker',
+    title: tt('ordTitle') + ' (' + allBlks.length + ')',
+    sub: wctx.file.blkPath.split('/').pop(),
+    stats: stats.slice(0, 3),
+    fields,
+    keys,
+    hint: tt('ordHint'),
+    onSelectOrdnance(nextLower) {
+      if (nextLower === selLower) return;
+      tuneSelectedOrdnance = allBlks.find((b) => b.toLowerCase() === nextLower) || nextLower;
+      tuneState.delete('ord_picker');
+      renderTuningView();
+    },
+    compute(st) {
+      const changes = [];
+      const edited = editedFn(fields, st);
+      if (maxDistM > 0 && edited('dist') && tNum(st.dist) > 0) {
+        const mVal = Math.round(tNum(st.dist) * 1000);
+        changes.push({ ctx: wctx, pathStr: 'rocket', name: 'maxDistance', type: 'real', value: mVal, label: tt('ordMaxDist') + ' (' + fmt(tNum(st.dist), 1) + ' km)' });
+        if (tStock(wctx, 'rocket', 'rangeMax') !== undefined) {
+          changes.push({ ctx: wctx, pathStr: 'rocket', name: 'rangeMax', type: 'real', value: mVal, label: 'rocket/rangeMax', silent: true });
+        }
+      }
+      if (maxG > 0 && edited('maxG') && tNum(st.maxG) > 0) changes.push({ ctx: wctx, pathStr: 'rocket', name: 'loadFactorMax', type: 'real', value: roundTo(tNum(st.maxG), 1), label: 'loadFactorMax' });
+      if (endSpd > 0 && edited('spd') && tNum(st.spd) > 0) changes.push({ ctx: wctx, pathStr: 'rocket', name: 'endSpeed', type: 'real', value: roundTo(tNum(st.spd), 1), label: 'endSpeed' });
+      if (explKg > 0 && edited('expl') && tNum(st.expl) > 0) changes.push({ ctx: wctx, pathStr: 'rocket', name: 'explosiveMass', type: 'real', value: roundTo(tNum(st.expl), 3), label: 'explosiveMass' });
+      if (proxM > 0 && edited('prox') && tNum(st.prox) > 0) changes.push({ ctx: wctx, pathStr: 'rocket/proximityFuse', name: 'radius', type: 'real', value: roundTo(tNum(st.prox), 1), label: 'proximityFuse/radius' });
+      if (seekerParam && edited('seeker') && tNum(st.seeker) > 0) changes.push({ ctx: wctx, pathStr: seekerParam.pathStr, name: seekerParam.name, type: seekerParam.type, value: Math.round(tNum(st.seeker) * 1000), label: tt('ordSeeker') + ' (' + fmt(tNum(st.seeker), 1) + ' km)' });
+      return { changes };
+    },
+  }];
 }
 
 // --- View ------------------------------------------------------------------------
@@ -1897,6 +1972,7 @@ function renderTuningView() {
       const card = tuneCards[ci];
       // The link box regroups identical weapons into one card or separate cards
       if (key === 'link' && card.onToggle) { card.onToggle(el.checked); return; }
+      if (key === 'ordBlk' && card.onSelectOrdnance) { card.onSelectOrdnance(el.value); return; }
       tuneStateFor(card)[key] = el.type === 'checkbox' ? el.checked : el.value;
       const pv = tunePreviewHtml(card);
       container.querySelector('[data-tpv="' + ci + '"]').innerHTML = pv.html;
