@@ -738,6 +738,20 @@ function writeFileAtomicIfChanged(filePath: string, content: string): void {
 }
 
 function writeFileAtomicIfChangedBinary(filePath: string, content: Uint8Array): void {
+  // On case-insensitive filesystems (Windows NTFS), remove any existing mixed-case file so VROMFS
+  // always sees the exact lowercase filename required by putFile().
+  const dir = dirname(filePath);
+  const base = basename(filePath);
+  if (existsSync(dir)) {
+    try {
+      const sameCi = readdirSync(dir).find((e) => e.toLowerCase() === base.toLowerCase());
+      if (sameCi && sameCi !== base) {
+        rmSync(join(dir, sameCi), { force: true });
+      }
+    } catch {
+      // Ignore directory scan failure
+    }
+  }
   if (existsSync(filePath)) {
     try {
       const existing = readFileSync(filePath);
@@ -1163,8 +1177,9 @@ function syncClientBlkPatches(
             ? canonTarget.slice('gamedata/weapons/'.length)
             : basename(canonTarget);
           const privateBlkRel = `gamedata/weapons/wto_private/${safeVeh}/${relAfterWeapons}`;
+          const privateBlkDiskRel = privateBlkRel.toLowerCase();
           desiredPrivateRelPaths.add(`${safeVeh}/${relAfterWeapons}`.toLowerCase());
-          const absPrivatePath = join(acesRoot, ...privateBlkRel.split('/'));
+          const absPrivatePath = join(acesRoot, ...privateBlkDiskRel.split('/'));
           writeFileAtomicIfChangedBinary(absPrivatePath, encodeBlk(stockTree));
 
           for (const { hostLower, refs } of refsByHost) {
@@ -1234,8 +1249,9 @@ function syncClientBlkPatches(
             ? canonContainer.slice('gamedata/weapons/'.length)
             : basename(canonContainer);
           const privateContainerRel = `gamedata/weapons/wto_private/${safeVeh}/${relAfterWeapons}`;
+          const privateContainerDiskRel = privateContainerRel.toLowerCase();
           desiredPrivateRelPaths.add(`${safeVeh}/${relAfterWeapons}`.toLowerCase());
-          const absPrivateContainerPath = join(acesRoot, ...privateContainerRel.split('/'));
+          const absPrivateContainerPath = join(acesRoot, ...privateContainerDiskRel.split('/'));
           writeFileAtomicIfChangedBinary(absPrivateContainerPath, encodeBlk(cTree));
 
           for (const { hostLower, refs } of refsByHost) {

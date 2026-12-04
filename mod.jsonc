@@ -9,7 +9,7 @@
     "zh-CN": "游戏内载具参数修改器",
     "en": "In-Game Vehicle Parameter Editor"
   },
-  "version": "1.5.1",
+  "version": "1.5.2",
   "author": "Jiabailisan",
   "description": {
     "zh-CN": "在游戏内提供可视化载具参数编辑器，支持搜索与修改全部载具的常用经济/分房权重、四大载具类型常用物理与武器参数（自动换算装填秒数/射速/吨位/倍率/推力）以及完整的 aces.vromfs.bin 与 wpcost.blk 原始参数。",
