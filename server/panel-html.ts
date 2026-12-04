@@ -623,11 +623,78 @@ function tokenizeParamName(name) {
     .filter(Boolean);
 }
 
-function describeParam(p) {
+const WPCOST_ONLY_KEYS = new Set([
+  'value', 'rank', 'reqexp', 'costgold', 'opencostgold', 'minopencostgold',
+  'expmul', 'rewardmularcade', 'rewardmulhistorical', 'rewardmulsimulation',
+  'battletimeawardarcade', 'battletimeawardhistorical', 'battletimeawardsimulation',
+  'repaircostarcade', 'repaircosthistorical', 'repaircostsimulation', 'freerepairs',
+  'traincost', 'train2cost', 'train3cost_gold', 'train3cost_exp',
+  'economicrank', 'economicrankarcade', 'economicrankhistorical', 'economicranksimulation',
+  'economicranktankhistorical', 'economicranktanksimulation',
+]);
+
+const FSM_ACTION_ZH = {
+  setenabled: ['启用开关', '控制是否开启该雷达或状态机模块（true 开启 / false 关闭）。'],
+  setcueenabled: ['引导光标开关', '控制是否启用雷达/观瞄引导光标（true 开启 / false 关闭）。'],
+  setcenterazimuth: ['扫描中心方位角 (°)', '设定该模式下雷达扫描扇区的水平中心偏转角度。'],
+  setcenterelevation: ['扫描中心俯仰角 (°)', '设定该模式下雷达扫描扇区的垂直中心俯仰角度。'],
+  setmodename: ['雷达模式显示名', '设定 HUD/座舱雷达界面中显示的工作模式名称键。'],
+  setscanpatternset: ['扫描模式组', '切换该状态激活时使用的雷达扫描波束模式组。'],
+  setscoperangeset: ['量程档位组', '切换该状态激活时雷达屏幕允许切换的量程集合。'],
+  settransiver: ['发射机通道', '切换该模式下激活的雷达发射机配置。'],
+  setsignal: ['信号波形模式', '切换该模式下使用的雷达信号/脉冲多普勒波形。'],
+  setdistgatepos: ['距离波门位置', '设定雷达锁定/跟踪时的距离波门基准位置。'],
+  setvelgatepos: ['速度波门位置', '设定多普勒速度波门的基准位置。'],
+  settargetdesignationrange: ['目标指示距离范围', '设定该模式允许指示目标的距离区间。'],
+  setuseweapon: ['绑定武器开关', '控制该雷达状态是否联动武器火控发射。'],
+};
+
+function describeParam(p, domain) {
   const name = p.name || '';
   const pathStr = p.pathStr || '';
   const pathLower = pathStr.toLowerCase();
   const lower = name.toLowerCase();
+  const isWpcostDomain = domain === 'wpcost';
+
+  // 0. Context-sensitive 'value' outside wpcost.blk (e.g. radar FSM setEnabled/value, setCenterAzimuth/value)
+  if (!isWpcostDomain && lower === 'value') {
+    const segs = pathStr ? pathStr.split('/') : [];
+    const parentRaw = (segs[segs.length - 1] || '').replace(/\\[\\d+\\]$/, '');
+    const parentLow = parentRaw.toLowerCase();
+    if (FSM_ACTION_ZH[parentLow]) {
+      return {
+        zh: FSM_ACTION_ZH[parentLow][0] + ' (' + parentRaw + ')',
+        effect: FSM_ACTION_ZH[parentLow][1],
+      };
+    }
+    const stripped = parentRaw.replace(/^set/i, '');
+    const pTokens = tokenizeParamName(stripped || parentRaw);
+    const pZh = [];
+    for (const tk of pTokens) {
+      const z = TOKEN_ZH[tk];
+      if (z && !pZh.includes(z)) pZh.push(z);
+    }
+    const targetName = pZh.length > 0 ? pZh.slice(0, 4).join('·') : (parentRaw || '当前项');
+    if (p.type === 'bool') {
+      return { zh: targetName + ' 开关设定值', effect: '针对「' + (parentRaw || '当前动作') + '」的布尔设定值：true 为启用/开启，false 为关闭。' };
+    }
+    if (p.type === 'string') {
+      return { zh: targetName + ' 标识设定值', effect: '针对「' + (parentRaw || '当前动作') + '」指定的目标模式名、节点名或配置标识。' };
+    }
+    return { zh: targetName + ' 设定数值', effect: '针对「' + (parentRaw || '当前动作') + '」写入的目标数值。' };
+  }
+
+  // 0.5 Sensor-domain specific overrides (avoid aircraft engine/missile leakage)
+  if (domain === 'sensor') {
+    if (lower === 'power') return { zh: '雷达发射机功率 (W)', effect: '调大可显著提升雷达最大探测距离与锁定距离！' };
+    if (lower === 'rangemax') return { zh: '雷达最大探测距离 (m)', effect: '调大可增加该雷达/通道的最远探测与跟踪距离！' };
+    if (lower === 'rangemin') return { zh: '雷达最小盲区距离 (m)', effect: '调小可缩短雷达近距最小探测盲区。' };
+    if (lower === 'rcs') return { zh: '参考目标雷达反射截面 (RCS, m²)', effect: '标定探测距离所对应的基准目标 RCS；调小相当于等效提升对隐身目标的探测距离！' };
+    if (lower === 'period') return { zh: '雷达扫描周期 (s)', effect: '调小可显著加快雷达完整扫描一帧的速度！' };
+    if (lower === 'width') return { zh: '波束/扇区水平宽度', effect: '调整雷达波束宽窄或扫描扇区宽度。' };
+    if (lower === 'barheight') return { zh: '单行扫描俯仰高度', effect: '控制雷达多行扫描时每一行之间的垂直俯仰间隔。' };
+    if (lower === 'barscount') return { zh: '垂直扫描行数 (Bars)', effect: '控制雷达一帧扫描覆盖的垂直行数。' };
+  }
 
   // 1. Context-specific exact match
   for (const rule of CONTEXT_PARAM_META) {
@@ -635,9 +702,11 @@ function describeParam(p) {
       return { zh: rule.zh, effect: rule.effect };
     }
   }
-  // 2. Global exact match
-  if (PARAM_META_EXACT[name]) return PARAM_META_EXACT[name];
-  if (PARAM_META_LOWER[lower]) return PARAM_META_LOWER[lower];
+  // 2. Global exact match (guard wpcost-only economy keys from leaking into aces.vromfs.bin!)
+  if (isWpcostDomain || !WPCOST_ONLY_KEYS.has(lower)) {
+    if (PARAM_META_EXACT[name]) return PARAM_META_EXACT[name];
+    if (PARAM_META_LOWER[lower]) return PARAM_META_LOWER[lower];
+  }
 
   // 2.5 Domain pattern-based human-grade descriptions
   const machM = /^(MachCrit|MachMax|MultMachMax|MultLineCoeff|MultLimit)([1-9])$/i.exec(name);
@@ -1944,7 +2013,7 @@ function renderCommonPhysView() {
       const curVal = changed ? ov.value : p.value;
       const stockStr = formatBlkVal(p.value, p.type, p.repeated) + formatReadableHint(p.name, p.value);
       const curHint = changed ? formatReadableHint(p.name, curVal) : '';
-      const desc = describeParam(p);
+      const desc = describeParam(p, isWeaponFile ? 'weapon' : domain);
 
       let inputHtml = '';
       if (p.type === 'bool' && !p.repeated) {
@@ -2062,7 +2131,7 @@ async function loadWpcostRawBlk() {
 
 function renderGroupedBlkExplorer(opts) {
   const {
-    inspected, overridesMap, rules, sectionFilter, setSectionFilter,
+    inspected, overridesMap, rules, domain, sectionFilter, setSectionFilter,
     searchText, blockFilter, onlyMod, pinMod, pageNum, allOpen,
     chipsId, containerId, statsId, pageLabelId, prevBtnId, nextBtnId, onMutate,
   } = opts;
@@ -2079,14 +2148,16 @@ function renderGroupedBlkExplorer(opts) {
     return;
   }
 
-  // Cache pre-described/classified params & block summary map per (inspected, rules) for snappy search/filter/paging
-  if (!inspected._cache || inspected._cache.rules !== rules) {
+  // Cache pre-described/classified params & block summary map per (inspected, rules, domain) for snappy search/filter/paging
+  if (!inspected._cache || inspected._cache.rules !== rules || inspected._cache.domain !== domain) {
     inspected._cache = {
       rules,
+      domain,
       baseCombined: inspected.params.map((p) => {
-        const desc = describeParam(p);
+        const desc = describeParam(p, domain);
         const sec = classifyParamSection(p, rules);
-        const isPriority = PRIORITY_SET.has(p.name.toLowerCase());
+        const nl = p.name.toLowerCase();
+        const isPriority = PRIORITY_SET.has(nl) && (domain === 'wpcost' || !WPCOST_ONLY_KEYS.has(nl));
         return { ...p, zh: desc.zh, effect: desc.effect, sec, isPriority };
       }),
       existingKeys: new Set(inspected.params.map((p) => paramKey(p.pathStr, p.name))),
@@ -2102,7 +2173,7 @@ function renderGroupedBlkExplorer(opts) {
         value: undefined, repeated: Boolean(op.repeated),
         count: op.repeated && Array.isArray(op.value) ? op.value.length : 1, isCustom: true,
       };
-      const desc = describeParam(p);
+      const desc = describeParam(p, domain);
       combined.push({ ...p, zh: desc.zh, effect: desc.effect, sec: classifyParamSection(p, rules), isPriority: true });
     }
   }
@@ -2330,6 +2401,7 @@ function renderAcesBlkView() {
     inspected: acesInspected,
     overridesMap: ovMap,
     rules,
+    domain,
     sectionFilter: acesSectionFilter,
     setSectionFilter: (secId) => { acesSectionFilter = secId; acesPage = 0; renderAcesBlkView(); },
     searchText: document.getElementById('acesSearchInput').value,
@@ -2353,6 +2425,7 @@ function renderWpcostRawView() {
     inspected: wpInspected,
     overridesMap: draftWpcostRaw,
     rules: WPCOST_SECTION_RULES,
+    domain: 'wpcost',
     sectionFilter: wpSectionFilter,
     setSectionFilter: (secId) => { wpSectionFilter = secId; wpPage = 0; renderWpcostRawView(); },
     searchText: document.getElementById('wpSearchInput').value,

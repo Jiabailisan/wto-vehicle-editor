@@ -874,7 +874,7 @@ export const PARAM_META_EXACT: Readonly<Record<string, ParamMeta>> = {
   FlapsAnimation: { zh: '襟翼视觉展开动画比例', effect: '控制该档位下 3D 模型襟翼下偏的视觉幅度。' },
   Stab: { zh: '水平尾翼配平联动量', effect: '展开襟翼时水平尾翼自动补偿配平的角度比例。' },
   Slats: { zh: '前缘缝翼展开比例 (0–1)', effect: '控制该档位下机翼前缘缝翼的展开程度，增加大迎角升力。' },
-  Presents: { zh: '该襟翼档位启用开关', effect: '设为 true 可为原本缺少战斗/起飞襟翼的飞机启用该襟翼档位！' },
+  Presents: { zh: '该项功能/配置启用开关', effect: '设为 true 表示存在并启用当前数据块定义的功能、通道或特性，设为 false 则关闭。' },
   Rudder: { zh: '方向舵面积 (m²)', effect: '调大增强方向舵偏航控制力。' },
   Elevator: { zh: '升降舵面积 (m²)', effect: '调大增强俯仰拉起力矩与盘旋灵敏度。' },
   Span: { zh: '翼段翼展长度 (m)', effect: '定义该气动翼面（如可变后掠翼某档位）的展长，影响展弦比与诱导阻力。' },
@@ -961,7 +961,7 @@ export const PARAM_META_EXACT: Readonly<Record<string, ParamMeta>> = {
   FlapsShift: { zh: '放襟翼时气动焦点偏移', effect: '控制展开襟翼引起的机头低头/抬头配平变化。' },
   AirbrakesShift: { zh: '开减速板时气动焦点偏移', effect: '控制打开减速板时的俯仰力矩变化。' },
   GearShift: { zh: '放起落架时气动焦点偏移', effect: '控制放下起落架时的俯仰力矩变化。' },
-  Radius: { zh: '旋翼/螺旋桨半径 (m)', effect: '定义桨盘半径，直接影响旋翼升力与桨尖速度。' },
+  Radius: { zh: '作用/几何半径 (m)', effect: '定义当前模块的有效作用半径或几何尺寸，具体含义取决于所在数据块。' },
   NumBlades: { zh: '螺旋桨/旋翼桨叶数量', effect: '定义单副螺旋桨或主旋翼的桨叶片数。' },
   ForceToBladeAngle: { zh: '气动力对桨叶角耦合系数', effect: '影响变距螺旋桨/旋翼桨叶挥舞与扭转响应。' },
   BladeToShaftTorqueMult: { zh: '桨叶阻力→传动轴反扭矩倍率', effect: '调小可减小直升机大总距时的机身反扭矩偏航。' },
@@ -1513,6 +1513,19 @@ export const CONTEXT_PARAM_META: ReadonlyArray<{
   { pathIncludes: 'rocket', name: 'maxspeed', zh: '导弹最大飞行速度 (m/s)', effect: '调大可提升导弹末段极速与追击能力！' },
   { pathIncludes: 'rocket', name: 'time', zh: '导弹爆炸烟雾持续时间 (s)', effect: '控制弹头引爆后烟雾特效保留时长，纯视觉参数。' },
   { pathIncludes: 'bullet/damageeffects', name: 'destruction', zh: '弹头引爆即彻底摧毁权重', effect: '导弹/弹丸命中后触发毁灭性破坏的权重。' },
+  // Context-specific overrides for generic keys across flaps / sensors / weapons / propellers
+  { pathIncludes: 'flaps', name: 'presents', zh: '该襟翼档位启用开关', effect: '设为 true 可为原本缺少战斗/起飞襟翼的飞机启用该襟翼档位！' },
+  { pathIncludes: 'transiver', name: 'power', zh: '雷达发射机功率 (W)', effect: '调大可显著提升雷达的最大探测距离与锁定距离！' },
+  { pathIncludes: 'illumination', name: 'power', zh: '照射雷达发射功率 (W)', effect: '调大可提高半主动雷达导弹（SARH）的照射引导距离与抗干扰能力！' },
+  { pathIncludes: 'ircm', name: 'power', zh: '红外干扰机发射功率', effect: '调大可增强光电/红外干扰机对来袭红外导弹的偏转干扰能力。' },
+  { pathIncludes: 'proximityfuse', name: 'radius', zh: '近炸引信触发半径 (m)', effect: '调大可增大导弹或防空炮弹近炸引信的触发范围，更容易在目标附近引爆！' },
+  { pathIncludes: 'explosive', name: 'radius', zh: '高爆杀伤半径 (m)', effect: '调大可扩大弹头高爆冲击波与杀伤覆盖半径！' },
+  { pathIncludes: 'smoke', name: 'radius', zh: '爆炸烟雾半径 (m)', effect: '控制爆炸后烟雾粒子扩散半径，纯视觉特效参数。' },
+  { pathIncludes: 'propeller', name: 'radius', zh: '螺旋桨/旋翼半径 (m)', effect: '定义桨盘半径，直接影响旋翼升力与桨尖速度。' },
+  { pathIncludes: 'rotor', name: 'radius', zh: '旋翼半径 (m)', effect: '定义直升机旋翼旋转半径，直接影响升力与机动特性。' },
+  { pathIncludes: 'seeker', name: 'rangemax', zh: '导引头最大锁定距离 (m)', effect: '调大可让导弹导引头在更远距离截获并锁定目标！' },
+  { pathIncludes: 'transiver', name: 'rangemax', zh: '雷达最大探测距离 (m)', effect: '调大可提高该雷达发射机/通道的最大探测与作用距离！' },
+  { pathIncludes: 'signals', name: 'rangemax', zh: '雷达信号最大作用距离 (m)', effect: '调大可提高该信号波形模式下的最远探测或跟踪距离！' },
 ];
 
 /** High-impact parameters marked with "★ 常用" and pinned to the top of their section. */
