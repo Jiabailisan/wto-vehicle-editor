@@ -15,23 +15,10 @@ import {
 } from './param-i18n.ts';
 import { TUNING_CSS, TUNING_SCRIPT } from './panel-tuning.ts';
 
-export function renderPanelHtml(): string {
-  const paramMetaJson = JSON.stringify(PARAM_META_EXACT);
-  const sensorMetaJson = JSON.stringify(SENSOR_PARAM_META);
-  const weaponMetaJson = JSON.stringify(WEAPON_PARAM_META);
-  const contextMetaJson = JSON.stringify(CONTEXT_PARAM_META);
-  const priorityJson = JSON.stringify(PRIORITY_PARAM_NAMES);
-  const domainSectionsJson = JSON.stringify(DOMAIN_SECTION_RULES);
-  const commonGroupsJson = JSON.stringify(COMMON_PARAM_GROUPS);
-  const wpcostSectionsJson = JSON.stringify(WPCOST_SECTION_RULES);
+export const PANEL_ASSET_VERSION = '1.4.0';
 
-  return `<!doctype html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>WT-Offline 载具参数修改器 / Vehicle Parameter Editor</title>
-<style>
+export function renderPanelCss(): string {
+  return `
   :root {
     --bg: #0f141b;
     --panel: #161d26;
@@ -266,7 +253,18 @@ export function renderPanelHtml(): string {
     background: rgba(88,166,255,0.12); border: 1px solid rgba(88,166,255,0.35); color: #8cc4ff; cursor: help;
   }
 ${TUNING_CSS}
-</style>
+`;
+}
+
+export function renderPanelHtml(): string {
+  const v = PANEL_ASSET_VERSION;
+  return `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WT-Offline 载具参数修改器 / Vehicle Parameter Editor</title>
+<link rel="stylesheet" href="/mods/jiabailisan.vehicle-editor/assets/panel.css?v=${v}">
 </head>
 <body>
 <div class="app">
@@ -472,21 +470,49 @@ ${TUNING_CSS}
 
 <!-- Batch operations modal -->
 <div class="modal-backdrop" id="batchModal">
-  <div class="modal-card" style="width:470px">
+  <div class="modal-card" style="width:520px">
     <h3 id="batchTitle">批量操作（作用于当前左侧筛选结果）</h3>
     <p id="batchDesc">当前筛选条件共匹配 0 辆载具。请选择要批量应用的操作：</p>
-    <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px">
+    <div style="font-size:11px;color:var(--accent);font-weight:600;margin-bottom:6px" id="batchEcoTitle">经济与分房 (wpcost)</div>
+    <div style="display:flex;flex-direction:column;gap:7px;margin-bottom:14px">
       <button class="small" id="btnBatchFreeRepair">全部设为 0 维修费（AB / RB / SB）</button>
       <button class="small" id="btnBatchCheapBuy">全部设为 1 银狮购车 / 0 研发点</button>
       <div style="display:flex;gap:6px;align-items:center">
-        <span style="font-size:12px;color:var(--muted);white-space:nowrap">收益倍率倍数:</span>
+        <span id="batchRewardLabel" style="font-size:12px;color:var(--muted);white-space:nowrap">收益倍率倍数:</span>
         <input id="batchRewardFactor" type="number" step="0.5" min="0.1" max="100" value="2" style="width:80px">
         <button class="small primary" id="btnBatchRewardMul" style="flex:1">批量应用银狮与研发倍率</button>
       </div>
-      <button class="small danger" id="btnBatchResetFiltered">还原当前筛选范围内的全部已修改载具</button>
+    </div>
+    <div style="font-size:11px;color:var(--accent);font-weight:600;margin-bottom:6px;padding-top:10px;border-top:1px dashed var(--border)" id="batchCombatTitle">实战性能批量倍率 (aces BLK)</div>
+    <div style="display:flex;flex-direction:column;gap:7px;margin-bottom:14px">
+      <div style="display:flex;gap:6px;align-items:center">
+        <span id="batchCombatLabel" style="font-size:12px;color:var(--muted);white-space:nowrap">性能倍率倍数:</span>
+        <input id="batchCombatFactor" type="number" step="0.5" min="0.1" max="20" value="2" style="width:80px">
+        <span id="batchCombatHint" style="font-size:11px;color:var(--muted)">均基于原版值计算，不会重复叠乘</span>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px">
+        <button class="small" id="btnBatchTurretMul">炮塔/转塔转速 ×N</button>
+        <button class="small" id="btnBatchFireRateMul">装填与射速 ×N</button>
+        <button class="small" id="btnBatchBulletsMul">主副武器备弹量 ×N</button>
+        <button class="small" id="btnBatchPowerMul">发动机马力/推力 ×N</button>
+      </div>
+      <button class="small danger" id="btnBatchResetFiltered" style="margin-top:4px">还原当前筛选范围内的全部已修改载具</button>
     </div>
     <div class="modal-actions">
       <button id="btnBatchClose">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- Unsaved changes 3-action guard modal -->
+<div class="modal-backdrop" id="unsavedModal">
+  <div class="modal-card" style="width:450px">
+    <h3 id="unsavedTitle">存在未保存的改动</h3>
+    <p id="unsavedDesc">当前载具存在尚未保存的参数改动（含快速调校未应用的输入）。请选择下一步操作：</p>
+    <div class="modal-actions">
+      <button id="btnUnsavedCancel">取消</button>
+      <button class="danger" id="btnUnsavedDiscard">放弃并切换</button>
+      <button class="primary" id="btnUnsavedSave">保存并切换</button>
     </div>
   </div>
 </div>
@@ -558,9 +584,24 @@ ${TUNING_CSS}
 
 <div class="toast" id="toast"></div>
 
-<script>
-const API_BASE = '/mods/jiabailisan.vehicle-editor/api';
-const PARAM_META_EXACT = ${paramMetaJson};
+<script src="/mods/jiabailisan.vehicle-editor/assets/i18n.js?v=${v}"></script>
+<script src="/mods/jiabailisan.vehicle-editor/assets/tuning.js?v=${v}"></script>
+<script src="/mods/jiabailisan.vehicle-editor/assets/app.js?v=${v}"></script>
+</body>
+</html>`;
+}
+
+export function renderPanelI18nJs(): string {
+  const paramMetaJson = JSON.stringify(PARAM_META_EXACT);
+  const sensorMetaJson = JSON.stringify(SENSOR_PARAM_META);
+  const weaponMetaJson = JSON.stringify(WEAPON_PARAM_META);
+  const contextMetaJson = JSON.stringify(CONTEXT_PARAM_META);
+  const priorityJson = JSON.stringify(PRIORITY_PARAM_NAMES);
+  const domainSectionsJson = JSON.stringify(DOMAIN_SECTION_RULES);
+  const commonGroupsJson = JSON.stringify(COMMON_PARAM_GROUPS);
+  const wpcostSectionsJson = JSON.stringify(WPCOST_SECTION_RULES);
+
+  return `const PARAM_META_EXACT = ${paramMetaJson};
 const SENSOR_PARAM_META = ${sensorMetaJson};
 const WEAPON_PARAM_META = ${weaponMetaJson};
 const CONTEXT_PARAM_META = ${contextMetaJson};
@@ -568,6 +609,15 @@ const PRIORITY_SET = new Set(${priorityJson}.map((s) => s.toLowerCase()));
 const DOMAIN_SECTION_RULES = ${domainSectionsJson};
 const COMMON_PARAM_GROUPS = ${commonGroupsJson};
 const WPCOST_SECTION_RULES = ${wpcostSectionsJson};
+`;
+}
+
+export function renderPanelTuningJs(): string {
+  return TUNING_SCRIPT;
+}
+
+export function renderPanelAppJs(): string {
+  return `const API_BASE = '/mods/jiabailisan.vehicle-editor/api';
 
 const DOMAIN_LABELS = {
   ground: ['地面载具', 'Ground Vehicle'],
@@ -671,7 +721,45 @@ const FSM_ACTION_ZH = {
   setuseweapon: ['绑定武器开关', '控制该雷达状态是否联动武器火控发射。'],
 };
 
+function humanizeParamKey(key) {
+  return String(key || '')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function describeParamEn(p, domain) {
+  const name = p.name || '';
+  const pathStr = p.pathStr || '';
+  const lower = name.toLowerCase();
+  const segs = pathStr ? pathStr.split('/') : [];
+  const parentRaw = (segs[segs.length - 1] || '').replace(/\[\d+\]$/, '');
+  const dLabel = (DOMAIN_LABELS[domain] && DOMAIN_LABELS[domain][1]) || (domain === 'wpcost' ? 'Economy (wpcost)' : 'BLK Parameter');
+  if (domain !== 'wpcost' && lower === 'value' && parentRaw) {
+    const label = humanizeParamKey(parentRaw.replace(/^set/i, '') || parentRaw) + ' Value';
+    const eff = p.type === 'bool'
+      ? 'Boolean toggle for "' + parentRaw + '" (true = enable, false = disable).'
+      : p.type === 'string'
+        ? 'Target identifier or mode string for "' + parentRaw + '".'
+        : 'Numeric target value applied by "' + parentRaw + '".';
+    return { zh: label, effect: eff };
+  }
+  const label = humanizeParamKey(name);
+  const ctx = parentRaw ? (' under ' + parentRaw) : '';
+  const eff = p.type === 'bool'
+    ? dLabel + ' boolean toggle' + ctx + ' (true = enabled, false = disabled).'
+    : p.type === 'string'
+      ? dLabel + ' string reference or identifier' + ctx + '.'
+      : (p.type === 'point2' || p.type === 'point3' || p.type === 'point4')
+        ? dLabel + ' vector/range parameter' + ctx + '.'
+        : dLabel + ' numeric parameter' + ctx + '.';
+  return { zh: label, effect: eff };
+}
+
 function describeParam(p, domain) {
+  if (lang === 'en') return describeParamEn(p, domain);
   const name = p.name || '';
   const pathStr = p.pathStr || '';
   const pathLower = pathStr.toLowerCase();
@@ -1573,6 +1661,41 @@ function applyUiLanguage() {
   document.getElementById('t_acesPinMod').textContent = t('pinModBlk');
   document.getElementById('t_wpOnlyMod').textContent = t('onlyModBlk');
   document.getElementById('t_wpPinMod').textContent = t('pinModBlk');
+  const setTxt = (id, zh, en) => { const el = document.getElementById(id); if (el) el.textContent = lang === 'zh' ? zh : en; };
+  const setPh = (id, zh, en) => { const el = document.getElementById(id); if (el) el.placeholder = lang === 'zh' ? zh : en; };
+  setPh('commonSearch', '搜索常用参数中英文名（如 装填、马力、推力、过载、炮塔）...', 'Search common params (e.g. reload, horsePowers, thrust, overload)...');
+  setPh('acesSearch', '搜索中文含义 / 英文参数名 / 路径前缀（如 马力、炮塔、弹药、推力、马赫、horsePowers）...', 'Search parameter name or path (e.g. horsePowers, speedYaw, rangeMax)...');
+  setPh('wpSearch', '搜索 wpcost.blk 参数名（如 repair、reward、rank、weapons）...', 'Search wpcost.blk params (e.g. repair, reward, rank, weapons)...');
+  setTxt('batchTitle', '批量操作（作用于当前左侧筛选结果）', 'Batch Operations (Current Filter)');
+  setTxt('batchEcoTitle', '经济与分房 (wpcost)', 'Economy & BR (wpcost)');
+  setTxt('btnBatchFreeRepair', '全部设为 0 维修费（AB / RB / SB）', 'Set 0 Repair Cost (AB / RB / SB)');
+  setTxt('btnBatchCheapBuy', '全部设为 1 银狮购车 / 0 研发点', 'Set 1 SL Purchase / 0 RP');
+  setTxt('batchRewardLabel', '收益倍率倍数:', 'Reward factor:');
+  setTxt('btnBatchRewardMul', '批量应用银狮与研发倍率', 'Apply SL & RP Multipliers');
+  setTxt('batchCombatTitle', '实战性能批量倍率 (aces BLK)', 'Batch Combat Multipliers (aces BLK)');
+  setTxt('batchCombatLabel', '性能倍率倍数:', 'Combat factor:');
+  setTxt('batchCombatHint', '均基于原版值计算，不会重复叠乘', 'Computed from stock values (non-compounding)');
+  setTxt('btnBatchTurretMul', '炮塔/转塔转速 ×N', 'Turret Traverse ×N');
+  setTxt('btnBatchFireRateMul', '装填与射速 ×N', 'Reload / Fire Rate ×N');
+  setTxt('btnBatchBulletsMul', '主副武器备弹量 ×N', 'Ammo Capacity ×N');
+  setTxt('btnBatchPowerMul', '发动机马力/推力 ×N', 'Engine Power / Thrust ×N');
+  setTxt('btnBatchResetFiltered', '还原当前筛选范围内的全部已修改载具', 'Reset All Filtered Modified Vehicles');
+  setTxt('btnBatchClose', '关闭', 'Close');
+  setTxt('exportTitle', '导出 / 备份配置', 'Export / Backup Config');
+  setTxt('exportDesc', '游戏内置浏览器会拦截传统网页下载；可直接保存到模组目录 backups/ 或复制 JSON 文本：', 'In-game browser blocks file downloads; save directly to backups/ or copy JSON:');
+  setTxt('btnExportSaveDisk', '保存到本地文件 (backups/)', 'Save to Disk (backups/)');
+  setTxt('btnExportCopyJson', '复制 JSON 文本', 'Copy JSON');
+  setTxt('btnExportDownload', '浏览器下载 (.json)', 'Download (.json)');
+  setTxt('btnExportClose', '关闭', 'Close');
+  setTxt('importTitle', '导入配置', 'Import Config');
+  setTxt('importDesc', '可选择本地备份 .json 文件，或直接把备份的 JSON 内容粘贴到下方输入框：', 'Pick a local .json backup file or paste the JSON text below:');
+  setTxt('btnImportPickFile', '选择 .json 文件', 'Pick .json File');
+  setTxt('btnImportApplyText', '从下方 JSON 文本导入', 'Import from Text');
+  setTxt('btnImportClose', '关闭', 'Close');
+  setTxt('wpkTitle', '跨车武器 / 导弹替换选择器', 'Universal Weapon / Missile Swapper');
+  setPh('wpkSearch', '搜索全游任意武器中英文名或路径（如 霹雳-12、阿姆拉姆、aim_120、rvv_sd、FAB-5000、125mm）...', 'Search any weapon by name or path (e.g. aim_120, rvv_sd, fab_5000, 125mm)...');
+  setTxt('btnWpkClose', '取消', 'Cancel');
+  setTxt('btnDiffClose', '关闭', 'Close');
   if (typeof updatePrivateWeaponsBtn === 'function') updatePrivateWeaponsBtn();
   setDirty(isDirty);
 }
@@ -1827,10 +1950,56 @@ async function loadList(resetPage) {
   }
 }
 
+function openUnsavedGuardModal() {
+  return new Promise((resolve) => {
+    const m = document.getElementById('unsavedModal');
+    const titleEl = document.getElementById('unsavedTitle');
+    const descEl = document.getElementById('unsavedDesc');
+    const btnCancel = document.getElementById('btnUnsavedCancel');
+    const btnDiscard = document.getElementById('btnUnsavedDiscard');
+    const btnSave = document.getElementById('btnUnsavedSave');
+    titleEl.textContent = lang === 'zh' ? '存在未保存的改动' : 'Unsaved Changes';
+    descEl.textContent = lang === 'zh'
+      ? '当前载具存在尚未保存的参数改动（含快速调校未应用的输入）。请选择下一步操作：'
+      : 'This vehicle has unsaved edits (including unapplied Quick Tuning inputs). What would you like to do?';
+    btnCancel.textContent = lang === 'zh' ? '取消' : 'Cancel';
+    btnDiscard.textContent = lang === 'zh' ? '放弃并切换' : 'Discard & Switch';
+    btnSave.textContent = lang === 'zh' ? '保存并切换' : 'Save & Switch';
+    m.classList.add('open');
+    const done = (choice) => {
+      m.classList.remove('open');
+      btnCancel.onclick = null;
+      btnDiscard.onclick = null;
+      btnSave.onclick = null;
+      resolve(choice);
+    };
+    btnCancel.onclick = () => done('cancel');
+    btnDiscard.onclick = () => done('discard');
+    btnSave.onclick = () => done('save');
+  });
+}
+
+function hasPendingWork() {
+  if (isDirty) return true;
+  if (typeof hasPendingTuneChanges === 'function' && hasPendingTuneChanges()) return true;
+  return false;
+}
+
+window.addEventListener('beforeunload', (ev) => {
+  if (hasPendingWork()) {
+    ev.preventDefault();
+    ev.returnValue = '';
+  }
+});
+
 async function selectVehicle(id, skipDirtyCheck) {
-  if (!skipDirtyCheck && isDirty && selectedId && selectedId !== id) {
-    const proceed = await openConfirmModal(t('unsavedTitle'), t('unsavedMsg'));
-    if (!proceed) return;
+  if (!skipDirtyCheck && hasPendingWork() && selectedId && selectedId !== id) {
+    const choice = await openUnsavedGuardModal();
+    if (choice === 'cancel') return;
+    if (choice === 'save') {
+      if (typeof applyAllPendingTuneCards === 'function') applyAllPendingTuneCards(true);
+      await saveCurrentVehicle();
+    }
   }
   selectedId = id;
   setDirty(false);
@@ -2569,7 +2738,7 @@ async function saveCurrentVehicle() {
   showToast('已保存「' + currentDetail.nameZh + '」！共写入 ' + res.patchStats.wpcostOps + ' 条 wpcost 补丁、' + res.patchStats.acesFiles + ' 个 aces 物理补丁文件。请通过启动器重启游戏使客户端数据包全面生效。', 'ok');
 }
 
-${TUNING_SCRIPT}
+// Quick tuning functions are loaded from /assets/tuning.js
 
 // Event bindings
 let searchTimer = null;
@@ -3111,6 +3280,7 @@ document.getElementById('btnBatchClose').addEventListener('click', () => batchMo
 async function runBatchAction(action, labelZh, labelEn) {
   const filter = getCurrentFilterPayload();
   const rewardFactor = Number(document.getElementById('batchRewardFactor').value) || 2;
+  const combatFactor = Number(document.getElementById('batchCombatFactor').value) || 2;
   batchModal.classList.remove('open');
   const ok = await openConfirmModal(
     lang === 'zh' ? '确认批量操作' : 'Confirm Batch Operation',
@@ -3119,18 +3289,18 @@ async function runBatchAction(action, labelZh, labelEn) {
       : ('Apply "' + labelEn + '" to all currently filtered vehicles?')
   );
   if (!ok) return;
-  const res = await apiPost('/batch', { action, filter, rewardFactor });
+  const res = await apiPost('/batch', { action, filter, rewardFactor, combatFactor });
   if (res.ok) {
     await loadList(false);
     if (selectedId) await selectVehicle(selectedId, true);
     showToast(
       lang === 'zh'
-        ? ('批量操作完成，共处理 ' + res.affectedCount + ' 辆载具！')
+        ? ('批量操作完成，共处理 ' + res.affectedCount + ' 辆载具。')
         : ('Batch completed: ' + res.affectedCount + ' vehicles updated.'),
       'ok'
     );
   } else {
-    showToast('批量操作失败: ' + (res.error || 'error'), 'err');
+    showToast((lang === 'zh' ? '批量操作失败: ' : 'Batch failed: ') + (res.error || 'error'), 'err');
   }
 }
 document.getElementById('btnBatchFreeRepair').addEventListener('click', () => runBatchAction('freeRepair', '全部 0 维修费', 'Zero Repair Cost'));
@@ -3138,6 +3308,22 @@ document.getElementById('btnBatchCheapBuy').addEventListener('click', () => runB
 document.getElementById('btnBatchRewardMul').addEventListener('click', () => {
   const f = Number(document.getElementById('batchRewardFactor').value) || 2;
   runBatchAction('rewardMul', f + '× 银狮与研发收益倍率', f + 'x SL & RP Multipliers');
+});
+document.getElementById('btnBatchTurretMul').addEventListener('click', () => {
+  const f = Number(document.getElementById('batchCombatFactor').value) || 2;
+  runBatchAction('turretSpeedMul', '炮塔/转塔转速 ×' + f, 'Turret Traverse x' + f);
+});
+document.getElementById('btnBatchFireRateMul').addEventListener('click', () => {
+  const f = Number(document.getElementById('batchCombatFactor').value) || 2;
+  runBatchAction('fireRateMul', '装填与射速 ×' + f, 'Reload / Fire Rate x' + f);
+});
+document.getElementById('btnBatchBulletsMul').addEventListener('click', () => {
+  const f = Number(document.getElementById('batchCombatFactor').value) || 2;
+  runBatchAction('bulletsMul', '主副武器备弹量 ×' + f, 'Ammo Capacity x' + f);
+});
+document.getElementById('btnBatchPowerMul').addEventListener('click', () => {
+  const f = Number(document.getElementById('batchCombatFactor').value) || 2;
+  runBatchAction('powerMul', '发动机马力/推力 ×' + f, 'Engine Power / Thrust x' + f);
 });
 document.getElementById('btnBatchResetFiltered').addEventListener('click', () => runBatchAction('resetFiltered', '还原当前筛选范围内的已修改载具', 'Reset Filtered Vehicles'));
 
@@ -3163,9 +3349,7 @@ loadList(true).then(async () => {
     }
   }
 }).catch((err) => {
-  document.getElementById('listCount').textContent = '加载失败: ' + (err?.message || err);
+  document.getElementById('listCount').textContent = (lang === 'zh' ? '加载失败: ' : 'Load failed: ') + (err?.message || err);
 });
-</script>
-</body>
-</html>`;
+`;
 }

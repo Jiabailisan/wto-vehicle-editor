@@ -19,7 +19,13 @@ import { basename, dirname, join, relative } from 'node:path';
 import { VehicleBlkInspector } from './blk-inspector.ts';
 import { encodeBlk, type BlkBlock, type BlkValue } from './lib/blk/index.ts';
 import { getFile, readArchive } from './lib/vromfs/index.ts';
-import { renderPanelHtml } from './panel-html.ts';
+import {
+  renderPanelAppJs,
+  renderPanelCss,
+  renderPanelHtml,
+  renderPanelI18nJs,
+  renderPanelTuningJs,
+} from './panel-html.ts';
 
 // ---------------------------------------------------------------------------
 // Minimal local type views matching WTOffline server-api.ts (zero external imports)
@@ -1283,12 +1289,44 @@ export default {
       privateWeaponsEnabled: store.settings.privateWeapons,
     }));
 
+    let cachedAssets: Record<string, { contentType: string; body: string }> | null = null;
+    const getAssets = () => {
+      if (!cachedAssets) {
+        cachedAssets = {
+          '/panel.css': { contentType: 'text/css; charset=utf-8', body: renderPanelCss() },
+          '/i18n.js': { contentType: 'application/javascript; charset=utf-8', body: renderPanelI18nJs() },
+          '/tuning.js': { contentType: 'application/javascript; charset=utf-8', body: renderPanelTuningJs() },
+          '/app.js': { contentType: 'application/javascript; charset=utf-8', body: renderPanelAppJs() },
+        };
+      }
+      return cachedAssets;
+    };
+
     ctx.routes.http.register('/panel', () => ({
       status: 200,
       contentType: 'text/html; charset=utf-8',
       headers: { 'cache-control': 'no-store' },
       body: renderPanelHtml(),
     }));
+
+    ctx.routes.http.register('/assets/*', (req) => {
+      const assetPath = req.path.replace(/^\/mods\/[^/]+\/assets/, '');
+      const asset = getAssets()[assetPath];
+      if (!asset) {
+        return {
+          status: 404,
+          contentType: 'text/plain; charset=utf-8',
+          headers: { 'cache-control': 'no-store' },
+          body: 'Not Found',
+        };
+      }
+      return {
+        status: 200,
+        contentType: asset.contentType,
+        headers: { 'cache-control': 'public, max-age=3600' },
+        body: asset.body,
+      };
+    });
 
     ctx.routes.http.register('/api/*', (req) => {
       const apiPath = req.path.replace(/^\/mods\/[^/]+\/api/, '');
@@ -1638,6 +1676,28 @@ export default {
         const onlyModified = filterObj.onlyModified === true || filterObj.onlyModified === '1' || filterObj.onlyModified === 'true';
         const rawFactor = Number(payload.rewardFactor);
         const rewardFactor = Number.isFinite(rawFactor) ? Math.min(100, Math.max(0.1, rawFactor)) : 2;
+        const rawCombatFactor = Number(payload.combatFactor);
+        const combatFactor = Number.isFinite(rawCombatFactor) ? Math.min(20, Math.max(0.1, rawCombatFactor)) : 2;
+        const isCombatAction = action === 'turretSpeedMul' || action === 'fireRateMul' || action === 'bulletsMul' || action === 'powerMul';
+
+        const upsertBlkOp = (
+          patches: AcesFileOverride[],
+          targetBlk: string,
+          op: BlkPatchOp,
+        ): AcesFileOverride[] => {
+          const low = targetBlk.toLowerCase();
+          const next = patches.map((p) => ({ targetBlk: p.targetBlk, ops: [...p.ops] }));
+          let entry = next.find((p) => p.targetBlk.toLowerCase() === low);
+          if (!entry) {
+            entry = { targetBlk, ops: [] };
+            next.push(entry);
+          }
+          const opKey = `${op.path.join('/')}/${op.name}`.toLowerCase();
+          const idx = entry.ops.findIndex((o) => `${o.path.join('/')}/${o.name}`.toLowerCase() === opKey);
+          if (idx >= 0) entry.ops[idx] = op;
+          else entry.ops.push(op);
+          return next;
+        };
 
         const targets: IndexedVehicle[] = [];
         for (const item of indexedList) {
@@ -1679,6 +1739,55 @@ export default {
           const base = store.baselines[item.id]!;
           const existing = store.vehicles[item.id] ?? { wpcost: {}, wpcostRaw: [], aces: [] };
           const nextWpcost: Record<string, number> = { ...existing.wpcost };
+          let nextAces: AcesFileOverride[] = existing.aces;
+
+          if (isCombatAction) {
+            const blks = inspector.findVehicleAcesBlks(item.id).filter((b) => {
+              const low = b.toLowerCase();
+              return !low.includes('/weapons/') && !low.includes('/sensors/');
+            });
+            let vehChanged = false;
+            for (const blkPath of blks) {
+              const insp = inspector.inspectAcesBlk(blkPath);
+              if (!insp.ok) continue;
+              for (const p of insp.params) {
+                if (typeof p.value !== 'number' || !Number.isFinite(p.value) || p.value <= 0) continue;
+                const nl = p.name.toLowerCase();
+                let newVal: number | null = null;
+                if (action === 'turretSpeedMul' && (nl === 'speedyaw' || nl === 'speedpitch')) {
+                  newVal = Math.round(p.value * combatFactor * 100) / 100;
+                } else if (action === 'fireRateMul' && nl === 'shotfreq') {
+                  newVal = Math.round(p.value * combatFactor * 10000) / 10000;
+                } else if (action === 'fireRateMul' && nl === 'reloadtime') {
+                  newVal = Math.max(0.05, Math.round((p.value / combatFactor) * 1000) / 1000);
+                } else if (action === 'bulletsMul' && nl === 'bullets') {
+                  newVal = Math.max(1, Math.round(p.value * combatFactor));
+                } else if (
+                  action === 'powerMul'
+                  && (nl === 'horsepowers' || nl === 'thrustmax0' || (nl === 'power' && p.path.some((seg) => /^Engine/i.test(seg))))
+                ) {
+                  newVal = Math.round(p.value * combatFactor * 10) / 10;
+                }
+                if (newVal !== null && Math.abs(newVal - p.value) > 1e-6) {
+                  nextAces = upsertBlkOp(nextAces, blkPath, {
+                    path: [...p.path],
+                    name: p.name,
+                    type: p.type === 'int' ? 'int' : 'real',
+                    value: p.type === 'int' ? Math.round(newVal) : newVal,
+                  });
+                  vehChanged = true;
+                }
+              }
+            }
+            if (!vehChanged) continue;
+            store.vehicles[item.id] = {
+              wpcost: sanitizeWpcostOverrides(nextWpcost),
+              wpcostRaw: existing.wpcostRaw,
+              aces: nextAces,
+            };
+            affectedCount += 1;
+            continue;
+          }
 
           if (action === 'freeRepair') {
             nextWpcost.repairCostArcade = 0;
