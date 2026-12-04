@@ -108,9 +108,11 @@ const TUNE_TEXT = {
     airJetThrust: '单发静推力 ThrustMax0', airAbBoost: '加力推力倍率 AfterburnerBoost', airThrBoost: '油门加力倍率 ThrottleBoost',
     airPower: '单发额定功率 Power', airEmptyMass: '空机质量 EmptyMass', airMaxFuel: '最大内油 MaxFuelMass0',
     airTotalThrust: '总静推力', airAbThrust: '加力总推力', airTwStat: '空重推重比', airTotalPower: '总功率', airMassStat: '空机 / 满油',
-    airSyncFuel: '按推力/功率反比例降低比油耗（保持原版续航时间）',
-    airSyncFuelLine: '同步调整比油耗（{n} 项）：÷{r}（保持续航时间）',
-    airEngHint: '喷气机直接调高 ThrustMax0 与 AfterburnerBoost 可大幅增强加速与爬升；螺旋桨/直升机调整 Power 时会自动按比例同步增压器各级（Compressor/Power*）功率，确保高低空动力一致提升。勾选油耗补偿会自动按反比例降低 FuelConsumptionOn* 比油耗，避免加大推力后可用油量骤减。',
+    airFuelScale: '油耗倍率（越小越省油）',
+    airSyncFuel: '按推力/功率反比例降低油耗（保持原版续航）',
+    airSyncFuelLine: '同步调整油耗（{n} 项）：×{m}',
+    airTankSyncLine: '同步内部油箱容量（{n} 个油箱）',
+    airEngHint: '喷气机调高 ThrustMax0 / AfterburnerBoost 时，勾选油耗补偿会自动反比例缩小全部油门档位的 Mode*/ConsumptionMult（老式活塞机缩小 FuelConsumptionOn*），彻底解决改推力后油耗飙升的问题；也可直接把「油耗倍率」调小（如 0.1 = 10 倍续航）。修改 MaxFuelMass0 会自动同步分油箱容量。',
     airEnvTitle: '航空包线 · 速度、过载与结构强度',
     airVne: '最大解体表速 VNE', airMne: '最大解体马赫 MNE', airPosG: '最大正过载 (+G)', airNegG: '最大负过载 (-G)',
     airGearSpd: '起落架解体速度', airFlapsSpd: '襟翼解体速度 (P0)',
@@ -180,9 +182,11 @@ const TUNE_TEXT = {
     airJetThrust: 'Static thrust ThrustMax0', airAbBoost: 'AfterburnerBoost', airThrBoost: 'ThrottleBoost',
     airPower: 'Engine power', airEmptyMass: 'Empty mass', airMaxFuel: 'Max internal fuel',
     airTotalThrust: 'Total thrust', airAbThrust: 'Afterburner', airTwStat: 'Dry T/W', airTotalPower: 'Total power', airMassStat: 'Empty / Fuel',
-    airSyncFuel: 'Scale fuel consumption inversely with thrust/power (keep flight time)',
-    airSyncFuelLine: 'Fuel consumption scaled ({n} params): ÷{r} (keeps flight time)',
-    airEngHint: 'For jets, raising ThrustMax0 and AfterburnerBoost increases climb and top speed. For props & helicopters, scaling Power also scales Compressor/Power* stages proportionally. Ticking fuel compensation scales FuelConsumptionOn* inversely so flight endurance stays intact.',
+    airFuelScale: 'Fuel burn scale (lower = longer)',
+    airSyncFuel: 'Scale fuel burn inversely with thrust/power (keep endurance)',
+    airSyncFuelLine: 'Fuel consumption scaled ({n} params): ×{m}',
+    airTankSyncLine: 'Synced internal fuel tanks ({n} tanks)',
+    airEngHint: 'When raising jet ThrustMax0 / AfterburnerBoost, fuel compensation scales all throttle Mode*/ConsumptionMult inversely (or FuelConsumptionOn* on pistons) so flight endurance stays intact. You can also lower "Fuel burn scale" directly (e.g. 0.1 = 10× endurance). Changing MaxFuelMass0 scales internal tank*_capacity automatically.',
     airEnvTitle: 'Airframe Envelope · Speed & G-Load',
     airVne: 'Rip IAS (VNE)', airMne: 'Rip Mach (MNE)', airPosG: 'Max positive G (+G)', airNegG: 'Max negative G (-G)',
     airGearSpd: 'Gear rip IAS', airFlapsSpd: 'Flaps rip IAS (P0)',
@@ -1006,7 +1010,9 @@ function airEngineCard(fmCtx) {
 
   // Compressor power keys (for piston / turboshaft proportional scaling)
   const compPowerParams = fmCtx.file.params.filter((p) => /^EngineType\d+\/Compressor$/i.test(p.pathStr || '') && /^(Power\d*|PowerAtCeiling\d*|PowerConstRPM\d*)$/i.test(p.name));
-  // Specific fuel consumption keys (FuelConsumptionOnIdle/HalfThr/FullThr/WEP)
+  // Modern jet/turboshaft throttle-mode ConsumptionMult (the primary fuel burn control on modern aircraft)
+  const modeConsParams = fmCtx.file.params.filter((p) => /^EngineType\d+\/Main\/Mode\d+$/i.test(p.pathStr || '') && p.name === 'ConsumptionMult' && tNum(p.value) > 0);
+  // Legacy / piston specific fuel consumption keys (FuelConsumptionOnIdle/HalfThr/FullThr/WEP)
   const FUEL_CONS_NAMES = ['FuelConsumptionOnIdle', 'FuelConsumptionOnHalfThr', 'FuelConsumptionOnFullThr', 'FuelConsumptionOnWEP'];
   const fuelConsParams = [];
   for (const et of types) {
@@ -1015,7 +1021,20 @@ function airEngineCard(fmCtx) {
       if (p && tNum(p.value) > 0) fuelConsParams.push(p);
     }
   }
-  if (fuelConsParams.length > 0) {
+  const activeFuelParams = modeConsParams.length > 0 ? modeConsParams : fuelConsParams;
+  // Internal fuel tanks (when Mass/SeparateFuelTanks = true)
+  const internalTankParams = fmCtx.file.params.filter((p) => {
+    if (p.pathStr !== 'Mass/Parts') return false;
+    const m = /^tank(\d+)_capacity$/i.exec(p.name);
+    if (!m || !(tNum(p.value) > 0)) return false;
+    return tStock(fmCtx, 'Mass/Parts', 'tank' + m[1] + '_external') !== true;
+  });
+
+  const curFuelScale = activeFuelParams.length > 0
+    ? tNum(tCur(fmCtx, activeFuelParams[0].pathStr, activeFuelParams[0].name)) / tNum(activeFuelParams[0].value)
+    : 1;
+  if (activeFuelParams.length > 0) {
+    fields.push({ key: 'fuelScale', label: tt('airFuelScale'), unit: '×', value: fmt(curFuelScale, 3), stock: '1', step: 0.1, min: 0.01 });
     fields.push({ key: 'syncFuel', label: tt('airSyncFuel'), type: 'check', value: true });
   }
 
@@ -1030,7 +1049,9 @@ function airEngineCard(fmCtx) {
     keys.push({ ctx: fmCtx, pathStr: et + '/Main', name: 'ThrottleBoost' });
   }
   for (const cp of compPowerParams) keys.push({ ctx: fmCtx, pathStr: cp.pathStr, name: cp.name });
+  for (const mp of modeConsParams) keys.push({ ctx: fmCtx, pathStr: mp.pathStr, name: mp.name });
   for (const fp of fuelConsParams) keys.push({ ctx: fmCtx, pathStr: fp.pathStr, name: fp.name });
+  for (const tp of internalTankParams) keys.push({ ctx: fmCtx, pathStr: tp.pathStr, name: tp.name });
 
   const stats = [];
   if (isJet && thrust0 > 0) {
@@ -1101,28 +1122,52 @@ function airEngineCard(fmCtx) {
           }
         }
       }
-      if (st.syncFuel && fuelConsParams.length > 0 && (baseRatio !== 1 || abRatio !== 1)) {
+      const fuelScaleEdited = activeFuelParams.length > 0 && edited('fuelScale') && tNum(st.fuelScale) > 0;
+      const userFuelMul = fuelScaleEdited && curFuelScale > 0 ? (tNum(st.fuelScale) / curFuelScale) : 1;
+      const doSyncFuel = Boolean(st.syncFuel) && (baseRatio !== 1 || abRatio !== 1);
+      if (activeFuelParams.length > 0 && (fuelScaleEdited || doSyncFuel)) {
         let countScaled = 0;
-        for (const fp of fuelConsParams) {
-          const div = fp.name === 'FuelConsumptionOnWEP' ? (baseRatio * abRatio) : baseRatio;
-          if (Math.abs(div - 1) < 1e-6) continue;
+        for (const fp of activeFuelParams) {
+          let div = 1;
+          if (doSyncFuel) {
+            if (modeConsParams.length > 0) {
+              const modeThr = tNum(tCur(fmCtx, fp.pathStr, 'Throttle'));
+              const isAbMode = modeThr > 1.01;
+              div = isAbMode ? (baseRatio * abRatio) : baseRatio;
+            } else {
+              div = fp.name === 'FuelConsumptionOnWEP' ? (baseRatio * abRatio) : baseRatio;
+            }
+          }
+          const netMul = userFuelMul / div;
+          if (Math.abs(netMul - 1) < 1e-6) continue;
           const curF = tNum(tCur(fmCtx, fp.pathStr, fp.name));
           if (curF > 0) {
-            const nextF = Math.max(0.0001, roundTo(curF / div, 6));
+            const nextF = Math.max(0.0001, roundTo(curF * netMul, 6));
             changes.push({ ctx: fmCtx, pathStr: fp.pathStr, name: fp.name, type: fp.type, value: nextF, silent: true });
             countScaled++;
           }
         }
         if (countScaled > 0) {
-          const dispR = baseRatio !== 1 ? fmt(baseRatio, 2) : fmt(abRatio, 2);
-          lines.push(tt('airSyncFuelLine', { n: countScaled, r: dispR }));
+          const dispMul = userFuelMul / (doSyncFuel ? (baseRatio !== 1 ? baseRatio : abRatio) : 1);
+          lines.push(tt('airSyncFuelLine', { n: countScaled, m: fmt(dispMul, 3) }));
         }
       }
       if (edited('empty') && tNum(st.empty) > 0) {
         changes.push({ ctx: fmCtx, pathStr: 'Mass', name: 'EmptyMass', type: 'real', value: roundTo(tNum(st.empty), 1), label: 'Mass/EmptyMass' });
       }
       if (edited('fuel') && tNum(st.fuel) > 0) {
-        changes.push({ ctx: fmCtx, pathStr: 'Mass', name: 'MaxFuelMass0', type: 'real', value: roundTo(tNum(st.fuel), 1), label: 'Mass/MaxFuelMass0' });
+        const nextFuel = roundTo(tNum(st.fuel), 1);
+        changes.push({ ctx: fmCtx, pathStr: 'Mass', name: 'MaxFuelMass0', type: 'real', value: nextFuel, label: 'Mass/MaxFuelMass0' });
+        if (internalTankParams.length > 0 && maxFuel > 0) {
+          const tankRatio = nextFuel / maxFuel;
+          for (const tp of internalTankParams) {
+            const curCap = tNum(tCur(fmCtx, tp.pathStr, tp.name));
+            if (curCap > 0) {
+              changes.push({ ctx: fmCtx, pathStr: tp.pathStr, name: tp.name, type: tp.type, value: roundTo(curCap * tankRatio, 1), silent: true });
+            }
+          }
+          lines.push(tt('airTankSyncLine', { n: internalTankParams.length }));
+        }
       }
       return { changes, lines };
     },
@@ -1515,7 +1560,23 @@ function renderTuneField(ci, f, st) {
     + '</label>';
 }
 
+function resetAppliedTuneStates(appliedCardId) {
+  for (const other of tuneCards) {
+    if (other.id === appliedCardId) {
+      tuneState.delete(other.id);
+      continue;
+    }
+    const st = tuneState.get(other.id);
+    if (!st) continue;
+    // Keep other cards' state if the user has typed unsaved edits in them; refresh untouched cards cleanly
+    const hasEdits = other.fields.some((f) => st[f.key] !== undefined && String(st[f.key]) !== String(f.value));
+    if (!hasEdits) tuneState.delete(other.id);
+  }
+}
+
 function renderTuningView() {
+  const tabEl = document.getElementById('tabTuning');
+  const prevScroll = tabEl ? tabEl.scrollTop : 0;
   const container = document.getElementById('tuningContainer');
   if (!container || !currentDetail) return;
   if (!commonBundle) { container.innerHTML = '<div class="section muted-center">' + esc(tt('loading')) + '</div>'; return; }
@@ -1591,7 +1652,7 @@ function renderTuningView() {
         if (c.unset) c.ctx.ov.delete(paramKey(c.pathStr, c.name));
         else tSet(c.ctx, c.pathStr, c.name, c.type, c.value, c.repeated);
       }
-      tuneState.clear();
+      resetAppliedTuneStates(card.id);
       setDirty(true);
       updateModSummaryBadges();
       renderTuningView();
@@ -1602,12 +1663,13 @@ function renderTuningView() {
     btn.addEventListener('click', () => {
       const card = tuneCards[Number(btn.getAttribute('data-trevert'))];
       for (const k of card.keys) k.ctx.ov.delete(paramKey(k.pathStr, k.name));
-      tuneState.clear();
+      resetAppliedTuneStates(card.id);
       setDirty(true);
       updateModSummaryBadges();
       renderTuningView();
       showToast(tt('reverted'), 'ok');
     });
   }
+  if (tabEl) tabEl.scrollTop = prevScroll;
 }
 `;
