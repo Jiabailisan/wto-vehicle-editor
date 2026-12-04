@@ -103,6 +103,30 @@ const TUNE_TEXT = {
     thrustEach: '每台推力', jetY: '推力作用高度（Y）', cogY: '重心', none: '无',
     hullCoeff: '车体水阻系数', cdCoeff: '浮力球阻力系数', globalDefault: '默认', accelSub: '决定入水加速快慢',
     waterHint: '水上极速 ∝ √(推力 ÷ 水阻)：推力决定加速快慢，水阻决定极速。水阻分两项，都写在 floats 块里：每个浮力球按 500 × floatVolumesCd × 截面积 × 速度² 受阻（Cd 默认 0.47，是阻力的大头），车体按 500 × hullWaterCoeff × 吃水深度 × 速度² 受阻（默认值写在 config/gameparams.blk）。想跑得快又不想入水猛冲，应当调低 floatVolumesCd，推力保持在 EFV 的 6 牛/千克左右；Cd 调得很低时车身起伏的阻尼也会变小。推力加到原版的数倍时，模型喷口节点的位置和朝向可能把车头压进水里；改「推力作用高度」会给每台推进器写显式的 intake / exhaust 坐标和水平向后的 exhaustDir，放到重心下方即可让车头保持水平或微微上翘。速度估算按 PT-76 实测的阻力占比（浮力球约 2/3、车体约 1/3）计算，仅供参考；有波浪的地图会更慢。',
+    // Fixed-wing & Helicopter
+    airEngTitle: '航空动力 · 推力、功率与质量',
+    airJetThrust: '单发静推力 ThrustMax0', airAbBoost: '加力推力倍率 AfterburnerBoost', airThrBoost: '油门加力倍率 ThrottleBoost',
+    airPower: '单发额定功率 Power', airEmptyMass: '空机质量 EmptyMass', airMaxFuel: '最大内油 MaxFuelMass0',
+    airTotalThrust: '总静推力', airAbThrust: '加力总推力', airTwStat: '空重推重比', airTotalPower: '总功率', airMassStat: '空机 / 满油',
+    airEngHint: '喷气机直接调高 ThrustMax0 与 AfterburnerBoost 可大幅增强加速与爬升；螺旋桨/直升机调整 Power 时会自动按比例同步增压器各级（Compressor/Power*）功率，确保高低空动力一致提升。减轻 EmptyMass 可直接提高推重比与机动性。',
+    airEnvTitle: '航空包线 · 速度、过载与结构强度',
+    airVne: '最大解体表速 VNE', airMne: '最大解体马赫 MNE', airPosG: '最大正过载 (+G)', airNegG: '最大负过载 (-G)',
+    airGearSpd: '起落架解体速度', airFlapsSpd: '襟翼解体速度 (P0)',
+    airGStat: '结构过载极限', airVneStat: '解体表速', airMneStat: '解体马赫',
+    airEnvHint: 'CritOverload 原版以牛顿为单位，本卡片按当前空机质量自动换算为直观的 G 值；调大 VNE / MNE / 过载可防止高速俯冲或剧烈机动断翼。调整襟翼 P0 速度时，所有襟翼档位（P0/P1/P2）限速按同比例放大。',
+    airThmTitle: '航空温控 · 引擎过热与冷却',
+    airTempScale: '耐热温度倍率', airWorkTime: '高温可持续时间', airRecTime: '冷却恢复时间',
+    airWaterBoil: '引擎/冷却液沸点', airOilBoil: '机油沸点', airLoadTiers: '高温档位',
+    airThmHint: '耐热温度倍率会同步放大引擎/机油沸点及所有 Load* 高温档位阈值；将高温持续时间设为 99999 秒、冷却恢复设为 1 秒即可实现长时间全加力/WEP 不过热。',
+    // Naval
+    navPropTitle: '舰船机动 · 航速、动力与船舵',
+    navFwdSpd: '最大前进航速', navRevSpd: '最大倒船航速', navHp: '主机马力', navRudArea: '船舵面积', navRudDefl: '最大舵角',
+    navFwdStat: '前进极速', navRevStat: '倒船极速', navDispStat: '排水量 / 马力',
+    navPropHint: '舰船极速原版以 m/s 储存，此处已自动换算为 km/h（上方统计附带节 kn）；改动航速时会自动按比例同步 speedToTime 加速曲线，避免改高极速后加速卡顿。增大船舵面积与舵角可显著缩小转弯半径。',
+    navSurvTitle: '舰船生存 · 损管、堵漏与抗沉',
+    navDcCoeff: '综合损管效率系数', navRepSpd: '破口堵漏速率', navMinCal: '最小破口口径', navMaxHeel: '最大抗横倾角', navDrownTime: '致命破口沉没时间',
+    navDcStat: '损管效率', navRepStat: '堵漏速率', navCalStat: '破口门槛',
+    navSurvHint: '调大综合损管效率与堵漏速率可显著加快灭火与抽水；最小破口口径已换算为毫米（mm），调大后小口径炮弹将无法在船体打出进水破口。',
   },
   en: {
     loading: 'Loading vehicle data...',
@@ -149,6 +173,30 @@ const TUNE_TEXT = {
     thrustEach: 'Thrust per jet', jetY: 'Thrust height (Y)', cogY: 'CoG', none: 'none',
     hullCoeff: 'Hull water drag', cdCoeff: 'Float volume Cd', globalDefault: 'default', accelSub: 'sets acceleration on water',
     waterHint: 'Top speed on water ∝ sqrt(thrust / drag): thrust sets acceleration, drag sets top speed. Both drag terms live in the floats block: every float volume gets 500 x floatVolumesCd x cross-section x speed² (Cd defaults to 0.47 and is the larger term), the hull gets 500 x hullWaterCoeff x draft x speed² (default in config/gameparams.blk). To go fast without a rocket launch, lower floatVolumesCd and keep thrust near the EFV\'s 6 N/kg; a very low Cd also damps bobbing less. At several times the stock thrust the model\'s exhaust node position/direction can push the bow under water; changing "Thrust height" writes explicit intake / exhaust points and a horizontal exhaustDir for every jet, and putting them below the centre of gravity keeps the bow level or slightly raised. The speed estimate uses drag shares measured on a PT-76 (float volumes ~2/3, hull ~1/3) and is only a guide; wavy maps are slower.',
+    // Fixed-wing & Helicopter
+    airEngTitle: 'Air Powerplant · Thrust, Power & Mass',
+    airJetThrust: 'Static thrust ThrustMax0', airAbBoost: 'AfterburnerBoost', airThrBoost: 'ThrottleBoost',
+    airPower: 'Engine power', airEmptyMass: 'Empty mass', airMaxFuel: 'Max internal fuel',
+    airTotalThrust: 'Total thrust', airAbThrust: 'Afterburner', airTwStat: 'Dry T/W', airTotalPower: 'Total power', airMassStat: 'Empty / Fuel',
+    airEngHint: 'For jets, raising ThrustMax0 and AfterburnerBoost increases climb and top speed. For props & helicopters, scaling Power also scales Compressor/Power* stages proportionally so high-altitude power follows.',
+    airEnvTitle: 'Airframe Envelope · Speed & G-Load',
+    airVne: 'Rip IAS (VNE)', airMne: 'Rip Mach (MNE)', airPosG: 'Max positive G (+G)', airNegG: 'Max negative G (-G)',
+    airGearSpd: 'Gear rip IAS', airFlapsSpd: 'Flaps rip IAS (P0)',
+    airGStat: 'G-load limits', airVneStat: 'VNE', airMneStat: 'MNE',
+    airEnvHint: 'CritOverload is stored in Newtons and automatically converted to G-load using EmptyMass. Raising flaps P0 speed scales P0/P1/P2 limits proportionally.',
+    airThmTitle: 'Air Thermal · Overheat & Cooling',
+    airTempScale: 'Temp threshold scale', airWorkTime: 'Overheat work time', airRecTime: 'Cooldown time',
+    airWaterBoil: 'Water/Engine boil', airOilBoil: 'Oil boil', airLoadTiers: 'Load tiers',
+    airThmHint: 'Temp scale multiplies boiling points and all Load* thresholds across engine types. Setting work time to 99999 s and cooldown to 1 s enables sustained WEP/afterburner.',
+    // Naval
+    navPropTitle: 'Naval Propulsion · Speed & Rudder',
+    navFwdSpd: 'Max forward speed', navRevSpd: 'Max reverse speed', navHp: 'Engine horsepower', navRudArea: 'Rudder area', navRudDefl: 'Rudder deflection',
+    navFwdStat: 'Forward', navRevStat: 'Reverse', navDispStat: 'Mass / Power',
+    navPropHint: 'Ship speeds are stored in m/s and converted to km/h (knots shown in stats). Changing top speed scales speedToTime acceleration curves proportionally. Larger rudder area & deflection tighten turning.',
+    navSurvTitle: 'Naval Survivability · Damage Control',
+    navDcCoeff: 'Damage control coeff', navRepSpd: 'Breach repair speed', navMinCal: 'Min breach caliber', navMaxHeel: 'Max heeling angle', navDrownTime: 'Fatal breach drown time',
+    navDcStat: 'Damage ctrl', navRepStat: 'Breach repair', navCalStat: 'Min caliber',
+    navSurvHint: 'Raising damage control coeff and breach repair speed accelerates firefighting & pumping. Min breach caliber is converted to mm; raising it prevents small shells from causing flooding breaches.',
   },
 };
 
@@ -236,11 +284,12 @@ function nearlyEqual(a, b) {
   if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => nearlyEqual(x, b[i]));
   return valuesEqual(a, b);
 }
-function tSet(ctx, pathStr, name, type, value) {
+function tSet(ctx, pathStr, name, type, value, repeated) {
   const k = paramKey(pathStr, name);
   const p = ctx.byKey.get(k);
   if (p && nearlyEqual(value, p.value)) { ctx.ov.delete(k); return; }
-  ctx.ov.set(k, { path: pathStr ? pathStr.split('/') : [], name, type: p ? p.type : type, value });
+  const isRep = Boolean(repeated || (p && p.repeated));
+  ctx.ov.set(k, { path: pathStr ? pathStr.split('/') : [], name, type: p ? p.type : type, value, ...(isRep ? { repeated: true } : {}) });
 }
 /** One change on the main weapon block plus the same change on every modification copy that has the parameter. */
 function syncedChanges(ctx, pathStr, name, type, value, label) {
@@ -907,6 +956,467 @@ function waterCard(ctx, gameDefaults) {
   };
 }
 
+// --- Cards: Fixed-Wing Aircraft & Helicopter (FM BLK) -------------------------
+function fmEngineTypes(fmCtx) {
+  const types = new Set();
+  for (const p of fmCtx.file.params) {
+    const m = /^(EngineType\d+)\//.exec(p.pathStr || '');
+    if (m) types.add(m[1]);
+  }
+  const sorted = [...types].sort();
+  // Count how many physical Engine<k> instances reference each EngineType index
+  let engCount = 0;
+  for (const p of fmCtx.file.params) {
+    if (/^Engine\d+$/.test(p.pathStr || '') && p.name === 'Type') engCount++;
+  }
+  return { types: sorted, engineCount: Math.max(1, engCount) };
+}
+
+function airEngineCard(fmCtx) {
+  if (!fmCtx) return null;
+  const { types, engineCount } = fmEngineTypes(fmCtx);
+  if (types.length === 0) return null;
+  const E0 = types[0];
+  const mainP = E0 + '/Main';
+  const thrP = E0 + '/Main/ThrustMax';
+  const engTypeStr = String(tCur(fmCtx, mainP, 'Type') || '').toLowerCase();
+  const thrust0 = tNum(tCur(fmCtx, thrP, 'ThrustMax0'));
+  const power0 = tNum(tCur(fmCtx, mainP, 'Power'));
+  const isJet = engTypeStr === 'jet' || (engTypeStr === '' && thrust0 > 0 && !(power0 > 0));
+  const abBoost = tNum(tCur(fmCtx, mainP, 'AfterburnerBoost'));
+  const thrBoost = tNum(tCur(fmCtx, mainP, 'ThrottleBoost'));
+  const emptyMass = tNum(tCur(fmCtx, 'Mass', 'EmptyMass'));
+  const maxFuel = tNum(tCur(fmCtx, 'Mass', 'MaxFuelMass0'));
+
+  const fields = [];
+  if (isJet && thrust0 > 0) {
+    fields.push({ key: 'thrust', label: tt('airJetThrust'), unit: 'kgf', value: fmt(thrust0, 0), stock: fmt(tNum(tStock(fmCtx, thrP, 'ThrustMax0')), 0), step: 200, min: 10 });
+  } else if (power0 > 0) {
+    fields.push({ key: 'power', label: tt('airPower'), unit: 'hp', value: fmt(power0, 0), stock: fmt(tNum(tStock(fmCtx, mainP, 'Power')), 0), step: 100, min: 10 });
+  }
+  if (abBoost > 0) fields.push({ key: 'ab', label: tt('airAbBoost'), unit: '×', value: fmt(abBoost, 3), stock: fmt(tNum(tStock(fmCtx, mainP, 'AfterburnerBoost')), 3), step: 0.05, min: 0.1 });
+  if (thrBoost > 0) fields.push({ key: 'tb', label: tt('airThrBoost'), unit: '×', value: fmt(thrBoost, 3), stock: fmt(tNum(tStock(fmCtx, mainP, 'ThrottleBoost')), 3), step: 0.05, min: 0.1 });
+  if (emptyMass > 0) fields.push({ key: 'empty', label: tt('airEmptyMass'), unit: 'kg', value: fmt(emptyMass, 0), stock: fmt(tNum(tStock(fmCtx, 'Mass', 'EmptyMass')), 0), step: 200, min: 50 });
+  if (maxFuel > 0) fields.push({ key: 'fuel', label: tt('airMaxFuel'), unit: 'kg', value: fmt(maxFuel, 0), stock: fmt(tNum(tStock(fmCtx, 'Mass', 'MaxFuelMass0')), 0), step: 100, min: 10 });
+  if (fields.length === 0) return null;
+
+  // Compressor power keys (for piston / turboshaft proportional scaling)
+  const compPowerParams = fmCtx.file.params.filter((p) => /^EngineType\d+\/Compressor$/i.test(p.pathStr || '') && /^(Power\d*|PowerAtCeiling\d*|PowerConstRPM\d*)$/i.test(p.name));
+
+  const keys = [
+    { ctx: fmCtx, pathStr: 'Mass', name: 'EmptyMass' },
+    { ctx: fmCtx, pathStr: 'Mass', name: 'MaxFuelMass0' },
+  ];
+  for (const et of types) {
+    keys.push({ ctx: fmCtx, pathStr: et + '/Main/ThrustMax', name: 'ThrustMax0' });
+    keys.push({ ctx: fmCtx, pathStr: et + '/Main', name: 'Power' });
+    keys.push({ ctx: fmCtx, pathStr: et + '/Main', name: 'AfterburnerBoost' });
+    keys.push({ ctx: fmCtx, pathStr: et + '/Main', name: 'ThrottleBoost' });
+  }
+  for (const cp of compPowerParams) keys.push({ ctx: fmCtx, pathStr: cp.pathStr, name: cp.name });
+
+  const stats = [];
+  if (isJet && thrust0 > 0) {
+    const totKgf = thrust0 * engineCount;
+    const abMul = (abBoost > 0 ? abBoost : 1) * (thrBoost > 0 ? thrBoost : 1);
+    stats.push([tt('airTotalThrust'), fmt(totKgf, 0) + ' kgf', fmt(totKgf * 0.00980665, 1) + ' kN (' + engineCount + '×)']);
+    stats.push([tt('airAbThrust'), fmt(totKgf * abMul, 0) + ' kgf', fmt(totKgf * abMul * 0.00980665, 1) + ' kN']);
+    if (emptyMass > 0) stats.push([tt('airTwStat'), fmt((totKgf * abMul) / emptyMass, 2), 'dry ' + fmt(totKgf / emptyMass, 2)]);
+  } else if (power0 > 0) {
+    const totHp = power0 * engineCount;
+    stats.push([tt('airTotalPower'), fmt(totHp, 0) + ' hp', engineCount + ' × ' + fmt(power0, 0)]);
+    if (emptyMass > 0) stats.push([tt('pw'), fmt(totHp / (emptyMass / 1000), 1) + ' hp/t', '']);
+  }
+  if (emptyMass > 0) stats.push([tt('airMassStat'), fmt(emptyMass / 1000, 2) + ' t', maxFuel > 0 ? '+' + fmt(maxFuel / 1000, 2) + ' t' : '']);
+
+  return {
+    id: 'air_engine',
+    title: tt('airEngTitle'),
+    sub: (isJet ? 'Jet' : (engTypeStr || 'Prop')) + ' · ' + engineCount + '× · ' + fmCtx.file.blkPath.split('/').pop(),
+    stats: stats.slice(0, 4),
+    fields,
+    keys,
+    hint: tt('airEngHint'),
+    compute(st) {
+      const changes = [];
+      const edited = editedFn(fields, st);
+      if (isJet && edited('thrust')) {
+        const v = tNum(st.thrust);
+        if (v > 0 && thrust0 > 0) {
+          const ratio = v / thrust0;
+          for (const et of types) {
+            const curT = tNum(tCur(fmCtx, et + '/Main/ThrustMax', 'ThrustMax0'));
+            if (curT > 0) changes.push({ ctx: fmCtx, pathStr: et + '/Main/ThrustMax', name: 'ThrustMax0', type: 'real', value: roundTo(curT * ratio, 1), label: et + '/ThrustMax0' });
+          }
+        }
+      }
+      if (!isJet && edited('power')) {
+        const v = tNum(st.power);
+        if (v > 0 && power0 > 0) {
+          const ratio = v / power0;
+          for (const et of types) {
+            const curP = tNum(tCur(fmCtx, et + '/Main', 'Power'));
+            if (curP > 0) changes.push({ ctx: fmCtx, pathStr: et + '/Main', name: 'Power', type: 'real', value: roundTo(curP * ratio, 1), label: et + '/Power' });
+          }
+          for (const cp of compPowerParams) {
+            const curC = tNum(tCur(fmCtx, cp.pathStr, cp.name));
+            if (curC > 0) changes.push({ ctx: fmCtx, pathStr: cp.pathStr, name: cp.name, type: cp.type, value: roundTo(curC * ratio, 1), label: cp.pathStr + '/' + cp.name, silent: true });
+          }
+        }
+      }
+      if (edited('ab') && tNum(st.ab) > 0) {
+        const v = roundTo(tNum(st.ab), 4);
+        for (const et of types) {
+          if (tStock(fmCtx, et + '/Main', 'AfterburnerBoost') !== undefined) {
+            changes.push({ ctx: fmCtx, pathStr: et + '/Main', name: 'AfterburnerBoost', type: 'real', value: v, label: et + '/AfterburnerBoost' });
+          }
+        }
+      }
+      if (edited('tb') && tNum(st.tb) > 0) {
+        const v = roundTo(tNum(st.tb), 4);
+        for (const et of types) {
+          if (tStock(fmCtx, et + '/Main', 'ThrottleBoost') !== undefined) {
+            changes.push({ ctx: fmCtx, pathStr: et + '/Main', name: 'ThrottleBoost', type: 'real', value: v, label: et + '/ThrottleBoost' });
+          }
+        }
+      }
+      if (edited('empty') && tNum(st.empty) > 0) {
+        changes.push({ ctx: fmCtx, pathStr: 'Mass', name: 'EmptyMass', type: 'real', value: roundTo(tNum(st.empty), 1), label: 'Mass/EmptyMass' });
+      }
+      if (edited('fuel') && tNum(st.fuel) > 0) {
+        changes.push({ ctx: fmCtx, pathStr: 'Mass', name: 'MaxFuelMass0', type: 'real', value: roundTo(tNum(st.fuel), 1), label: 'Mass/MaxFuelMass0' });
+      }
+      return { changes };
+    },
+  };
+}
+
+function airEnvelopeCard(fmCtx) {
+  if (!fmCtx) return null;
+  const STR = 'Aerodynamics/WingPlane/Strength';
+  const hasStrVne = tStock(fmCtx, STR, 'VNE') !== undefined;
+  const hasRootVne = tStock(fmCtx, '', 'Vne') !== undefined;
+  const vnePath = hasStrVne ? STR : hasRootVne ? '' : null;
+  const vneName = hasStrVne ? 'VNE' : 'Vne';
+  const hasStrMne = tStock(fmCtx, STR, 'MNE') !== undefined;
+  const hasRootMne = tStock(fmCtx, '', 'VneMach') !== undefined;
+  const mnePath = hasStrMne ? STR : hasRootMne ? '' : null;
+  const mneName = hasStrMne ? 'MNE' : 'VneMach';
+  const critCur = tCur(fmCtx, STR, 'CritOverload');
+  const critStock = tStock(fmCtx, STR, 'CritOverload');
+  const emptyMass = tNum(tCur(fmCtx, 'Mass', 'EmptyMass')) || tNum(tCur(fmCtx, 'Mass', 'Takeoff'));
+  const hasCrit = Array.isArray(critCur) && critCur.length === 2 && emptyMass > 0;
+  const gearParam = fmCtx.file.params.find((p) => p.name === 'GearDestructionIndSpeed');
+  const flapParams = fmCtx.file.params.filter((p) => /^FlapsDestructionIndSpeedP\d+$/i.test(p.name) && Array.isArray(p.value) && p.value.length === 2);
+
+  const fields = [];
+  const keys = [];
+  const stats = [];
+
+  if (vnePath !== null) {
+    const vneCur = tNum(tCur(fmCtx, vnePath, vneName));
+    const vneStk = tNum(tStock(fmCtx, vnePath, vneName));
+    fields.push({ key: 'vne', label: tt('airVne'), unit: 'km/h', value: fmt(vneCur, 0), stock: fmt(vneStk, 0), step: 50, min: 100 });
+    keys.push({ ctx: fmCtx, pathStr: vnePath, name: vneName });
+    if (hasStrVne && hasRootVne) keys.push({ ctx: fmCtx, pathStr: '', name: 'Vne' });
+    stats.push([tt('airVneStat'), fmt(vneCur, 0) + ' km/h', tt('stock') + ' ' + fmt(vneStk, 0)]);
+  }
+  if (mnePath !== null) {
+    const mneCur = tNum(tCur(fmCtx, mnePath, mneName));
+    const mneStk = tNum(tStock(fmCtx, mnePath, mneName));
+    fields.push({ key: 'mne', label: tt('airMne'), unit: 'M', value: fmt(mneCur, 2), stock: fmt(mneStk, 2), step: 0.1, min: 0.3 });
+    keys.push({ ctx: fmCtx, pathStr: mnePath, name: mneName });
+    stats.push([tt('airMneStat'), 'M ' + fmt(mneCur, 2), tt('stock') + ' ' + fmt(mneStk, 2)]);
+  }
+  const nPerG = emptyMass * 9.80665;
+  if (hasCrit) {
+    const negG = Number(critCur[0]) / nPerG;
+    const posG = Number(critCur[1]) / nPerG;
+    const negStk = Number(critStock[0]) / nPerG;
+    const posStk = Number(critStock[1]) / nPerG;
+    fields.push({ key: 'posG', label: tt('airPosG'), unit: 'G', value: fmt(posG, 1), stock: fmt(posStk, 1), step: 1, min: 1 });
+    fields.push({ key: 'negG', label: tt('airNegG'), unit: 'G', value: fmt(negG, 1), stock: fmt(negStk, 1), step: 1 });
+    keys.push({ ctx: fmCtx, pathStr: STR, name: 'CritOverload' });
+    stats.push([tt('airGStat'), '+' + fmt(posG, 1) + ' / ' + fmt(negG, 1) + ' G', '']);
+  }
+  if (gearParam) {
+    const gCur = tNum(tCur(fmCtx, gearParam.pathStr, gearParam.name));
+    const gStk = tNum(tStock(fmCtx, gearParam.pathStr, gearParam.name));
+    fields.push({ key: 'gear', label: tt('airGearSpd'), unit: 'km/h', value: fmt(gCur, 0), stock: fmt(gStk, 0), step: 50, min: 50 });
+    keys.push({ ctx: fmCtx, pathStr: gearParam.pathStr, name: gearParam.name });
+  }
+  if (flapParams.length > 0) {
+    const f0 = flapParams[0];
+    const fCur = tCur(fmCtx, f0.pathStr, f0.name);
+    const fStk = tStock(fmCtx, f0.pathStr, f0.name);
+    if (Array.isArray(fCur) && fCur.length === 2) {
+      fields.push({ key: 'flaps', label: tt('airFlapsSpd'), unit: 'km/h', value: fmt(Number(fCur[1]), 0), stock: fmt(Number(fStk[1]), 0), step: 50, min: 50 });
+      for (const fp of flapParams) keys.push({ ctx: fmCtx, pathStr: fp.pathStr, name: fp.name });
+    }
+  }
+  if (fields.length === 0) return null;
+
+  return {
+    id: 'air_envelope',
+    title: tt('airEnvTitle'),
+    sub: fmCtx.file.blkPath.split('/').pop(),
+    stats: stats.slice(0, 3),
+    fields,
+    keys,
+    hint: tt('airEnvHint'),
+    compute(st) {
+      const changes = [];
+      const edited = editedFn(fields, st);
+      if (vnePath !== null && edited('vne') && tNum(st.vne) > 0) {
+        const v = roundTo(tNum(st.vne), 1);
+        changes.push({ ctx: fmCtx, pathStr: vnePath, name: vneName, type: 'real', value: v, label: (vnePath ? vnePath + '/' : '') + vneName });
+        if (hasStrVne && hasRootVne) changes.push({ ctx: fmCtx, pathStr: '', name: 'Vne', type: 'real', value: v, label: 'Vne' });
+      }
+      if (mnePath !== null && edited('mne') && tNum(st.mne) > 0) {
+        changes.push({ ctx: fmCtx, pathStr: mnePath, name: mneName, type: 'real', value: roundTo(tNum(st.mne), 3), label: mneName });
+      }
+      if (hasCrit && (edited('posG') || edited('negG'))) {
+        const posN = edited('posG') && tNum(st.posG) > 0 ? Math.round(tNum(st.posG) * nPerG) : Number(critCur[1]);
+        const negN = edited('negG') && Number.isFinite(tNum(st.negG)) ? Math.round(-Math.abs(tNum(st.negG)) * nPerG) : Number(critCur[0]);
+        changes.push({ ctx: fmCtx, pathStr: STR, name: 'CritOverload', type: 'point2', value: [negN, posN], label: 'CritOverload' });
+      }
+      if (gearParam && edited('gear') && tNum(st.gear) > 0) {
+        changes.push({ ctx: fmCtx, pathStr: gearParam.pathStr, name: gearParam.name, type: 'real', value: roundTo(tNum(st.gear), 1), label: gearParam.name });
+      }
+      if (flapParams.length > 0 && edited('flaps') && tNum(st.flaps) > 0) {
+        const f0 = flapParams[0];
+        const baseSpd = Number((tCur(fmCtx, f0.pathStr, f0.name) || f0.value)[1]);
+        if (baseSpd > 0) {
+          const ratio = tNum(st.flaps) / baseSpd;
+          for (const fp of flapParams) {
+            const cur = tCur(fmCtx, fp.pathStr, fp.name) || fp.value;
+            changes.push({ ctx: fmCtx, pathStr: fp.pathStr, name: fp.name, type: 'point2', value: [Number(cur[0]), roundTo(Number(cur[1]) * ratio, 1)], label: fp.name });
+          }
+        }
+      }
+      return { changes };
+    },
+  };
+}
+
+function airThermalCard(fmCtx) {
+  if (!fmCtx) return null;
+  const boilParams = fmCtx.file.params.filter((p) => /^EngineType\d+\/Temperature$/i.test(p.pathStr || '') && /^(WaterBoilingTemperature|OilBoilingTemperature)$/i.test(p.name));
+  const loadTempParams = fmCtx.file.params.filter((p) => /^EngineType\d+\/Temperature\/Load\d+$/i.test(p.pathStr || '') && /^(WaterTemperature|OilTemperature)$/i.test(p.name));
+  const workParams = fmCtx.file.params.filter((p) => /^EngineType\d+\/Temperature\/Load\d+$/i.test(p.pathStr || '') && p.name === 'WorkTime');
+  const recParams = fmCtx.file.params.filter((p) => /^EngineType\d+\/Temperature\/Load\d+$/i.test(p.pathStr || '') && p.name === 'RecoverTime');
+  if (boilParams.length === 0 && workParams.length === 0) return null;
+
+  const waterBoil = boilParams.find((p) => p.name === 'WaterBoilingTemperature');
+  const oilBoil = boilParams.find((p) => p.name === 'OilBoilingTemperature');
+  const refTempParam = waterBoil || oilBoil || loadTempParams[0];
+  const curScale = refTempParam && tNum(refTempParam.value) > 0 ? tNum(tCur(fmCtx, refTempParam.pathStr, refTempParam.name)) / tNum(refTempParam.value) : 1;
+  const minWork = workParams.length ? Math.min(...workParams.map((p) => tNum(tCur(fmCtx, p.pathStr, p.name)))) : NaN;
+  const stockMinWork = workParams.length ? Math.min(...workParams.map((p) => tNum(p.value))) : NaN;
+  const maxRec = recParams.length ? Math.max(...recParams.map((p) => tNum(tCur(fmCtx, p.pathStr, p.name)))) : NaN;
+  const stockMaxRec = recParams.length ? Math.max(...recParams.map((p) => tNum(p.value))) : NaN;
+
+  const fields = [];
+  if (refTempParam) fields.push({ key: 'tScale', label: tt('airTempScale'), unit: '×', value: fmt(curScale, 2), stock: '1', step: 0.25, min: 0.5 });
+  if (workParams.length) fields.push({ key: 'work', label: tt('airWorkTime'), unit: 's', value: fmt(minWork, 0), stock: fmt(stockMinWork, 0), step: 600, min: 1 });
+  if (recParams.length) fields.push({ key: 'rec', label: tt('airRecTime'), unit: 's', value: fmt(maxRec, 0), stock: fmt(stockMaxRec, 0), step: 10, min: 0.1 });
+
+  const keys = [...boilParams, ...loadTempParams, ...workParams, ...recParams].map((p) => ({ ctx: fmCtx, pathStr: p.pathStr, name: p.name }));
+  const stats = [];
+  if (waterBoil) stats.push([tt('airWaterBoil'), fmt(tNum(tCur(fmCtx, waterBoil.pathStr, waterBoil.name)), 0) + ' °C', tt('stock') + ' ' + fmt(tNum(waterBoil.value), 0)]);
+  if (oilBoil) stats.push([tt('airOilBoil'), fmt(tNum(tCur(fmCtx, oilBoil.pathStr, oilBoil.name)), 0) + ' °C', tt('stock') + ' ' + fmt(tNum(oilBoil.value), 0)]);
+  if (workParams.length) stats.push([tt('airLoadTiers'), String(workParams.length), fmt(minWork, 0) + ' s']);
+
+  return {
+    id: 'air_thermal',
+    title: tt('airThmTitle'),
+    sub: fmCtx.file.blkPath.split('/').pop(),
+    stats,
+    fields,
+    keys,
+    hint: tt('airThmHint'),
+    compute(st) {
+      const changes = [];
+      const lines = [];
+      const edited = editedFn(fields, st);
+      if (refTempParam && edited('tScale') && tNum(st.tScale) > 0) {
+        const sc = tNum(st.tScale);
+        for (const p of [...boilParams, ...loadTempParams]) {
+          changes.push({ ctx: fmCtx, pathStr: p.pathStr, name: p.name, type: p.type, value: roundTo(tNum(p.value) * sc, 1), silent: true });
+        }
+        lines.push(tt('airTempScale') + ': ×' + fmt(curScale, 2) + ' → ×' + fmt(sc, 2) + ' (' + (boilParams.length + loadTempParams.length) + ' params)');
+      }
+      if (workParams.length && edited('work') && tNum(st.work) > 0) {
+        const wv = roundTo(tNum(st.work), 1);
+        for (const p of workParams) changes.push({ ctx: fmCtx, pathStr: p.pathStr, name: p.name, type: p.type, value: wv, silent: true });
+        lines.push(tt('airWorkTime') + ': ' + fmt(minWork, 0) + ' → ' + fmt(wv, 0) + ' s (' + workParams.length + ' tiers)');
+      }
+      if (recParams.length && edited('rec') && tNum(st.rec) > 0) {
+        const rv = roundTo(tNum(st.rec), 1);
+        for (const p of recParams) changes.push({ ctx: fmCtx, pathStr: p.pathStr, name: p.name, type: p.type, value: rv, silent: true });
+        lines.push(tt('airRecTime') + ': ' + fmt(maxRec, 0) + ' → ' + fmt(rv, 0) + ' s (' + recParams.length + ' tiers)');
+      }
+      return { changes, lines };
+    },
+  };
+}
+
+// --- Cards: Naval Vessels (ShipPhys & Damage Control) -------------------------
+function navalPropulsionCard(ctx) {
+  const E = 'ShipPhys/engines';
+  const R = 'ShipPhys/hydrodynamics/rudder';
+  const maxSpdMs = tNum(tCur(ctx, E, 'maxSpeed'));
+  if (!(maxSpdMs > 0)) return null;
+  const maxRevMs = tNum(tCur(ctx, E, 'maxReverseSpeed'));
+  const hp = tNum(tCur(ctx, E, 'horsePowers'));
+  const massKg = tNum(tCur(ctx, 'ShipPhys/mass', 'Empty'));
+  const rudArea = tNum(tCur(ctx, R, 'area'));
+  const rudDefl = tNum(tCur(ctx, R, 'deflection'));
+  const fwdCurve = ctx.byKey.get(paramKey(E + '/speedToTime', 'row'));
+  const revCurve = ctx.byKey.get(paramKey(E + '/reverseSpeedToTime', 'row'));
+
+  const msToKmh = (v) => v * 3.6;
+  const msToKn = (v) => v * 1.943844;
+
+  const fields = [
+    { key: 'fwd', label: tt('navFwdSpd'), unit: 'km/h', value: fmt(msToKmh(maxSpdMs), 1), stock: fmt(msToKmh(tNum(tStock(ctx, E, 'maxSpeed'))), 1), step: 5, min: 5 },
+  ];
+  const keys = [{ ctx, pathStr: E, name: 'maxSpeed' }];
+  if (fwdCurve) keys.push({ ctx, pathStr: E + '/speedToTime', name: 'row' });
+  if (tStock(ctx, '', 'maxFwdSpeed') !== undefined) keys.push({ ctx, pathStr: '', name: 'maxFwdSpeed' });
+
+  if (maxRevMs > 0) {
+    fields.push({ key: 'rev', label: tt('navRevSpd'), unit: 'km/h', value: fmt(msToKmh(maxRevMs), 1), stock: fmt(msToKmh(tNum(tStock(ctx, E, 'maxReverseSpeed'))), 1), step: 2, min: 1 });
+    keys.push({ ctx, pathStr: E, name: 'maxReverseSpeed' });
+    if (revCurve) keys.push({ ctx, pathStr: E + '/reverseSpeedToTime', name: 'row' });
+  }
+  if (hp > 0) {
+    fields.push({ key: 'hp', label: tt('navHp'), unit: 'hp', value: fmt(hp, 0), stock: fmt(tNum(tStock(ctx, E, 'horsePowers')), 0), step: 5000, min: 100 });
+    keys.push({ ctx, pathStr: E, name: 'horsePowers' });
+  }
+  if (rudArea > 0) {
+    fields.push({ key: 'rArea', label: tt('navRudArea'), unit: 'm²', value: fmt(rudArea, 1), stock: fmt(tNum(tStock(ctx, R, 'area')), 1), step: 2, min: 0.5 });
+    keys.push({ ctx, pathStr: R, name: 'area' });
+  }
+  if (rudDefl > 0) {
+    fields.push({ key: 'rDefl', label: tt('navRudDefl'), unit: '°', value: fmt(rudDefl, 1), stock: fmt(tNum(tStock(ctx, R, 'deflection')), 1), step: 2, min: 5 });
+    keys.push({ ctx, pathStr: R, name: 'deflection' });
+  }
+
+  const stats = [
+    [tt('navFwdStat'), fmt(msToKmh(maxSpdMs), 1) + ' km/h', fmt(msToKn(maxSpdMs), 1) + ' kn'],
+    [tt('navRevStat'), maxRevMs > 0 ? fmt(msToKmh(maxRevMs), 1) + ' km/h' : '-', maxRevMs > 0 ? fmt(msToKn(maxRevMs), 1) + ' kn' : ''],
+    [tt('navDispStat'), massKg > 0 ? fmt(massKg / 1000, 0) + ' t' : '-', hp > 0 ? fmt(hp, 0) + ' hp' : ''],
+  ];
+
+  const scaleSpeedCurve = (p, ratio) => {
+    const cur = tCur(ctx, p.pathStr, p.name);
+    if (!Array.isArray(cur)) return null;
+    if (p.repeated) {
+      return cur.map((row) => (Array.isArray(row) && row.length === 2 ? [roundTo(Number(row[0]) * ratio, 2), Number(row[1])] : row));
+    }
+    return cur.length === 2 ? [roundTo(Number(cur[0]) * ratio, 2), Number(cur[1])] : null;
+  };
+
+  return {
+    id: 'naval_propulsion',
+    title: tt('navPropTitle'),
+    sub: E,
+    stats,
+    fields,
+    keys,
+    hint: tt('navPropHint'),
+    compute(st) {
+      const changes = [];
+      const edited = editedFn(fields, st);
+      if (edited('fwd') && tNum(st.fwd) > 0) {
+        const nextMs = roundTo(tNum(st.fwd) / 3.6, 3);
+        const ratio = nextMs / maxSpdMs;
+        changes.push({ ctx, pathStr: E, name: 'maxSpeed', type: 'real', value: nextMs, label: tt('navFwdSpd') + ' (' + fmt(tNum(st.fwd), 1) + ' km/h)' });
+        if (tStock(ctx, '', 'maxFwdSpeed') !== undefined) {
+          changes.push({ ctx, pathStr: '', name: 'maxFwdSpeed', type: 'real', value: roundTo(tNum(st.fwd), 1), label: 'maxFwdSpeed', silent: true });
+        }
+        if (fwdCurve) {
+          const scaled = scaleSpeedCurve(fwdCurve, ratio);
+          if (scaled) changes.push({ ctx, pathStr: fwdCurve.pathStr, name: 'row', type: fwdCurve.type, value: scaled, repeated: fwdCurve.repeated, silent: true });
+        }
+      }
+      if (maxRevMs > 0 && edited('rev') && tNum(st.rev) > 0) {
+        const nextMs = roundTo(tNum(st.rev) / 3.6, 3);
+        const ratio = nextMs / maxRevMs;
+        changes.push({ ctx, pathStr: E, name: 'maxReverseSpeed', type: 'real', value: nextMs, label: tt('navRevSpd') + ' (' + fmt(tNum(st.rev), 1) + ' km/h)' });
+        if (revCurve) {
+          const scaled = scaleSpeedCurve(revCurve, ratio);
+          if (scaled) changes.push({ ctx, pathStr: revCurve.pathStr, name: 'row', type: revCurve.type, value: scaled, repeated: revCurve.repeated, silent: true });
+        }
+      }
+      if (hp > 0 && edited('hp') && tNum(st.hp) > 0) changes.push({ ctx, pathStr: E, name: 'horsePowers', type: 'real', value: roundTo(tNum(st.hp), 0), label: 'horsePowers' });
+      if (rudArea > 0 && edited('rArea') && tNum(st.rArea) > 0) changes.push({ ctx, pathStr: R, name: 'area', type: 'real', value: roundTo(tNum(st.rArea), 2), label: 'rudder/area' });
+      if (rudDefl > 0 && edited('rDefl') && tNum(st.rDefl) > 0) changes.push({ ctx, pathStr: R, name: 'deflection', type: 'real', value: roundTo(tNum(st.rDefl), 1), label: 'rudder/deflection' });
+      return { changes };
+    },
+  };
+}
+
+function navalSurvivabilityCard(ctx) {
+  const DC = 'shipDamageControl';
+  const BR = 'breaches';
+  const dcCoeff = tNum(tCur(ctx, DC, 'shipDamageControlCoeff'));
+  const repSpd = tNum(tCur(ctx, BR, 'repairSpeed'));
+  const minCalM = tNum(tCur(ctx, BR, 'minCaliberToBreach'));
+  const maxHeel = tNum(tCur(ctx, BR, 'maxHeelingAngle'));
+  const drownTime = tNum(tCur(ctx, BR, 'fatalBreachDrownTime'));
+  if (!(dcCoeff > 0 || repSpd > 0 || minCalM > 0)) return null;
+
+  const fields = [];
+  const keys = [];
+  const stats = [];
+
+  if (dcCoeff > 0) {
+    fields.push({ key: 'dc', label: tt('navDcCoeff'), unit: '', value: fmt(dcCoeff, 3), stock: fmt(tNum(tStock(ctx, DC, 'shipDamageControlCoeff')), 3), step: 0.2, min: 0.05 });
+    keys.push({ ctx, pathStr: DC, name: 'shipDamageControlCoeff' });
+    stats.push([tt('navDcStat'), fmt(dcCoeff, 2), tt('stock') + ' ' + fmt(tNum(tStock(ctx, DC, 'shipDamageControlCoeff')), 2)]);
+  }
+  if (repSpd > 0) {
+    fields.push({ key: 'rep', label: tt('navRepSpd'), unit: '', value: fmt(repSpd, 1), stock: fmt(tNum(tStock(ctx, BR, 'repairSpeed')), 1), step: 5, min: 1 });
+    keys.push({ ctx, pathStr: BR, name: 'repairSpeed' });
+    stats.push([tt('navRepStat'), fmt(repSpd, 1), '']);
+  }
+  if (minCalM > 0) {
+    fields.push({ key: 'cal', label: tt('navMinCal'), unit: 'mm', value: fmt(minCalM * 1000, 0), stock: fmt(tNum(tStock(ctx, BR, 'minCaliberToBreach')) * 1000, 0), step: 20, min: 1 });
+    keys.push({ ctx, pathStr: BR, name: 'minCaliberToBreach' });
+    stats.push([tt('navCalStat'), fmt(minCalM * 1000, 0) + ' mm', '']);
+  }
+  if (maxHeel > 0) {
+    fields.push({ key: 'heel', label: tt('navMaxHeel'), unit: '°', value: fmt(maxHeel, 1), stock: fmt(tNum(tStock(ctx, BR, 'maxHeelingAngle')), 1), step: 5, min: 5 });
+    keys.push({ ctx, pathStr: BR, name: 'maxHeelingAngle' });
+  }
+  if (drownTime > 0) {
+    fields.push({ key: 'drown', label: tt('navDrownTime'), unit: 's', value: fmt(drownTime, 0), stock: fmt(tNum(tStock(ctx, BR, 'fatalBreachDrownTime')), 0), step: 15, min: 5 });
+    keys.push({ ctx, pathStr: BR, name: 'fatalBreachDrownTime' });
+  }
+
+  return {
+    id: 'naval_surv',
+    title: tt('navSurvTitle'),
+    sub: DC + ' / ' + BR,
+    stats: stats.slice(0, 3),
+    fields,
+    keys,
+    hint: tt('navSurvHint'),
+    compute(st) {
+      const changes = [];
+      const edited = editedFn(fields, st);
+      if (dcCoeff > 0 && edited('dc') && tNum(st.dc) > 0) changes.push({ ctx, pathStr: DC, name: 'shipDamageControlCoeff', type: 'real', value: roundTo(tNum(st.dc), 4), label: 'shipDamageControlCoeff' });
+      if (repSpd > 0 && edited('rep') && tNum(st.rep) > 0) changes.push({ ctx, pathStr: BR, name: 'repairSpeed', type: 'real', value: roundTo(tNum(st.rep), 2), label: 'breaches/repairSpeed' });
+      if (minCalM > 0 && edited('cal') && tNum(st.cal) > 0) changes.push({ ctx, pathStr: BR, name: 'minCaliberToBreach', type: 'real', value: roundTo(tNum(st.cal) / 1000, 4), label: 'minCaliberToBreach (' + fmt(tNum(st.cal), 0) + ' mm)' });
+      if (maxHeel > 0 && edited('heel') && tNum(st.heel) > 0) changes.push({ ctx, pathStr: BR, name: 'maxHeelingAngle', type: 'real', value: roundTo(tNum(st.heel), 1), label: 'maxHeelingAngle' });
+      if (drownTime > 0 && edited('drown') && tNum(st.drown) > 0) changes.push({ ctx, pathStr: BR, name: 'fatalBreachDrownTime', type: 'real', value: roundTo(tNum(st.drown), 1), label: 'fatalBreachDrownTime' });
+      return { changes };
+    },
+  };
+}
+
 // --- View ------------------------------------------------------------------------
 let tuneCards = [];
 const tuneState = new Map();
@@ -973,23 +1483,30 @@ function renderTuningView() {
   if (!commonBundle) { container.innerHTML = '<div class="section muted-center">' + esc(tt('loading')) + '</div>'; return; }
   const files = commonBundle.ok ? (commonBundle.files || []) : [];
   const unitFile = files.find((f) => !/\/weapons\//i.test(f.blkPath) && !/\/flightmodels\/fm\//i.test(f.blkPath));
-  if (!unitFile) { container.innerHTML = '<div class="section muted-center">' + esc(tt('noData')) + '</div>'; return; }
+  const fmFile = files.find((f) => /\/flightmodels\/fm\//i.test(f.blkPath));
+  if (!unitFile && !fmFile) { container.innerHTML = '<div class="section muted-center">' + esc(tt('noData')) + '</div>'; return; }
 
-  const ctx = makeTuneCtx(unitFile);
+  const ctx = unitFile ? makeTuneCtx(unitFile) : null;
+  const fmCtx = fmFile ? makeTuneCtx(fmFile) : null;
   // Weapon groups are keyed by block path, so unlinked groups only make sense for the vehicle they came from
   if (tuneUnlinkedVeh !== currentDetail.id) { tuneUnlinked.clear(); tuneUnlinkedVeh = currentDetail.id; }
   const weaponCtxByBlk = new Map();
   for (const f of files) if (/\/weapons\//i.test(f.blkPath)) weaponCtxByBlk.set(f.blkPath.toLowerCase(), makeTuneCtx(f));
-  const stowageTriggers = new Set(ctx.file.params
+  const stowageTriggers = ctx ? new Set(ctx.file.params
     .filter((p) => p.name === 'weaponTrigger' && /^ammoStowages\/[^/]+$/.test(p.pathStr))
-    .map((p) => String(p.value).toLowerCase()));
+    .map((p) => String(p.value).toLowerCase())) : new Set();
 
   const wpctx = makeWpcostCtx();
   tuneCards = [
-    mobilityCard(ctx),
-    ...ammoCards(ctx, weaponCtxByBlk, wpctx),
-    ...weaponCards(ctx, weaponCtxByBlk, stowageTriggers, wpctx),
-    waterCard(ctx, commonBundle.gameDefaults),
+    ctx ? mobilityCard(ctx) : null,
+    airEngineCard(fmCtx),
+    airEnvelopeCard(fmCtx),
+    airThermalCard(fmCtx),
+    ctx ? navalPropulsionCard(ctx) : null,
+    ctx ? navalSurvivabilityCard(ctx) : null,
+    ...(ctx ? ammoCards(ctx, weaponCtxByBlk, wpctx) : []),
+    ...(ctx ? weaponCards(ctx, weaponCtxByBlk, stowageTriggers, wpctx) : []),
+    ctx ? waterCard(ctx, commonBundle.gameDefaults) : null,
   ].filter(Boolean);
   if (tuneCards.length === 0) { container.innerHTML = '<div class="section muted-center">' + esc(tt('noCards')) + '</div>'; return; }
 
@@ -1034,7 +1551,7 @@ function renderTuningView() {
       const eff = effectiveTuneChanges(card.compute(tuneStateFor(card)).changes);
       for (const c of eff) {
         if (c.unset) c.ctx.ov.delete(paramKey(c.pathStr, c.name));
-        else tSet(c.ctx, c.pathStr, c.name, c.type, c.value);
+        else tSet(c.ctx, c.pathStr, c.name, c.type, c.value, c.repeated);
       }
       tuneState.clear();
       setDirty(true);
