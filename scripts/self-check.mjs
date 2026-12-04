@@ -183,6 +183,23 @@ check('Server helpers: createBlocks, int64 bounds, color uint32 packing, and CSR
   assert.equal(aiRedir.redirectedCount, 3);
   assert.deepEqual(aiRedir.pool.tanks.map((t) => t.name), ['jp_type_10__wto_ai', 'jp_type_90', 'us_m1a2__wto_ai']);
   assert.deepEqual(aiRedir.pool.aircrafts.map((a) => a.name), ['su_30mkm__wto_ai']);
+
+  // Auto-emit addBlock for new indexed custom blocks (e.g. adding MLWS sensors/sensor[2]) & skip invalid non-createBlocks ops
+  const mockTree = {
+    name: '',
+    params: [],
+    blocks: [{ name: 'sensors', params: [], blocks: [{ name: 'sensor', params: [], blocks: [] }, { name: 'sensor', params: [], blocks: [] }] }],
+  };
+  const prepOps = indexMod.preparePatchOpsForBlkTree(mockTree, [
+    { path: ['sensors', 'sensor[2]'], name: 'blk', type: 'string', value: 'gamedata/sensors/us_an_aar_47.blk', createBlocks: true },
+    { path: ['sensors', 'sensor[2]'], name: 'dmPart', type: 'string', value: 'radar_dm', createBlocks: true },
+    { path: ['sensors', 'sensor[5]'], name: 'blk', type: 'string', value: 'should_be_skipped.blk' },
+  ]);
+  assert.equal(prepOps.filter((o) => o.op === 'addBlock').length, 1);
+  assert.equal(prepOps[0].op, 'addBlock');
+  assert.deepEqual(prepOps[0].path, ['sensors']);
+  assert.equal(prepOps[0].name, 'sensor');
+  assert.equal(prepOps.length, 3); // 1 addBlock + 2 setParam; sensor[5] without createBlocks safely skipped!
 });
 
 // 3. i18n integrity, domain isolation & tone

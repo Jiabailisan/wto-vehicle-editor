@@ -1,7 +1,7 @@
 # WT-Offline 载具参数修改器 / Vehicle Parameter Editor
 
 - Mod ID: `jiabailisan.vehicle-editor`
-- Version: `1.5.2`
+- Version: `1.5.3`
 - Author: `Jiabailisan`
 - Target: `WT-Offline` (`format: 1`, `api_version: "0.1-experimental"`, `2.61.0.*`)
 - License: [AGPL-3.0](LICENSE)（`server/lib/vromfs` 与 `server/lib/blk` 复用自 [WT-Offline](https://github.com/N0VAN0M4LY/WT-Offline)）

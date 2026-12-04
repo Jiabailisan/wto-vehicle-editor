@@ -922,7 +922,80 @@ type SerializedBlkOp =
   | { op: 'setParam'; path: string[]; name: string; value: { type: AnyBlkType; value: unknown }; createBlocks?: boolean }
   | { op: 'removeParam'; path: string[]; name: string }
   | { op: 'addParam'; path: string[]; name: string; value: { type: AnyBlkType; value: unknown }; createBlocks?: boolean }
+  | { op: 'addBlock'; path: string[]; name: string; createBlocks?: boolean }
   | { op: 'cloneBlock'; from: string[]; toParent: string[]; newName: string; replaceExisting?: boolean };
+
+/**
+ * Validate ops against a mutable copy of the target stock BLK tree before writing `.patch.jsonc`:
+ * - When `op.createBlocks` is true and an indexed block step (e.g. `sensors/sensor[2]`) does not yet exist,
+ *   automatically emit the required `addBlock` op(s) first so `WT-Offline` `blk-patch.ts` can create it cleanly!
+ * - When `op.createBlocks` is false and an indexed/missing block does not exist (e.g. copied from another vehicle),
+ *   skip that op safely instead of causing a launcher `BlkPatchError`.
+ */
+export function preparePatchOpsForBlkTree(
+  stockTree: BlkBlock | undefined,
+  rawOps: Iterable<GenericBlkOpSpec>,
+): SerializedBlkOp[] {
+  const ops: SerializedBlkOp[] = [];
+  for (const op of rawOps) {
+    if (!stockTree || op.path.length === 0) {
+      ops.push(...expandGenericOp(op));
+      continue;
+    }
+    let cur: BlkBlock = stockTree;
+    let valid = true;
+    const prefixPath: string[] = [];
+    const pendingAddBlocks: SerializedBlkOp[] = [];
+
+    for (const rawStep of op.path) {
+      const m = /^(.+)\[(\d+)\]$/.exec(rawStep);
+      const stepName = m ? m[1]! : rawStep;
+      const stepIndex = m ? Number(m[2]!) : undefined;
+
+      if (stepIndex === undefined) {
+        let child = cur.blocks.find((b) => b.name === stepName);
+        if (!child) {
+          if (op.createBlocks) {
+            child = { name: stepName, params: [], blocks: [] };
+            cur.blocks.push(child);
+          } else {
+            valid = false;
+            break;
+          }
+        }
+        cur = child;
+        prefixPath.push(rawStep);
+      } else {
+        const matching = cur.blocks.filter((b) => b.name === stepName);
+        if (stepIndex < matching.length) {
+          cur = matching[stepIndex]!;
+          prefixPath.push(rawStep);
+        } else if (op.createBlocks && stepIndex - matching.length < 16) {
+          for (let k = matching.length; k <= stepIndex; k++) {
+            pendingAddBlocks.push({
+              op: 'addBlock',
+              path: [...prefixPath],
+              name: stepName,
+              createBlocks: true,
+            });
+            const created: BlkBlock = { name: stepName, params: [], blocks: [] };
+            cur.blocks.push(created);
+            matching.push(created);
+          }
+          cur = matching[stepIndex]!;
+          prefixPath.push(rawStep);
+        } else {
+          valid = false;
+          break;
+        }
+      }
+    }
+
+    if (!valid) continue;
+    ops.push(...pendingAddBlocks, ...expandGenericOp(op));
+  }
+  return ops;
+}
 
 export const AI_CLONE_SUFFIX = '__wto_ai';
 export function toAiCloneId(vehId: string): string {
@@ -1473,10 +1546,8 @@ function syncClientBlkPatches(
   for (const [targetBlk, opMap] of genericOpsByTarget) {
     // Guard against missing target BLKs in aces.vromfs.bin so launcher pack build never throws
     if (inspector.hasAcesBlk(targetBlk) === false) continue;
-    const ops: SerializedBlkOp[] = [];
-    for (const op of opMap.values()) {
-      ops.push(...expandGenericOp(op));
-    }
+    const stockTree = inspector.readStockAcesBlkTree(targetBlk);
+    const ops = preparePatchOpsForBlkTree(stockTree, opMap.values());
     if (ops.length === 0) continue;
     const relPatchPath = `${targetBlk}.patch.jsonc`;
     desiredRelPaths.add(relPatchPath.toLowerCase());
