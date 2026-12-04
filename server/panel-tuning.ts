@@ -1650,18 +1650,31 @@ let tuneOrdnanceVehId = '';
 let tuneOrdnanceLoading = '';
 
 function listVehicleOrdnanceBlks() {
-  if (!currentDetail) return [];
+  if (!currentDetail) return { list: [], hasDefaultSibling: new Set() };
   const seen = new Set();
-  const list = [];
+  const rawList = [];
   for (const raw of [...(currentDetail.availableAcesBlks || []), ...draftAcesByFile.keys()]) {
     const low = String(raw || '').toLowerCase();
     if (!low.includes('/rocketguns/') || !low.endsWith('.blk')) continue;
     if (/countermeasure|flare|chaff|dummy_weapon/.test(low)) continue;
     if (seen.has(low)) continue;
     seen.add(low);
-    list.push(raw);
+    rawList.push(raw);
   }
-  return list;
+  const hasDefaultSibling = new Set();
+  const list = [];
+  for (const item of rawList) {
+    const low = item.toLowerCase();
+    if (low.endsWith('_default.blk')) {
+      const baseLow = low.slice(0, -'_default.blk'.length) + '.blk';
+      if (seen.has(baseLow)) {
+        hasDefaultSibling.add(baseLow);
+        continue; // merged into base missile (backend auto-syncs _default sibling!)
+      }
+    }
+    list.push(item);
+  }
+  return { list, hasDefaultSibling };
 }
 
 function ordnanceCards(weaponCtxByBlk) {
@@ -1671,7 +1684,7 @@ function ordnanceCards(weaponCtxByBlk) {
     tuneSelectedOrdnance = '';
     tuneOrdnanceLoading = '';
   }
-  const allBlks = listVehicleOrdnanceBlks();
+  const { list: allBlks, hasDefaultSibling } = listVehicleOrdnanceBlks();
   if (allBlks.length === 0) return [];
 
   if (!tuneSelectedOrdnance || !allBlks.some((b) => b.toLowerCase() === tuneSelectedOrdnance.toLowerCase())) {
@@ -1685,9 +1698,11 @@ function ordnanceCards(weaponCtxByBlk) {
   }
 
   const options = allBlks.map((b) => {
+    const low = b.toLowerCase();
     const short = b.split('/').pop().replace(/\.blk$/i, '');
-    const hasMod = (draftAcesByFile.get(b.toLowerCase())?.size || 0) > 0;
-    return [b.toLowerCase(), short + (hasMod ? (lang === 'zh' ? ' ● 已改' : ' ● Mod') : '')];
+    const hasMod = (draftAcesByFile.get(low)?.size || 0) > 0;
+    const syncTag = hasDefaultSibling.has(low) ? (lang === 'zh' ? ' (含白板同步)' : ' (+default)') : '';
+    return [low, short + syncTag + (hasMod ? (lang === 'zh' ? ' ● 已改' : ' ● Mod') : '')];
   });
 
   if (!wctx) {

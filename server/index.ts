@@ -903,11 +903,31 @@ function syncClientBlkPatches(
       }
     }
 
-    // Pass 2: clone weapon BLKs privately & redirect both stock refs and user-swapped refs across all host BLKs
+    // Pass 2: clone weapon BLKs privately & redirect both stock refs and user-swapped refs across all host BLKs.
+    // Also auto-sync `<weapon>.blk` <-> `<weapon>_default.blk` sibling pairs on the same vehicle so editing one
+    // covers both stock wingtip (`_default`) and unlocked pylons in a single edit!
     if (usePrivateWeapons && weaponHostBlks.length > 0) {
+      const explicitWeaponTargets = new Set(
+        entry.aces
+          .filter((p) => p.targetBlk.startsWith('gamedata/weapons/') && p.ops.length > 0)
+          .map((p) => p.targetBlk.toLowerCase()),
+      );
+      const effectiveWeaponPatches: AcesPatchEntry[] = [];
       for (const patch of entry.aces) {
         if (!patch.targetBlk.startsWith('gamedata/weapons/') || patch.ops.length === 0) continue;
+        effectiveWeaponPatches.push(patch);
+        const low = patch.targetBlk.toLowerCase();
+        const siblingLow = low.endsWith('_default.blk')
+          ? `${low.slice(0, -'_default.blk'.length)}.blk`
+          : `${low.slice(0, -'.blk'.length)}_default.blk`;
+        if (!explicitWeaponTargets.has(siblingLow)) {
+          effectiveWeaponPatches.push({ targetBlk: siblingLow, ops: patch.ops });
+        }
+      }
+
+      for (const patch of effectiveWeaponPatches) {
         const targetLower = patch.targetBlk.toLowerCase();
+        const isAutoSibling = !explicitWeaponTargets.has(targetLower);
         const refsByHost: Array<{ hostLower: string; refs: string[][] }> = [];
         let totalRefCount = 0;
         for (const hostBlk of weaponHostBlks) {
@@ -929,9 +949,11 @@ function syncClientBlkPatches(
             applyGenericOpToBlkTree(stockTree, op);
           }
           const safeVeh = vehId.toLowerCase().replace(/[^a-z0-9_-]/g, '_');
-          // Flatten relative subpath under gamedata/weapons/ to prevent same-basename collisions
+          // Preserve original subdirectory & exact basename under wto_private/<safeVeh>/ so:
+          // 1) different subfolders never collide, and
+          // 2) War Thunder's lang/units_weaponry.csv lookup (`weapons/<basename>`) keeps the real localized name!
           const relAfterWeapons = targetLower.startsWith('gamedata/weapons/')
-            ? targetLower.slice('gamedata/weapons/'.length).replaceAll('/', '__')
+            ? targetLower.slice('gamedata/weapons/'.length)
             : basename(targetLower);
           const privateBlkRel = `gamedata/weapons/wto_private/${safeVeh}/${relAfterWeapons}`;
           desiredPrivateRelPaths.add(`${safeVeh}/${relAfterWeapons}`);
@@ -948,7 +970,7 @@ function syncClientBlkPatches(
               });
             }
           }
-        } else {
+        } else if (!isAutoSibling) {
           for (const op of patch.ops) {
             pushOp(patch.targetBlk, op);
           }
