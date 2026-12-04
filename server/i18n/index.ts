@@ -1,0 +1,58 @@
+export type { CommonGroupRule, ContextParamRule, ParamDomain, ParamMeta, SectionRule } from "./types.ts";
+export { PARAM_META_EXACT, PRIORITY_PARAM_NAMES, SHARED_CONTEXT_RULES } from "./common.ts";
+export { AIR_SHARED_PARAM_META } from "./air-shared.ts";
+export { WPCOST_PARAM_META, WPCOST_SECTION_RULES } from "./wpcost.ts";
+export { GROUND_COMMON_GROUPS, GROUND_CONTEXT_RULES, GROUND_PARAM_META, GROUND_SECTION_RULES } from "./ground.ts";
+export { AIRCRAFT_COMMON_GROUPS, AIRCRAFT_CONTEXT_RULES, AIRCRAFT_PARAM_META, AIRCRAFT_SECTION_RULES } from "./aircraft.ts";
+export { HELICOPTER_COMMON_GROUPS, HELICOPTER_CONTEXT_RULES, HELICOPTER_PARAM_META, HELI_SECTION_RULES } from "./helicopter.ts";
+export { NAVAL_COMMON_GROUPS, NAVAL_CONTEXT_RULES, NAVAL_PARAM_META, NAVAL_SECTION_RULES } from "./naval.ts";
+export { WEAPON_CONTEXT_RULES, WEAPON_PARAM_META, WEAPON_SECTION_RULES } from "./weapon.ts";
+export { SENSOR_CONTEXT_RULES, SENSOR_PARAM_META, SENSOR_SECTION_RULES } from "./sensor.ts";
+
+import type { CommonGroupRule, ContextParamRule, ParamDomain, ParamMeta, SectionRule } from "./types.ts";
+import { SHARED_CONTEXT_RULES } from "./common.ts";
+import { WPCOST_PARAM_META } from "./wpcost.ts";
+import { GROUND_COMMON_GROUPS, GROUND_CONTEXT_RULES, GROUND_PARAM_META, GROUND_SECTION_RULES } from "./ground.ts";
+import { AIRCRAFT_COMMON_GROUPS, AIRCRAFT_CONTEXT_RULES, AIRCRAFT_PARAM_META, AIRCRAFT_SECTION_RULES } from "./aircraft.ts";
+import { HELICOPTER_COMMON_GROUPS, HELICOPTER_CONTEXT_RULES, HELICOPTER_PARAM_META, HELI_SECTION_RULES } from "./helicopter.ts";
+import { NAVAL_COMMON_GROUPS, NAVAL_CONTEXT_RULES, NAVAL_PARAM_META, NAVAL_SECTION_RULES } from "./naval.ts";
+import { WEAPON_CONTEXT_RULES, WEAPON_PARAM_META, WEAPON_SECTION_RULES } from "./weapon.ts";
+import { SENSOR_CONTEXT_RULES, SENSOR_PARAM_META, SENSOR_SECTION_RULES } from "./sensor.ts";
+
+/** Combined L1 context-sensitive rules: domain-specific context rules first, then shared context rules. */
+export const CONTEXT_PARAM_META: readonly ContextParamRule[] = [
+  ...GROUND_CONTEXT_RULES,
+  ...AIRCRAFT_CONTEXT_RULES,
+  ...HELICOPTER_CONTEXT_RULES,
+  ...NAVAL_CONTEXT_RULES,
+  ...WEAPON_CONTEXT_RULES,
+  ...SENSOR_CONTEXT_RULES,
+  ...SHARED_CONTEXT_RULES,
+];
+
+/** Per-domain dedicated parameter dictionaries for all 7 top-level categories. */
+export const DOMAIN_PARAM_META: Readonly<Record<ParamDomain, Readonly<Record<string, ParamMeta>>>> = {
+  wpcost: WPCOST_PARAM_META,
+  ground: GROUND_PARAM_META,
+  aircraft: AIRCRAFT_PARAM_META,
+  helicopter: HELICOPTER_PARAM_META,
+  naval: NAVAL_PARAM_META,
+  weapon: WEAPON_PARAM_META,
+  sensor: SENSOR_PARAM_META,
+};
+
+export const DOMAIN_SECTION_RULES: Readonly<Record<Exclude<ParamDomain, "wpcost">, readonly SectionRule[]>> = {
+  ground: GROUND_SECTION_RULES,
+  aircraft: AIRCRAFT_SECTION_RULES,
+  helicopter: HELI_SECTION_RULES,
+  naval: NAVAL_SECTION_RULES,
+  weapon: WEAPON_SECTION_RULES,
+  sensor: SENSOR_SECTION_RULES,
+};
+
+export const COMMON_PARAM_GROUPS: Readonly<Record<"ground" | "aircraft" | "helicopter" | "naval", readonly CommonGroupRule[]>> = {
+  ground: GROUND_COMMON_GROUPS,
+  aircraft: AIRCRAFT_COMMON_GROUPS,
+  helicopter: HELICOPTER_COMMON_GROUPS,
+  naval: NAVAL_COMMON_GROUPS,
+};

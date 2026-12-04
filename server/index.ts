@@ -14,10 +14,11 @@
  *   `*.blk.patch.jsonc` files inside `<modDir>/client/packs/` so the launcher rebuilds the client
  *   data packs automatically on next game launch.
  */
+import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import { VehicleBlkInspector } from './blk-inspector.ts';
-import { encodeBlk, type BlkBlock, type BlkValue } from './lib/blk/index.ts';
+import { encodeBlk, setParam, type BlkBlock, type BlkValue } from './lib/blk/index.ts';
 import { getFile, readArchive } from './lib/vromfs/index.ts';
 import {
   renderPanelAppJs,
@@ -103,6 +104,7 @@ interface ModHttpResponseView {
 interface ServerModContextView {
   readonly modDir: string;
   readonly gameFolder: string;
+  readonly dataFolder?: string;
   readonly port: number;
   readonly logger: {
     info(message: string): void;
@@ -123,6 +125,7 @@ interface ServerModContextView {
     }) => void): void;
     onCataloguesReady(handler: (catalogues: {
       readonly repair: unknown;
+      readonly battleMatchmaker?: unknown;
     }) => void): void;
     onServerListening(handler: (info: { readonly port: number }) => void): void;
   };
@@ -184,6 +187,9 @@ const WPCOST_FIELDS: readonly WpcostFieldSpec[] = [
 const WPCOST_FIELD_MAP = new Map<string, WpcostFieldSpec>(
   WPCOST_FIELDS.map((spec) => [spec.key, spec]),
 );
+const WPCOST_FIELD_NAME_SET = new Set<string>(WPCOST_FIELDS.map((spec) => spec.key));
+const INT64_MIN = -9223372036854775808n;
+const INT64_MAX = 9223372036854775807n;
 
 const VECTOR_LENGTHS: Readonly<Record<string, { len: number; integer: boolean }>> = {
   point2: { len: 2, integer: false },
@@ -218,10 +224,19 @@ interface StoredVehicleOverrides {
 
 interface VehicleEditorSettings {
   privateWeapons: boolean;
+  excludeModifiedFromAi: boolean;
+}
+
+interface VehicleEditorProfile {
+  name: string;
+  updatedAt: string;
+  vehicles: Record<string, StoredVehicleOverrides>;
 }
 
 interface VehicleEditorStore {
   version: 1;
+  activeProfile: string;
+  profiles: Record<string, VehicleEditorProfile>;
   settings: VehicleEditorSettings;
   vehicles: Record<string, StoredVehicleOverrides>;
   baselines: Record<string, Record<string, number>>;
@@ -304,73 +319,16 @@ function parseSemicolonCsvLine(line: string): string[] {
   return fields;
 }
 
-/**
- * Load all localized unit names (_shop, _0 full name, _1 short name) directly from
- * lang.vromfs.bin -> lang/units.csv so Chinese & English search covers 100% of vehicles.
- */
-function loadUnitLocalizationFromLang(gameFolder: string): Map<string, UnitLangEntry> {
-  const out = new Map<string, UnitLangEntry>();
-  if (!gameFolder) return out;
-  const stockPath = join(gameFolder, 'wtoffline', 'stock', 'lang.vromfs.bin');
-  const activePath = join(gameFolder, 'lang.vromfs.bin');
-  const chosenPath = existsSync(stockPath) ? stockPath : existsSync(activePath) ? activePath : undefined;
-  if (!chosenPath) return out;
-
-  try {
-    const archive = readArchive(readFileSync(chosenPath));
-    const unitsKey = [...archive.files.keys()].find((k) => k.toLowerCase() === 'lang/units.csv');
-    if (!unitsKey) return out;
-    const text = Buffer.from(getFile(archive, unitsKey)).toString('utf8');
-    const lines = text.split(/\r?\n/);
-    if (lines.length < 2) return out;
-
-    const header = parseSemicolonCsvLine(lines[0]!).map((h) => h.trim().toLowerCase());
-    const enCol = header.findIndex((h) => h === '<english>');
-    const zhCol = header.findIndex((h) => h === '<chinese>');
-    const tzhCol = header.findIndex((h) => h === '<tchinese>');
-
-    for (let i = 1; i < lines.length; i++) {
-      const line = lines[i];
-      if (!line) continue;
-      const cols = parseSemicolonCsvLine(line);
-      const rawId = cols[0];
-      if (!rawId) continue;
-      const m = /^(.+)_(shop|0|1)$/.exec(rawId);
-      if (!m) continue;
-      const unitId = m[1]!;
-      const suffix = m[2]!;
-
-      let entry = out.get(unitId);
-      if (!entry) {
-        entry = { aliases: new Set<string>() };
-        out.set(unitId, entry);
-      }
-      const enVal = enCol >= 0 ? cleanLocalizedName(cols[enCol]) : '';
-      const zhVal = zhCol >= 0 ? cleanLocalizedName(cols[zhCol]) : '';
-      const tzhVal = tzhCol >= 0 ? cleanLocalizedName(cols[tzhCol]) : '';
-
-      if (enVal) entry.aliases.add(enVal);
-      if (zhVal) entry.aliases.add(zhVal);
-      if (tzhVal) entry.aliases.add(tzhVal);
-      if (suffix === 'shop') {
-        if (enVal) entry.shopEn = enVal;
-        if (zhVal) entry.shopZh = zhVal;
-      } else if (suffix === '0') {
-        if (enVal && !entry.shopEn) entry.shopEn = enVal;
-        if (zhVal && !entry.shopZh) entry.shopZh = zhVal;
-      }
-    }
-  } catch {
-    // Fallback gracefully to ctx.datasets.unitNames if lang.vromfs.bin is unavailable
-  }
-  return out;
-}
-
 interface WeaponLangEntry {
   canonicalName?: string;
   nameEn?: string;
   nameZh?: string;
   searchCompact: string;
+}
+
+interface CombinedLangData {
+  readonly units: Map<string, UnitLangEntry>;
+  readonly weapons: Map<string, WeaponLangEntry>;
 }
 
 function canonicalizeWeaponBlkPath(rawPath: string, weaponLangMap?: Map<string, WeaponLangEntry>): string {
@@ -387,70 +345,120 @@ function canonicalizeWeaponBlkPath(rawPath: string, weaponLangMap?: Map<string, 
 }
 
 /**
- * Load localized weapon names from lang.vromfs.bin -> lang/units_weaponry.csv
- * so the universal weapon replacement picker supports Chinese & English search.
+ * Load both unit localization (`lang/units.csv`) and weapon localization (`lang/units_weaponry.csv`)
+ * in a single `lang.vromfs.bin` archive read to avoid decompressing the pack twice at startup.
  */
-function loadWeaponLocalizationFromLang(gameFolder: string): Map<string, WeaponLangEntry> {
-  const out = new Map<string, WeaponLangEntry>();
-  if (!gameFolder) return out;
+function loadLocalizationFromLang(gameFolder: string): CombinedLangData {
+  const units = new Map<string, UnitLangEntry>();
+  const weapons = new Map<string, WeaponLangEntry>();
+  if (!gameFolder) return { units, weapons };
   const stockPath = join(gameFolder, 'wtoffline', 'stock', 'lang.vromfs.bin');
   const activePath = join(gameFolder, 'lang.vromfs.bin');
   const chosenPath = existsSync(stockPath) ? stockPath : existsSync(activePath) ? activePath : undefined;
-  if (!chosenPath) return out;
+  if (!chosenPath) return { units, weapons };
 
   try {
     const archive = readArchive(readFileSync(chosenPath));
-    const wepKey = [...archive.files.keys()].find((k) => k.toLowerCase() === 'lang/units_weaponry.csv');
-    if (!wepKey) return out;
-    const text = Buffer.from(getFile(archive, wepKey)).toString('utf8');
-    const lines = text.split(/\r?\n/);
-    if (lines.length < 2) return out;
+    const keys = [...archive.files.keys()];
 
-    const header = parseSemicolonCsvLine(lines[0]!).map((h) => h.trim().toLowerCase());
-    const enCol = header.findIndex((h) => h === '<english>');
-    const zhCol = header.findIndex((h) => h === '<chinese>');
-    const tzhCol = header.findIndex((h) => h === '<tchinese>');
+    // 1. lang/units.csv
+    const unitsKey = keys.find((k) => k.toLowerCase() === 'lang/units.csv');
+    if (unitsKey) {
+      const text = Buffer.from(getFile(archive, unitsKey)).toString('utf8');
+      const lines = text.split(/\r?\n/);
+      if (lines.length >= 2) {
+        const header = parseSemicolonCsvLine(lines[0]!).map((h) => h.trim().toLowerCase());
+        const enCol = header.findIndex((h) => h === '<english>');
+        const zhCol = header.findIndex((h) => h === '<chinese>');
+        const tzhCol = header.findIndex((h) => h === '<tchinese>');
 
-    for (let i = 1; i < lines.length; i++) {
-      const line = lines[i];
-      if (!line) continue;
-      const cols = parseSemicolonCsvLine(line);
-      const rawId = cols[0];
-      if (!rawId) continue;
-      const lowerId = rawId.toLowerCase();
-      if (!lowerId.startsWith('weapons/')) continue;
-      const rest = lowerId.slice('weapons/'.length);
-      const isShort = rest.endsWith('/short');
-      const wepName = isShort ? rest.slice(0, -'/short'.length) : rest;
-      if (!wepName || wepName.includes('/')) continue;
-      const origRest = rawId.slice('weapons/'.length);
-      const origWepName = isShort ? origRest.slice(0, -'/short'.length) : origRest;
+        for (let i = 1; i < lines.length; i++) {
+          const line = lines[i];
+          if (!line) continue;
+          const cols = parseSemicolonCsvLine(line);
+          const rawId = cols[0];
+          if (!rawId) continue;
+          const m = /^(.+)_(shop|0|1)$/.exec(rawId);
+          if (!m) continue;
+          const unitId = m[1]!;
+          const suffix = m[2]!;
 
-      const enVal = enCol >= 0 ? cleanLocalizedName(cols[enCol]) : '';
-      const zhVal = zhCol >= 0 ? cleanLocalizedName(cols[zhCol]) : '';
-      const tzhVal = tzhCol >= 0 ? cleanLocalizedName(cols[tzhCol]) : '';
+          let entry = units.get(unitId);
+          if (!entry) {
+            entry = { aliases: new Set<string>() };
+            units.set(unitId, entry);
+          }
+          const enVal = enCol >= 0 ? cleanLocalizedName(cols[enCol]) : '';
+          const zhVal = zhCol >= 0 ? cleanLocalizedName(cols[zhCol]) : '';
+          const tzhVal = tzhCol >= 0 ? cleanLocalizedName(cols[tzhCol]) : '';
 
-      let entry = out.get(wepName);
-      if (!entry) {
-        entry = { searchCompact: '' };
-        out.set(wepName, entry);
+          if (enVal) entry.aliases.add(enVal);
+          if (zhVal) entry.aliases.add(zhVal);
+          if (tzhVal) entry.aliases.add(tzhVal);
+          if (suffix === 'shop') {
+            if (enVal) entry.shopEn = enVal;
+            if (zhVal) entry.shopZh = zhVal;
+          } else if (suffix === '0') {
+            if (enVal && !entry.shopEn) entry.shopEn = enVal;
+            if (zhVal && !entry.shopZh) entry.shopZh = zhVal;
+          }
+        }
       }
-      if (!isShort) {
-        entry.canonicalName = origWepName;
-        if (enVal) entry.nameEn = enVal;
-        if (zhVal) entry.nameZh = zhVal;
-      } else {
-        if (!entry.canonicalName) entry.canonicalName = origWepName;
-        if (enVal && !entry.nameEn) entry.nameEn = enVal;
-        if (zhVal && !entry.nameZh) entry.nameZh = zhVal;
+    }
+
+    // 2. lang/units_weaponry.csv
+    const wepKey = keys.find((k) => k.toLowerCase() === 'lang/units_weaponry.csv');
+    if (wepKey) {
+      const text = Buffer.from(getFile(archive, wepKey)).toString('utf8');
+      const lines = text.split(/\r?\n/);
+      if (lines.length >= 2) {
+        const header = parseSemicolonCsvLine(lines[0]!).map((h) => h.trim().toLowerCase());
+        const enCol = header.findIndex((h) => h === '<english>');
+        const zhCol = header.findIndex((h) => h === '<chinese>');
+        const tzhCol = header.findIndex((h) => h === '<tchinese>');
+
+        for (let i = 1; i < lines.length; i++) {
+          const line = lines[i];
+          if (!line) continue;
+          const cols = parseSemicolonCsvLine(line);
+          const rawId = cols[0];
+          if (!rawId) continue;
+          const lowerId = rawId.toLowerCase();
+          if (!lowerId.startsWith('weapons/')) continue;
+          const rest = lowerId.slice('weapons/'.length);
+          const isShort = rest.endsWith('/short');
+          const wepName = isShort ? rest.slice(0, -'/short'.length) : rest;
+          if (!wepName || wepName.includes('/')) continue;
+          const origRest = rawId.slice('weapons/'.length);
+          const origWepName = isShort ? origRest.slice(0, -'/short'.length) : origRest;
+
+          const enVal = enCol >= 0 ? cleanLocalizedName(cols[enCol]) : '';
+          const zhVal = zhCol >= 0 ? cleanLocalizedName(cols[zhCol]) : '';
+          const tzhVal = tzhCol >= 0 ? cleanLocalizedName(cols[tzhCol]) : '';
+
+          let entry = weapons.get(wepName);
+          if (!entry) {
+            entry = { searchCompact: '' };
+            weapons.set(wepName, entry);
+          }
+          if (!isShort) {
+            entry.canonicalName = origWepName;
+            if (enVal) entry.nameEn = enVal;
+            if (zhVal) entry.nameZh = zhVal;
+          } else {
+            if (!entry.canonicalName) entry.canonicalName = origWepName;
+            if (enVal && !entry.nameEn) entry.nameEn = enVal;
+            if (zhVal && !entry.nameZh) entry.nameZh = zhVal;
+          }
+          const parts = [entry.searchCompact, compactSearchKey(enVal), compactSearchKey(zhVal), compactSearchKey(tzhVal)].filter(Boolean);
+          entry.searchCompact = parts.join('|');
+        }
       }
-      const parts = [entry.searchCompact, compactSearchKey(enVal), compactSearchKey(zhVal), compactSearchKey(tzhVal)].filter(Boolean);
-      entry.searchCompact = parts.join('|');
     }
   } catch {
     // Fallback gracefully if lang.vromfs.bin is unavailable
   }
-  return out;
+  return { units, weapons };
 }
 
 // ---------------------------------------------------------------------------
@@ -458,7 +466,25 @@ function loadWeaponLocalizationFromLang(gameFolder: string): Map<string, WeaponL
 // ---------------------------------------------------------------------------
 
 function createEmptyStore(): VehicleEditorStore {
-  return { version: 1, settings: { privateWeapons: true }, vehicles: {}, baselines: {} };
+  return {
+    version: 1,
+    activeProfile: 'default',
+    profiles: {
+      default: { name: '默认方案 / Default', updatedAt: new Date().toISOString(), vehicles: {} },
+    },
+    settings: { privateWeapons: true, excludeModifiedFromAi: true },
+    vehicles: {},
+    baselines: {},
+  };
+}
+
+function cloneVehiclesRecord(src: Record<string, StoredVehicleOverrides>): Record<string, StoredVehicleOverrides> {
+  return JSON.parse(JSON.stringify(src)) as Record<string, StoredVehicleOverrides>;
+}
+
+function mrankToBrNumber(mrank: number): number {
+  if (!Number.isFinite(mrank) || mrank < 0) return 1.0;
+  return 1 + Math.floor(mrank / 3) + ([0, 0.3, 0.7][Math.trunc(mrank) % 3] ?? 0);
 }
 
 function sanitizeWpcostOverrides(raw: unknown): Record<string, number> {
@@ -490,7 +516,7 @@ function sanitizeTargetBlkPath(raw: unknown): string | undefined {
   return segments.join('/');
 }
 
-function coerceSingleBlkValue(type: AnyBlkType, rawVal: unknown): { ok: true; value: unknown } | { ok: false } {
+export function coerceSingleBlkValue(type: AnyBlkType, rawVal: unknown): { ok: true; value: unknown } | { ok: false } {
   if (type === 'int') {
     const n = Number(rawVal);
     if (!Number.isFinite(n)) return { ok: false };
@@ -512,7 +538,13 @@ function coerceSingleBlkValue(type: AnyBlkType, rawVal: unknown): { ok: true; va
   if (type === 'int64') {
     const s = String(rawVal ?? '').trim();
     if (!/^-?\d+$/.test(s)) return { ok: false };
-    return { ok: true, value: s };
+    try {
+      const bi = BigInt(s);
+      if (bi < INT64_MIN || bi > INT64_MAX) return { ok: false };
+      return { ok: true, value: bi.toString() };
+    } catch {
+      return { ok: false };
+    }
   }
   if (type === 'color') {
     if (Array.isArray(rawVal) && rawVal.length === 4) {
@@ -535,7 +567,7 @@ function coerceSingleBlkValue(type: AnyBlkType, rawVal: unknown): { ok: true; va
   return { ok: false };
 }
 
-function sanitizeGenericBlkOps(rawOps: unknown): GenericBlkOpSpec[] {
+export function sanitizeGenericBlkOps(rawOps: unknown): GenericBlkOpSpec[] {
   if (!Array.isArray(rawOps)) return [];
   const out: GenericBlkOpSpec[] = [];
   const dedup = new Map<string, number>();
@@ -573,9 +605,15 @@ function sanitizeGenericBlkOps(rawOps: unknown): GenericBlkOpSpec[] {
       coercedValue = c.value;
     }
 
-    const spec: GenericBlkOpSpec = repeated
-      ? { path: pathArr, name, type, value: coercedValue, repeated: true }
-      : { path: pathArr, name, type, value: coercedValue };
+    const createBlocks = opRec.createBlocks === true;
+    const spec: GenericBlkOpSpec = {
+      path: pathArr,
+      name,
+      type,
+      value: coercedValue,
+      ...(repeated ? { repeated: true } : {}),
+      ...(createBlocks ? { createBlocks: true } : {}),
+    };
     const key = `${pathArr.join('/')}::${name}`;
     const existingIdx = dedup.get(key);
     if (existingIdx !== undefined) {
@@ -637,6 +675,44 @@ function readStore(storage: ServerModContextView['storage']): VehicleEditorStore
     if (typeof s.privateWeapons === 'boolean') {
       store.settings.privateWeapons = s.privateWeapons;
     }
+    if (typeof s.excludeModifiedFromAi === 'boolean') {
+      store.settings.excludeModifiedFromAi = s.excludeModifiedFromAi;
+    }
+  }
+
+  // Restore multi-profile presets if present, otherwise seed default profile from top-level vehicles
+  if (obj.profiles && typeof obj.profiles === 'object' && !Array.isArray(obj.profiles)) {
+    const nextProfiles: Record<string, VehicleEditorProfile> = {};
+    for (const [pid, rawProf] of Object.entries(obj.profiles as Record<string, unknown>)) {
+      if (!pid || !/^[a-z0-9_-]{1,48}$/i.test(pid) || !rawProf || typeof rawProf !== 'object' || Array.isArray(rawProf)) continue;
+      const pr = rawProf as Record<string, unknown>;
+      const name = typeof pr.name === 'string' && pr.name.trim() ? pr.name.trim().slice(0, 60) : pid;
+      const updatedAt = typeof pr.updatedAt === 'string' ? pr.updatedAt : new Date().toISOString();
+      const profVehicles: Record<string, StoredVehicleOverrides> = {};
+      if (pr.vehicles && typeof pr.vehicles === 'object' && !Array.isArray(pr.vehicles)) {
+        for (const [vehId, entry] of Object.entries(pr.vehicles as Record<string, unknown>)) {
+          if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+          const rec = entry as Record<string, unknown>;
+          const wpcost = sanitizeWpcostOverrides(rec.wpcost);
+          const wpcostRaw = sanitizeGenericBlkOps(rec.wpcostRaw);
+          const aces = sanitizeAcesPatches(rec.aces);
+          if (Object.keys(wpcost).length > 0 || wpcostRaw.length > 0 || aces.length > 0) {
+            profVehicles[vehId] = { wpcost, wpcostRaw, aces };
+          }
+        }
+      }
+      nextProfiles[pid] = { name, updatedAt, vehicles: profVehicles };
+    }
+    if (Object.keys(nextProfiles).length > 0) {
+      store.profiles = nextProfiles;
+      const activeId = typeof obj.activeProfile === 'string' && nextProfiles[obj.activeProfile]
+        ? obj.activeProfile
+        : Object.keys(nextProfiles)[0]!;
+      store.activeProfile = activeId;
+      store.profiles[activeId]!.vehicles = cloneVehiclesRecord(store.vehicles);
+    }
+  } else {
+    store.profiles.default!.vehicles = cloneVehiclesRecord(store.vehicles);
   }
 
   return store;
@@ -651,9 +727,14 @@ function writeFileAtomicIfChanged(filePath: string, content: string): void {
     }
   }
   mkdirSync(dirname(filePath), { recursive: true });
-  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
-  writeFileSync(tmpPath, content, 'utf8');
-  renameSync(tmpPath, filePath);
+  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.${randomBytes(4).toString('hex')}.tmp`;
+  try {
+    writeFileSync(tmpPath, content, 'utf8');
+    renameSync(tmpPath, filePath);
+  } catch (err) {
+    try { rmSync(tmpPath, { force: true }); } catch { /* ignore */ }
+    throw err;
+  }
 }
 
 function writeFileAtomicIfChangedBinary(filePath: string, content: Uint8Array): void {
@@ -666,9 +747,14 @@ function writeFileAtomicIfChangedBinary(filePath: string, content: Uint8Array): 
     }
   }
   mkdirSync(dirname(filePath), { recursive: true });
-  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
-  writeFileSync(tmpPath, content);
-  renameSync(tmpPath, filePath);
+  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.${randomBytes(4).toString('hex')}.tmp`;
+  try {
+    writeFileSync(tmpPath, content);
+    renameSync(tmpPath, filePath);
+  } catch (err) {
+    try { rmSync(tmpPath, { force: true }); } catch { /* ignore */ }
+    throw err;
+  }
 }
 
 function collectFilesWithSuffixRecursive(rootDir: string, suffix: string): string[] {
@@ -708,14 +794,29 @@ function pruneEmptyDirs(dir: string, stopAt: string): void {
   }
 }
 
-function toRuntimeBlkValue(type: AnyBlkType, raw: unknown): BlkValue {
+export function toRuntimeBlkValue(type: AnyBlkType, raw: unknown): BlkValue {
   if (type === 'int64') {
-    const str = typeof raw === 'string' || typeof raw === 'number' ? String(raw) : '0';
-    return { type: 'int64', value: BigInt(str) };
+    const str = typeof raw === 'string' || typeof raw === 'number' ? String(raw).trim() : '0';
+    try {
+      const bi = BigInt(str);
+      if (bi >= INT64_MIN && bi <= INT64_MAX) return { type: 'int64', value: bi };
+    } catch {
+      // Fallback below
+    }
+    return { type: 'int64', value: 0n };
   }
   if (type === 'color') {
-    const arr = Array.isArray(raw) ? raw.map((n) => Math.max(0, Math.min(255, Math.trunc(Number(n) || 0)))) : [0, 0, 0, 255];
-    return { type: 'color', value: [arr[0] ?? 0, arr[1] ?? 0, arr[2] ?? 0, arr[3] ?? 255] };
+    if (typeof raw === 'number' && Number.isFinite(raw)) {
+      return { type: 'color', value: Math.trunc(raw) >>> 0 };
+    }
+    if (Array.isArray(raw) && raw.length >= 4) {
+      const r = Math.max(0, Math.min(255, Math.trunc(Number(raw[0]) || 0)));
+      const g = Math.max(0, Math.min(255, Math.trunc(Number(raw[1]) || 0)));
+      const b = Math.max(0, Math.min(255, Math.trunc(Number(raw[2]) || 0)));
+      const a = Math.max(0, Math.min(255, Math.trunc(Number(raw[3]) ?? 255)));
+      return { type: 'color', value: (((a & 0xff) << 24) | ((r & 0xff) << 16) | ((g & 0xff) << 8) | (b & 0xff)) >>> 0 };
+    }
+    return { type: 'color', value: 0xff000000 >>> 0 };
   }
   if (type === 'point2' || type === 'ipoint2') {
     const arr = Array.isArray(raw) ? raw.map((n) => Number(n) || 0) : [0, 0];
@@ -785,12 +886,7 @@ function applyGenericOpToBlkTree(root: BlkBlock, op: GenericBlkOpSpec): void {
     return;
   }
   const nextVal = toRuntimeBlkValue(op.type, op.value);
-  const existingIdx = target.params.findIndex((p) => p.name === op.name);
-  if (existingIdx >= 0) {
-    target.params[existingIdx] = { name: op.name, value: nextVal };
-  } else {
-    target.params.push({ name: op.name, value: nextVal });
-  }
+  setParam(target, op.name, nextVal);
 }
 
 function collectPatchFilesRecursive(rootDir: string, baseDir = rootDir): string[] {
@@ -811,7 +907,56 @@ function collectPatchFilesRecursive(rootDir: string, baseDir = rootDir): string[
 type SerializedBlkOp =
   | { op: 'setParam'; path: string[]; name: string; value: { type: AnyBlkType; value: unknown }; createBlocks?: boolean }
   | { op: 'removeParam'; path: string[]; name: string }
-  | { op: 'addParam'; path: string[]; name: string; value: { type: AnyBlkType; value: unknown }; createBlocks?: boolean };
+  | { op: 'addParam'; path: string[]; name: string; value: { type: AnyBlkType; value: unknown }; createBlocks?: boolean }
+  | { op: 'cloneBlock'; from: string[]; toParent: string[]; newName: string; replaceExisting?: boolean };
+
+export const AI_CLONE_SUFFIX = '__wto_ai';
+export function toAiCloneId(vehId: string): string {
+  return `${vehId}${AI_CLONE_SUFFIX}`;
+}
+
+function escapeCsvCell(text: string): string {
+  return `"${text.replaceAll('"', '""')}"`;
+}
+
+function resolvePrimaryStockUnitBlk(vehId: string, inspector: VehicleBlkInspector): string | undefined {
+  const low = vehId.toLowerCase();
+  const candidates = [
+    `gamedata/units/tankmodels/${low}.blk`,
+    `gamedata/flightmodels/${low}.blk`,
+    `gamedata/units/ships/${low}.blk`,
+  ];
+  for (const c of candidates) {
+    if (inspector.hasAcesBlk(c) === true) return c;
+  }
+  return undefined;
+}
+
+function scanBootReadyAiClones(modDir: string): Set<string> {
+  const ready = new Set<string>();
+  const acesRoot = join(modDir, 'client', 'packs', 'aces.vromfs.bin');
+  const dirs = [
+    join(acesRoot, 'gamedata', 'units', 'tankmodels'),
+    join(acesRoot, 'gamedata', 'flightmodels'),
+    join(acesRoot, 'gamedata', 'units', 'ships'),
+  ];
+  const suffixBlk = `${AI_CLONE_SUFFIX}.blk`;
+  for (const d of dirs) {
+    if (!existsSync(d)) continue;
+    try {
+      for (const ent of readdirSync(d, { withFileTypes: true })) {
+        if (!ent.isFile()) continue;
+        const low = ent.name.toLowerCase();
+        if (low.endsWith(suffixBlk)) {
+          ready.add(low.slice(0, -suffixBlk.length));
+        }
+      }
+    } catch {
+      // Ignore unreadable dir
+    }
+  }
+  return ready;
+}
 
 function expandGenericOp(op: GenericBlkOpSpec, pathPrefix: readonly string[] = []): SerializedBlkOp[] {
   const fullPath = [...pathPrefix, ...op.path];
@@ -831,7 +976,8 @@ function syncClientBlkPatches(
   validVehicleIds: ReadonlySet<string>,
   inspector: VehicleBlkInspector,
   weaponLangMap?: Map<string, WeaponLangEntry>,
-): { readonly wpcostOps: number; readonly acesFiles: number; readonly privateWeapons: number } {
+  unitLangMap?: ReadonlyMap<string, UnitLangEntry>,
+): { readonly wpcostOps: number; readonly acesFiles: number; readonly privateWeapons: number; readonly aiClones: number } {
   // 1. char.vromfs.bin/config/wpcost.blk.patch.jsonc (written after aces scan so swapped gun belts can be injected)
   const wpcostOps: SerializedBlkOp[] = [];
   const sortedIds = Object.keys(store.vehicles).sort();
@@ -927,7 +1073,7 @@ function syncClientBlkPatches(
       }
     }
 
-    // Pass 2: clone weapon BLKs privately & redirect both stock refs and user-swapped refs across all host BLKs.
+    // Pass 2: clone weapon BLKs privately & redirect both direct host refs and 2-level container refs.
     // Also auto-sync `<weapon>.blk` <-> `<weapon>_default.blk` sibling pairs on the same vehicle so editing one
     // covers both stock wingtip (`_default`) and unlocked pylons in a single edit!
     if (usePrivateWeapons && weaponHostBlks.length > 0) {
@@ -936,9 +1082,32 @@ function syncClientBlkPatches(
           .filter((p) => p.targetBlk.startsWith('gamedata/weapons/') && p.ops.length > 0)
           .map((p) => p.targetBlk.toLowerCase()),
       );
+      const explicitOpsByWeapon = new Map<string, GenericBlkOpSpec[]>();
+      for (const patch of entry.aces) {
+        if (patch.targetBlk.startsWith('gamedata/weapons/') && patch.ops.length > 0) {
+          explicitOpsByWeapon.set(patch.targetBlk.toLowerCase(), patch.ops);
+        }
+      }
+
+      // Collect all container BLKs referenced by this vehicle (stock + user-swapped) for 2-level cloning
+      const vehicleContainers = new Set<string>();
+      for (const b of inspector.findVehicleAcesBlks(vehId)) {
+        if (b.toLowerCase().includes('/containers/')) vehicleContainers.add(b.toLowerCase());
+      }
+      for (const replacedMap of userReplacedByHostAndWeapon.values()) {
+        for (const targetLow of replacedMap.keys()) {
+          if (targetLow.includes('/containers/')) vehicleContainers.add(targetLow);
+        }
+      }
+      const containerList = [...vehicleContainers];
+      // Track pending child-weapon redirects inside each container BLK
+      const containerChildRedirects = new Map<string, Array<{ refs: string[][]; privateBlkRel: string }>>();
+
       const effectiveWeaponPatches: AcesPatchEntry[] = [];
       for (const patch of entry.aces) {
         if (!patch.targetBlk.startsWith('gamedata/weapons/') || patch.ops.length === 0) continue;
+        // Containers themselves are handled in the container pass below
+        if (patch.targetBlk.toLowerCase().includes('/containers/')) continue;
         effectiveWeaponPatches.push(patch);
         const low = patch.targetBlk.toLowerCase();
         const siblingLow = low.endsWith('_default.blk')
@@ -948,6 +1117,8 @@ function syncClientBlkPatches(
           effectiveWeaponPatches.push({ targetBlk: siblingLow, ops: patch.ops });
         }
       }
+
+      const safeVeh = vehId.toLowerCase().replace(/[^a-z0-9_-]/g, '_');
 
       for (const patch of effectiveWeaponPatches) {
         const targetLower = patch.targetBlk.toLowerCase();
@@ -967,12 +1138,23 @@ function syncClientBlkPatches(
             totalRefCount += combinedRefs.length;
           }
         }
-        const stockTree = totalRefCount > 0 ? inspector.readStockAcesBlkTree(patch.targetBlk) : undefined;
-        if (totalRefCount > 0 && stockTree) {
+        // Check 2-level references inside container BLKs (e.g. helicopter Hellfire/Spike/Hydra/Stinger rails & pods)
+        const refsByContainer: Array<{ containerLower: string; refs: string[][] }> = [];
+        let totalContainerRefCount = 0;
+        for (const cLower of containerList) {
+          const cRefs = inspector.findWeaponBlkRefPaths(cLower, patch.targetBlk);
+          if (cRefs.length > 0) {
+            refsByContainer.push({ containerLower: cLower, refs: cRefs });
+            totalContainerRefCount += cRefs.length;
+          }
+        }
+
+        const hasAnyRef = totalRefCount > 0 || totalContainerRefCount > 0;
+        const stockTree = hasAnyRef ? inspector.readStockAcesBlkTree(patch.targetBlk) : undefined;
+        if (hasAnyRef && stockTree) {
           for (const op of patch.ops) {
             applyGenericOpToBlkTree(stockTree, op);
           }
-          const safeVeh = vehId.toLowerCase().replace(/[^a-z0-9_-]/g, '_');
           // Preserve original subdirectory & canonical CamelCase basename under wto_private/<safeVeh>/ so:
           // 1) different subfolders never collide, and
           // 2) War Thunder's case-sensitive lang/units_weaponry.csv lookup (`weapons/<basename>`) keeps the real localized name!
@@ -995,9 +1177,80 @@ function syncClientBlkPatches(
               });
             }
           }
+          for (const { containerLower, refs } of refsByContainer) {
+            const list = containerChildRedirects.get(containerLower) ?? [];
+            list.push({ refs, privateBlkRel });
+            containerChildRedirects.set(containerLower, list);
+          }
         } else if (!isAutoSibling) {
           for (const op of patch.ops) {
             pushOp(patch.targetBlk, op);
+          }
+        }
+      }
+
+      // Pass 2b: Clone any container BLKs that either were edited directly OR hold privately cloned child weapons
+      const containersToClone = new Set<string>(containerChildRedirects.keys());
+      for (const patch of entry.aces) {
+        const low = patch.targetBlk.toLowerCase();
+        if (low.startsWith('gamedata/weapons/') && low.includes('/containers/') && patch.ops.length > 0) {
+          containersToClone.add(low);
+        }
+      }
+      for (const cLower of containersToClone) {
+        const refsByHost: Array<{ hostLower: string; refs: string[][] }> = [];
+        let totalHostRefs = 0;
+        for (const hostBlk of weaponHostBlks) {
+          const hostLower = hostBlk.toLowerCase();
+          const overriddenSet = userOverriddenByHost.get(hostLower) ?? new Set<string>();
+          const stockRefs = inspector
+            .findWeaponBlkRefPaths(hostBlk, cLower)
+            .filter((rp) => !overriddenSet.has(rp.join('/')));
+          const swappedRefs = userReplacedByHostAndWeapon.get(hostLower)?.get(cLower) ?? [];
+          const combinedRefs = [...stockRefs, ...swappedRefs];
+          if (combinedRefs.length > 0) {
+            refsByHost.push({ hostLower, refs: combinedRefs });
+            totalHostRefs += combinedRefs.length;
+          }
+        }
+        const cTree = totalHostRefs > 0 ? inspector.readStockAcesBlkTree(cLower) : undefined;
+        const explicitOps = explicitOpsByWeapon.get(cLower) ?? [];
+        if (totalHostRefs > 0 && cTree) {
+          for (const op of explicitOps) {
+            applyGenericOpToBlkTree(cTree, op);
+          }
+          for (const redir of containerChildRedirects.get(cLower) ?? []) {
+            for (const refPath of redir.refs) {
+              applyGenericOpToBlkTree(cTree, {
+                path: refPath,
+                name: 'blk',
+                type: 'string',
+                value: redir.privateBlkRel,
+              });
+            }
+          }
+          const canonContainer = canonicalizeWeaponBlkPath(cLower, weaponLangMap);
+          const relAfterWeapons = canonContainer.toLowerCase().startsWith('gamedata/weapons/')
+            ? canonContainer.slice('gamedata/weapons/'.length)
+            : basename(canonContainer);
+          const privateContainerRel = `gamedata/weapons/wto_private/${safeVeh}/${relAfterWeapons}`;
+          desiredPrivateRelPaths.add(`${safeVeh}/${relAfterWeapons}`.toLowerCase());
+          const absPrivateContainerPath = join(acesRoot, ...privateContainerRel.split('/'));
+          writeFileAtomicIfChangedBinary(absPrivateContainerPath, encodeBlk(cTree));
+
+          for (const { hostLower, refs } of refsByHost) {
+            for (const refPath of refs) {
+              pushOp(hostLower, {
+                path: refPath,
+                name: 'blk',
+                type: 'string',
+                value: privateContainerRel,
+              });
+            }
+          }
+        } else if (explicitOps.length > 0) {
+          for (const op of explicitOps) {
+            pushOp(cLower, op);
           }
         }
       }
@@ -1089,25 +1342,136 @@ function syncClientBlkPatches(
   }
 
   const wpcostPatchPath = join(modDir, 'client', 'packs', 'char.vromfs.bin', 'config', 'wpcost.blk.patch.jsonc');
-  writeFileAtomicIfChanged(wpcostPatchPath, `${JSON.stringify({ ops: wpcostOps }, null, 2)}\n`);
+  // 3. Stock AI vehicle clones (Option A): for every vehicle with aces edits, clone its untouched
+  // stock unit/FM/preset/sensor BLKs as `<vehId>__wto_ai` so AI spawns full-diversity stock units!
+  const desiredAiCloneRelPaths = new Set<string>();
+  const aiClonedVehicleIds: string[] = [];
+  const enableAiStockClones = store.settings.excludeModifiedFromAi !== false;
+
+  if (enableAiStockClones) {
+    for (const vehId of sortedIds) {
+      if (validVehicleIds.size > 0 && !validVehicleIds.has(vehId)) continue;
+      const entry = store.vehicles[vehId];
+      if (!entry || entry.aces.length === 0) continue;
+      const stockUnitBlk = resolvePrimaryStockUnitBlk(vehId, inspector);
+      if (!stockUnitBlk) continue;
+      const unitTree = inspector.readStockAcesBlkTree(stockUnitBlk);
+      if (!unitTree) continue;
+
+      const aiId = toAiCloneId(vehId);
+      const aiIdLow = aiId.toLowerCase();
+      const patchedTargetsLow = new Set(entry.aces.map((p) => p.targetBlk.replaceAll('\\', '/').toLowerCase()));
+
+      // For aircraft/helicopters, clone stock FM BLK and point fmFile to fm/<aiId>.blk
+      if (stockUnitBlk.startsWith('gamedata/flightmodels/')) {
+        const fmParam = unitTree.params.find((p) => p.name.toLowerCase() === 'fmfile' && p.value.type === 'string');
+        const fmRelRaw = fmParam && typeof fmParam.value.value === 'string'
+          ? fmParam.value.value.trim().replaceAll('\\', '/').replace(/^\/+/, '')
+          : `fm/${vehId.toLowerCase()}.blk`;
+        const stockFmPath = fmRelRaw.toLowerCase().startsWith('gamedata/')
+          ? fmRelRaw.toLowerCase()
+          : `gamedata/flightmodels/${fmRelRaw.toLowerCase()}`;
+        const fmTree = inspector.readStockAcesBlkTree(stockFmPath);
+        if (fmTree) {
+          const aiFmRel = `gamedata/flightmodels/fm/${aiIdLow}.blk`;
+          desiredAiCloneRelPaths.add(aiFmRel);
+          writeFileAtomicIfChangedBinary(join(acesRoot, ...aiFmRel.split('/')), encodeBlk(fmTree));
+          setParam(unitTree, fmParam ? fmParam.name : 'fmFile', { type: 'string', value: `fm/${aiIdLow}.blk` });
+        }
+      }
+
+      // If player directly patched any weaponpreset or sensor BLK referenced by this unit, clone stock copy for AI
+      const redirectRefBlock = (parentBlockName: string, childBlockName: string, prefixDir: string, outSubDir: string): void => {
+        for (const containerBlk of unitTree.blocks) {
+          if (containerBlk.name.toLowerCase() !== parentBlockName) continue;
+          for (const child of containerBlk.blocks) {
+            if (child.name.toLowerCase() !== childBlockName) continue;
+            const blkP = child.params.find((p) => p.name.toLowerCase() === 'blk' && p.value.type === 'string');
+            if (!blkP || typeof blkP.value.value !== 'string') continue;
+            const refNorm = blkP.value.value.trim().replaceAll('\\', '/').replace(/^\/+/, '').toLowerCase();
+            if (!refNorm.startsWith(prefixDir) || !patchedTargetsLow.has(refNorm)) continue;
+            const refTree = inspector.readStockAcesBlkTree(refNorm);
+            if (!refTree) continue;
+            const aiRefRel = `${outSubDir}/${aiIdLow}_${basename(refNorm)}`;
+            desiredAiCloneRelPaths.add(aiRefRel);
+            writeFileAtomicIfChangedBinary(join(acesRoot, ...aiRefRel.split('/')), encodeBlk(refTree));
+            blkP.value = { type: 'string', value: aiRefRel };
+          }
+        }
+      };
+      redirectRefBlock('weapon_presets', 'preset', 'gamedata/flightmodels/weaponpresets/', 'gamedata/flightmodels/weaponpresets/wto_ai');
+      redirectRefBlock('sensors', 'sensor', 'gamedata/sensors/', 'gamedata/sensors/wto_ai');
+
+      const unitDir = stockUnitBlk.slice(0, stockUnitBlk.lastIndexOf('/'));
+      const aiUnitRel = `${unitDir}/${aiIdLow}.blk`;
+      desiredAiCloneRelPaths.add(aiUnitRel);
+      writeFileAtomicIfChangedBinary(join(acesRoot, ...aiUnitRel.split('/')), encodeBlk(unitTree));
+      aiClonedVehicleIds.push(vehId);
+    }
+  }
+
+  // Prepend stock wpcost cloneBlock ops BEFORE player wpcost edits so AI clones inherit untouched stock wpcost!
+  const aiCloneOps: SerializedBlkOp[] = aiClonedVehicleIds.map((vehId) => ({
+    op: 'cloneBlock',
+    from: [vehId],
+    toParent: [],
+    newName: toAiCloneId(vehId),
+    replaceExisting: true,
+  }));
+  const finalWpcostOps: SerializedBlkOp[] = [...aiCloneOps, ...wpcostOps];
+  writeFileAtomicIfChanged(wpcostPatchPath, `${JSON.stringify({ ops: finalWpcostOps }, null, 2)}\n`);
+
+  // Write unittags.blk.patch.jsonc for AI stock clones (never touch shop.blk!)
+  const unittagsPatchPath = join(modDir, 'client', 'packs', 'char.vromfs.bin', 'config', 'unittags.blk.patch.jsonc');
+  if (aiCloneOps.length > 0) {
+    writeFileAtomicIfChanged(unittagsPatchPath, `${JSON.stringify({ ops: aiCloneOps }, null, 2)}\n`);
+  } else if (existsSync(unittagsPatchPath)) {
+    try { rmSync(unittagsPatchPath, { force: true }); } catch { /* ignore */ }
+  }
+
+  // Write lang/units.csv.patch.csv so AI clones display original localized names in killfeed/scoreboard
+  const unitsCsvPatchPath = join(modDir, 'client', 'packs', 'lang.vromfs.bin', 'lang', 'units.csv.patch.csv');
+  if (aiClonedVehicleIds.length > 0) {
+    const csvLines: string[] = ['"<ID|readonly|noverify>";"<English>";"<Chinese>";"<TChinese>";"<HChinese>"'];
+    for (const vehId of aiClonedVehicleIds) {
+      const aiId = toAiCloneId(vehId);
+      const loc = unitLangMap?.get(vehId);
+      const en = loc?.en || vehId;
+      const zh = loc?.zh || en;
+      for (const suf of ['_shop', '_0', '_1', '_2']) {
+        csvLines.push([
+          escapeCsvCell(`${aiId}${suf}`),
+          escapeCsvCell(en),
+          escapeCsvCell(zh),
+          escapeCsvCell(zh),
+          escapeCsvCell(zh),
+        ].join(';'));
+      }
+    }
+    writeFileAtomicIfChanged(unitsCsvPatchPath, `${csvLines.join('\n')}\n`);
+  } else if (existsSync(unitsCsvPatchPath)) {
+    try { rmSync(unitsCsvPatchPath, { force: true }); } catch { /* ignore */ }
+  }
 
   const desiredRelPaths = new Set<string>();
   for (const [targetBlk, opMap] of genericOpsByTarget) {
+    // Guard against missing target BLKs in aces.vromfs.bin so launcher pack build never throws
+    if (inspector.hasAcesBlk(targetBlk) === false) continue;
     const ops: SerializedBlkOp[] = [];
     for (const op of opMap.values()) {
       ops.push(...expandGenericOp(op));
     }
     if (ops.length === 0) continue;
     const relPatchPath = `${targetBlk}.patch.jsonc`;
-    desiredRelPaths.add(relPatchPath);
+    desiredRelPaths.add(relPatchPath.toLowerCase());
     const absPath = join(acesRoot, ...relPatchPath.split('/'));
     writeFileAtomicIfChanged(absPath, `${JSON.stringify({ ops }, null, 2)}\n`);
   }
 
-  // Clean up orphan .patch.jsonc files
+  // Clean up orphan .patch.jsonc files (case-insensitive for Windows NTFS)
   const existingAcesPatches = collectPatchFilesRecursive(acesRoot);
   for (const relPath of existingAcesPatches) {
-    if (!desiredRelPaths.has(relPath)) {
+    if (!desiredRelPaths.has(relPath.toLowerCase())) {
       const absPath = join(acesRoot, ...relPath.split('/'));
       try {
         rmSync(absPath, { force: true });
@@ -1129,12 +1493,29 @@ function syncClientBlkPatches(
       }
     }
   }
+  // Clean up orphan AI stock clone .blk files (any *__wto_ai*.blk outside wto_private/)
+  const allAcesBlks = collectFilesWithSuffixRecursive(acesRoot, '.blk');
+  for (const relPath of allAcesBlks) {
+    const low = relPath.toLowerCase();
+    if (low.startsWith('gamedata/weapons/wto_private/')) continue;
+    if (!low.includes(AI_CLONE_SUFFIX)) continue;
+    if (!desiredAiCloneRelPaths.has(low)) {
+      const absPath = join(acesRoot, ...relPath.split('/'));
+      try {
+        rmSync(absPath, { force: true });
+      } catch {
+        // Ignore cleanup failure
+      }
+    }
+  }
   pruneEmptyDirs(privateWeaponsRoot, acesRoot);
+  pruneEmptyDirs(acesRoot, acesRoot);
 
   return {
-    wpcostOps: wpcostOps.length,
+    wpcostOps: finalWpcostOps.length,
     acesFiles: desiredRelPaths.size,
     privateWeapons: desiredPrivateRelPaths.size,
+    aiClones: aiClonedVehicleIds.length,
   };
 }
 
@@ -1241,6 +1622,117 @@ function parseJsonBody(body: Buffer): Record<string, unknown> | undefined {
   return undefined;
 }
 
+export function isAllowedWriteRequest(
+  headers: Readonly<Record<string, string | undefined>>,
+  port: number,
+): boolean {
+  const origin = (headers.origin ?? headers.Origin ?? '').trim().toLowerCase();
+  if (origin) {
+    const allowed1 = `http://127.0.0.1:${port}`;
+    const allowed2 = `http://localhost:${port}`;
+    if (origin !== allowed1 && origin !== allowed2) return false;
+  }
+  const fetchSite = (headers['sec-fetch-site'] ?? headers['Sec-Fetch-Site'] ?? '').trim().toLowerCase();
+  if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') {
+    return false;
+  }
+  const contentType = (headers['content-type'] ?? headers['Content-Type'] ?? '').trim().toLowerCase();
+  if (!contentType.startsWith('application/json')) {
+    return false;
+  }
+  return true;
+}
+
+interface BotPoolEntryView {
+  readonly name: string;
+  readonly country: string;
+  readonly [key: string]: unknown;
+}
+
+interface CustomBotsPoolView {
+  readonly tanks: readonly BotPoolEntryView[];
+  readonly aircrafts: readonly BotPoolEntryView[];
+  readonly ships: readonly BotPoolEntryView[];
+}
+
+/**
+ * Redirect AI bot pool entries for player-modified vehicles to their stock cloned
+ * `<vehId>__wto_ai` counterparts, preserving 100% of AI lineup diversity with stock performance.
+ */
+export function redirectCustomBotsToStockAiClones(
+  pool: CustomBotsPoolView,
+  readyCloneVehicleIds: ReadonlySet<string>,
+): { readonly pool: CustomBotsPoolView; readonly redirectedCount: number } {
+  if (readyCloneVehicleIds.size === 0) return { pool, redirectedCount: 0 };
+  const readyLower = new Set<string>();
+  for (const id of readyCloneVehicleIds) readyLower.add(id.toLowerCase());
+  let redirectedCount = 0;
+
+  const mapList = (entries: readonly BotPoolEntryView[]): readonly BotPoolEntryView[] => {
+    if (!Array.isArray(entries) || entries.length === 0) return entries;
+    return entries.map((e) => {
+      if (readyLower.has(e.name.toLowerCase())) {
+        redirectedCount++;
+        return { ...e, name: toAiCloneId(e.name) };
+      }
+      return e;
+    });
+  };
+
+  return {
+    pool: {
+      tanks: mapList(pool.tanks),
+      aircrafts: mapList(pool.aircrafts),
+      ships: mapList(pool.ships),
+    },
+    redirectedCount,
+  };
+}
+
+/**
+ * Exclude player-modified vehicles from AI bot pools per country, falling back safely
+ * to keeping entries if excluding them would empty a country's pool.
+ */
+export function filterCustomBotsForAiIsolation(
+  pool: CustomBotsPoolView,
+  modifiedVehicleIds: ReadonlySet<string>,
+): { readonly pool: CustomBotsPoolView; readonly excludedCount: number } {
+  if (modifiedVehicleIds.size === 0) return { pool, excludedCount: 0 };
+  let excludedCount = 0;
+
+  const filterList = (entries: readonly BotPoolEntryView[]): readonly BotPoolEntryView[] => {
+    if (!Array.isArray(entries) || entries.length === 0) return entries;
+    const byCountry = new Map<string, BotPoolEntryView[]>();
+    for (const e of entries) {
+      const c = String(e.country ?? '');
+      let list = byCountry.get(c);
+      if (!list) { list = []; byCountry.set(c, list); }
+      list.push(e);
+    }
+    const out: BotPoolEntryView[] = [];
+    for (const list of byCountry.values()) {
+      const kept = list.filter((e) => !modifiedVehicleIds.has(e.name));
+      if (kept.length > 0) {
+        excludedCount += list.length - kept.length;
+        out.push(...kept);
+      } else {
+        // Fallback: keep original list if every candidate for this country was modified
+        out.push(...list);
+      }
+    }
+    return out;
+  };
+
+  return {
+    pool: {
+      tanks: filterList(pool.tanks),
+      aircrafts: filterList(pool.aircrafts),
+      ships: filterList(pool.ships),
+    },
+    excludedCount,
+  };
+}
+
 function isRepairRules(value: unknown): value is RepairRulesView {
   return typeof value === 'object' && value !== null && typeof (value as Record<string, unknown>).vehicle === 'function';
 }
@@ -1259,14 +1751,17 @@ export default {
     let countries: string[] = [];
     let unitClasses: string[] = [];
     let maxRank = 9;
-    let lastPatchStats = { wpcostOps: 0, acesFiles: 0, privateWeapons: 0 };
+    let lastPatchStats = { wpcostOps: 0, acesFiles: 0, privateWeapons: 0, aiClones: 0 };
+    // Record AI stock clones that already existed on disk at startup (i.e. already packed by launcher)
+    const bootReadyAiClones = scanBootReadyAiClones(ctx.modDir);
     let gameParamDefaults: Record<string, number> | undefined;
-    let weaponLangMap: Map<string, WeaponLangEntry> | undefined;
+    let combinedLangCache: CombinedLangData | undefined;
 
-    const getWeaponLangMap = (): Map<string, WeaponLangEntry> => {
-      if (!weaponLangMap) weaponLangMap = loadWeaponLocalizationFromLang(ctx.gameFolder);
-      return weaponLangMap;
+    const getCombinedLang = (): CombinedLangData => {
+      if (!combinedLangCache) combinedLangCache = loadLocalizationFromLang(ctx.gameFolder);
+      return combinedLangCache;
     };
+    const getWeaponLangMap = (): Map<string, WeaponLangEntry> => getCombinedLang().weapons;
 
     const rebuildCatalogIndex = (
       rawVehicles: readonly CatalogueVehicleView[],
@@ -1280,7 +1775,7 @@ export default {
       const countrySet = new Set<string>();
       const classSet = new Set<string>();
 
-      const langMap = loadUnitLocalizationFromLang(ctx.gameFolder);
+      const langMap = getCombinedLang().units;
 
       for (const veh of rawVehicles) {
         if (!veh || typeof veh.name !== 'string' || !veh.name) continue;
@@ -1333,21 +1828,39 @@ export default {
       maxRank = detectedMaxRank;
     };
 
-    const getEffectiveValues = (item: IndexedVehicle): Record<string, number> => {
-      const saved = store.vehicles[item.id]?.wpcost;
-      return saved ? { ...item.currentValues, ...saved } : { ...item.currentValues };
-    };
-
     const getBaselineValues = (item: IndexedVehicle): Record<string, number> => {
+      const stockWpcost = inspector.readStockWpcostSummary(item.id, WPCOST_FIELD_NAME_SET);
       const savedBase = store.baselines[item.id];
+      if (stockWpcost) {
+        return { ...item.currentValues, ...(savedBase ?? {}), ...stockWpcost };
+      }
       return savedBase ? { ...item.currentValues, ...savedBase } : { ...item.currentValues };
     };
 
-    const persistAndSync = (): { readonly wpcostOps: number; readonly acesFiles: number; readonly privateWeapons: number } => {
+    const getEffectiveValues = (item: IndexedVehicle): Record<string, number> => {
+      const base = getBaselineValues(item);
+      const saved = store.vehicles[item.id]?.wpcost;
+      return saved ? { ...base, ...saved } : base;
+    };
+
+    const persistAndSync = (): { readonly wpcostOps: number; readonly acesFiles: number; readonly privateWeapons: number; readonly aiClones: number } => {
+      if (!store.profiles[store.activeProfile]) {
+        store.profiles[store.activeProfile] = { name: store.activeProfile, updatedAt: new Date().toISOString(), vehicles: {} };
+      }
+      store.profiles[store.activeProfile]!.vehicles = cloneVehiclesRecord(store.vehicles);
+      store.profiles[store.activeProfile]!.updatedAt = new Date().toISOString();
       ctx.storage.shared().write(store);
       const validIds = new Set(indexedById.keys());
-      lastPatchStats = syncClientBlkPatches(ctx.modDir, store, validIds, inspector, getWeaponLangMap());
+      lastPatchStats = syncClientBlkPatches(ctx.modDir, store, validIds, inspector, getWeaponLangMap(), getCombinedLang().units);
       return lastPatchStats;
+    };
+
+    const reapplyAllLiveOverrides = (): void => {
+      for (const item of indexedList) {
+        const eff = getEffectiveValues(item);
+        applyOverridesToCatalogueEntry(item.catalogueRef, eff);
+        applyOverridesToLiveEconomy(economyVehicles, item.id, eff);
+      }
     };
 
     ctx.hooks.onDatasetsLoaded((datasets) => {
@@ -1367,17 +1880,47 @@ export default {
     });
 
     ctx.hooks.onCataloguesReady((catalogues) => {
-      if (!isRepairRules(catalogues.repair)) return;
-      for (const item of indexedList) {
-        const rep = catalogues.repair.vehicle(item.id);
-        if (!rep) continue;
-        item.currentValues.repairCostArcade = rep.cost.Arcade;
-        item.currentValues.repairCostHistorical = rep.cost.Historical;
-        item.currentValues.repairCostSimulation = rep.cost.Simulation;
-        item.currentValues.freeRepairs = rep.freeRepairs;
+      if (isRepairRules(catalogues.repair)) {
+        for (const item of indexedList) {
+          const rep = catalogues.repair.vehicle(item.id);
+          if (!rep) continue;
+          item.currentValues.repairCostArcade = rep.cost.Arcade;
+          item.currentValues.repairCostHistorical = rep.cost.Historical;
+          item.currentValues.repairCostSimulation = rep.cost.Simulation;
+          item.currentValues.freeRepairs = rep.freeRepairs;
+        }
       }
-      lastPatchStats = syncClientBlkPatches(ctx.modDir, store, new Set(indexedById.keys()), inspector, getWeaponLangMap());
-      ctx.logger.info(`synced client BLK patches: ${lastPatchStats.wpcostOps} wpcost ops, ${lastPatchStats.acesFiles} aces files, ${lastPatchStats.privateWeapons} private weapons`);
+
+      // Wrap BattleMatchmaker.enqueue to redirect AI bots from modified vehicles to stock AI clones
+      const mm = catalogues.battleMatchmaker as { enqueue?: (...args: unknown[]) => unknown; __wtoVeWrapped?: boolean } | undefined;
+      if (mm && typeof mm.enqueue === 'function' && !mm.__wtoVeWrapped) {
+        const origEnqueue = mm.enqueue.bind(mm);
+        mm.enqueue = (...args: unknown[]) => {
+          const outcome = origEnqueue(...args) as { ok?: boolean; launch?: { customBots?: CustomBotsPoolView } } | undefined;
+          if (
+            store.settings.excludeModifiedFromAi !== false
+            && outcome?.ok
+            && outcome.launch?.customBots
+          ) {
+            const activeReadyClones = new Set<string>();
+            for (const [vehId, ov] of Object.entries(store.vehicles)) {
+              if (ov.aces.length > 0 && bootReadyAiClones.has(vehId.toLowerCase())) activeReadyClones.add(vehId);
+            }
+            if (activeReadyClones.size > 0) {
+              const redirected = redirectCustomBotsToStockAiClones(outcome.launch.customBots, activeReadyClones);
+              if (redirected.redirectedCount > 0) {
+                outcome.launch = { ...outcome.launch, customBots: redirected.pool };
+                ctx.logger.info(`AI stock-clone isolation: redirected ${redirected.redirectedCount} bot entries to stock __wto_ai clones`);
+              }
+            }
+          }
+          return outcome;
+        };
+        mm.__wtoVeWrapped = true;
+      }
+
+      lastPatchStats = syncClientBlkPatches(ctx.modDir, store, new Set(indexedById.keys()), inspector, getWeaponLangMap(), getCombinedLang().units);
+      ctx.logger.info(`synced client BLK patches: ${lastPatchStats.wpcostOps} wpcost ops, ${lastPatchStats.acesFiles} aces files, ${lastPatchStats.privateWeapons} private weapons, ${lastPatchStats.aiClones} AI stock clones`);
     });
 
     ctx.hooks.onServerListening(({ port }) => {
@@ -1393,6 +1936,7 @@ export default {
       acesFiles: lastPatchStats.acesFiles,
       privateWeapons: lastPatchStats.privateWeapons,
       privateWeaponsEnabled: store.settings.privateWeapons,
+      excludeModifiedFromAi: store.settings.excludeModifiedFromAi,
     }));
 
     let cachedAssets: Record<string, { contentType: string; body: string }> | null = null;
@@ -1434,8 +1978,12 @@ export default {
       };
     });
 
-    ctx.routes.http.register('/api/*', (req) => {
+    ctx.routes.http.register('/api/*', async (req) => {
       const apiPath = req.path.replace(/^\/mods\/[^/]+\/api/, '');
+
+      if (req.method === 'POST' && !isAllowedWriteRequest(req.headers, ctx.port)) {
+        return jsonResponse({ ok: false, error: 'FORBIDDEN_CROSS_ORIGIN' }, 403);
+      }
 
       // GET /api/vehicles
       if (req.method === 'GET' && apiPath === '/vehicles') {
@@ -1443,6 +1991,9 @@ export default {
         const country = (req.query.country ?? '').trim();
         const unitClass = (req.query.unitClass ?? '').trim();
         const rankFilter = req.query.rank ? Number(req.query.rank) : 0;
+        const minBr = req.query.minBr ? Number(req.query.minBr) : 0;
+        const maxBr = req.query.maxBr ? Number(req.query.maxBr) : 0;
+        const sortBy = (req.query.sort ?? 'default').trim();
         const onlyModified = req.query.onlyModified === '1' || req.query.onlyModified === 'true';
         const limit = Math.min(200, Math.max(10, Number(req.query.limit) || 80));
         const offset = Math.max(0, Number(req.query.offset) || 0);
@@ -1456,6 +2007,9 @@ export default {
           if (unitClass && item.unitClass !== unitClass) continue;
           const eff = getEffectiveValues(item);
           if (rankFilter > 0 && eff.rank !== rankFilter) continue;
+          const brRb = mrankToBrNumber(eff.economicRankHistorical ?? 0);
+          if (Number.isFinite(minBr) && minBr > 0 && brRb + 1e-6 < minBr) continue;
+          if (Number.isFinite(maxBr) && maxBr > 0 && brRb - 1e-6 > maxBr) continue;
           if (q) {
             const tokens = cleanLocalizedName(q).toLowerCase().split(/\s+/).filter(Boolean);
             let hit = true;
@@ -1492,11 +2046,22 @@ export default {
           });
         }
 
+        if (sortBy === 'brAsc') {
+          matched.sort((a, b) => Number(a.economicRankHistorical ?? 0) - Number(b.economicRankHistorical ?? 0) || String(a.nameEn).localeCompare(String(b.nameEn)));
+        } else if (sortBy === 'brDesc') {
+          matched.sort((a, b) => Number(b.economicRankHistorical ?? 0) - Number(a.economicRankHistorical ?? 0) || String(a.nameEn).localeCompare(String(b.nameEn)));
+        } else if (sortBy === 'modFirst') {
+          matched.sort((a, b) => Number(b.overrideCount ?? 0) - Number(a.overrideCount ?? 0) || String(a.nameEn).localeCompare(String(b.nameEn)));
+        }
+
+        const activeProf = store.profiles[store.activeProfile];
         return jsonResponse({
           ok: true,
           total: matched.length,
           totalVehicles: indexedList.length,
           modifiedVehicles: Object.keys(store.vehicles).length,
+          activeProfile: store.activeProfile,
+          activeProfileName: activeProf?.name ?? store.activeProfile,
           patchStats: lastPatchStats,
           settings: store.settings,
           countries,
@@ -1612,10 +2177,10 @@ export default {
         const item = indexedById.get(id);
         if (!item) return jsonResponse({ ok: false, error: 'VEHICLE_NOT_FOUND' }, 404);
 
+        const baseline = getBaselineValues(item);
         if (!store.baselines[id]) {
-          store.baselines[id] = { ...item.currentValues };
+          store.baselines[id] = { ...baseline };
         }
-        const baseline = store.baselines[id]!;
 
         const rawOverrides = sanitizeWpcostOverrides(payload.overrides);
         const cleanedWpcost: Record<string, number> = {};
@@ -1626,6 +2191,11 @@ export default {
         }
         const cleanedWpcostRaw = sanitizeGenericBlkOps(payload.wpcostRawOps);
         const cleanedAces = sanitizeAcesPatches(payload.acesPatches);
+        for (const patch of cleanedAces) {
+          if (inspector.hasAcesBlk(patch.targetBlk) === false) {
+            return jsonResponse({ ok: false, error: 'TARGET_BLK_NOT_FOUND', targetBlk: patch.targetBlk }, 400);
+          }
+        }
 
         if (Object.keys(cleanedWpcost).length === 0 && cleanedWpcostRaw.length === 0 && cleanedAces.length === 0) {
           delete store.vehicles[id];
@@ -1680,7 +2250,7 @@ export default {
         const item = indexedById.get(id);
         if (!item) return jsonResponse({ ok: false, error: 'VEHICLE_NOT_FOUND' }, 404);
 
-        const baseline = store.baselines[id] ?? item.currentValues;
+        const baseline = getBaselineValues(item);
         delete store.vehicles[id];
         applyOverridesToCatalogueEntry(item.catalogueRef, baseline);
         applyOverridesToLiveEconomy(economyVehicles, id, baseline);
@@ -1697,6 +2267,198 @@ export default {
           acesPatches: [],
           patchStats: stats,
         });
+      }
+
+      // GET /api/vehicle/export?id=<vehicleId> (single-vehicle shareable config)
+      if (req.method === 'GET' && apiPath === '/vehicle/export') {
+        const id = (req.query.id ?? '').trim();
+        const item = indexedById.get(id);
+        if (!item) return jsonResponse({ ok: false, error: 'VEHICLE_NOT_FOUND' }, 404);
+        const saved = store.vehicles[id] ?? { wpcost: {}, wpcostRaw: [], aces: [] };
+        return jsonResponse({
+          ok: true,
+          scope: 'single-vehicle',
+          exportedAt: new Date().toISOString(),
+          modId: 'jiabailisan.vehicle-editor',
+          version: 1,
+          vehicleId: item.id,
+          vehicleNameEn: item.nameEn,
+          vehicleNameZh: item.nameZh,
+          data: saved,
+        });
+      }
+
+      // POST /api/vehicle/export/save (write single-vehicle share JSON to backups dir)
+      if (req.method === 'POST' && apiPath === '/vehicle/export/save') {
+        const payload = parseJsonBody(req.body);
+        const id = typeof payload?.id === 'string' ? payload.id.trim() : '';
+        const item = indexedById.get(id);
+        if (!item) return jsonResponse({ ok: false, error: 'VEHICLE_NOT_FOUND' }, 404);
+        const saved = store.vehicles[id] ?? { wpcost: {}, wpcostRaw: [], aces: [] };
+        const exportObj = {
+          scope: 'single-vehicle',
+          exportedAt: new Date().toISOString(),
+          modId: 'jiabailisan.vehicle-editor',
+          version: 1,
+          vehicleId: item.id,
+          vehicleNameEn: item.nameEn,
+          vehicleNameZh: item.nameZh,
+          data: saved,
+        };
+        const jsonText = `${JSON.stringify(exportObj, null, 2)}\n`;
+        const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+        const backupsDir = ctx.dataFolder
+          ? join(ctx.dataFolder, 'mods-data', 'jiabailisan.vehicle-editor-backups')
+          : join(ctx.modDir, 'backups');
+        const safeId = item.id.toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+        const fileName = `wto-vehicle-${safeId}-${stamp}.json`;
+        const absPath = join(backupsDir, fileName);
+        writeFileAtomicIfChanged(absPath, jsonText);
+        ctx.logger.info(`exported single vehicle ${id} to ${absPath}`);
+        return jsonResponse({ ok: true, filePath: absPath, fileName, vehicleId: item.id });
+      }
+
+      // POST /api/vehicle/copy (copy overrides from one vehicle to another with smart unit/FM BLK remapping)
+      if (req.method === 'POST' && apiPath === '/vehicle/copy') {
+        const payload = parseJsonBody(req.body);
+        if (!payload) return jsonResponse({ ok: false, error: 'INVALID_JSON' }, 400);
+        const fromId = typeof payload.fromId === 'string' ? payload.fromId.trim() : '';
+        const toId = typeof payload.toId === 'string' ? payload.toId.trim() : '';
+        const includeWpcost = payload.includeWpcost !== false;
+        const includeAces = payload.includeAces !== false;
+        const fromItem = indexedById.get(fromId);
+        const toItem = indexedById.get(toId);
+        if (!fromItem || !toItem) return jsonResponse({ ok: false, error: 'VEHICLE_NOT_FOUND' }, 404);
+        if (fromId === toId) return jsonResponse({ ok: false, error: 'SAME_VEHICLE' }, 400);
+        const src = store.vehicles[fromId];
+        if (!src) return jsonResponse({ ok: false, error: 'NO_OVERRIDES_TO_COPY' }, 400);
+
+        const existingDest = store.vehicles[toId] ?? { wpcost: {}, wpcostRaw: [], aces: [] };
+        const nextWpcost = includeWpcost ? { ...existingDest.wpcost, ...src.wpcost } : { ...existingDest.wpcost };
+        const nextWpcostRaw = includeWpcost
+          ? sanitizeGenericBlkOps([...existingDest.wpcostRaw, ...src.wpcostRaw])
+          : existingDest.wpcostRaw;
+
+        let nextAces = [...existingDest.aces];
+        let remappedFiles = 0;
+        if (includeAces && src.aces.length > 0) {
+          const fromBlks = inspector.findVehicleAcesBlks(fromId);
+          const toBlks = inspector.findVehicleAcesBlks(toId);
+          const findPrimary = (list: string[]) => list.find((b) => {
+            const l = b.toLowerCase();
+            return !l.includes('/weapons/') && !l.includes('/fm/') && !l.includes('/sensors/') && !l.includes('/weaponpresets/');
+          })?.toLowerCase();
+          const findFm = (list: string[]) => list.find((b) => b.toLowerCase().includes('/flightmodels/fm/'))?.toLowerCase();
+          const fromPrimary = findPrimary(fromBlks);
+          const toPrimary = findPrimary(toBlks);
+          const fromFm = findFm(fromBlks);
+          const toFm = findFm(toBlks);
+
+          const mappedPatches: AcesPatchEntry[] = [];
+          for (const patch of src.aces) {
+            const tl = patch.targetBlk.toLowerCase();
+            let destBlk: string | undefined;
+            if (fromPrimary && tl === fromPrimary) destBlk = toPrimary;
+            else if (fromFm && tl === fromFm) destBlk = toFm;
+            else if (tl.startsWith('gamedata/weapons/') || tl.startsWith('gamedata/sensors/')) destBlk = tl;
+            if (destBlk && inspector.hasAcesBlk(destBlk) !== false) {
+              mappedPatches.push({ targetBlk: destBlk, ops: JSON.parse(JSON.stringify(patch.ops)) as GenericBlkOpSpec[] });
+              remappedFiles++;
+            }
+          }
+          nextAces = sanitizeAcesPatches([...nextAces, ...mappedPatches]);
+        }
+
+        const toBase = getBaselineValues(toItem);
+        if (!store.baselines[toId]) store.baselines[toId] = { ...toBase };
+        const cleanedWpcost: Record<string, number> = {};
+        for (const [k, v] of Object.entries(sanitizeWpcostOverrides(nextWpcost))) {
+          if (toBase[k] === undefined || Math.abs(toBase[k]! - v) > 1e-6) cleanedWpcost[k] = v;
+        }
+        if (Object.keys(cleanedWpcost).length > 0 || nextWpcostRaw.length > 0 || nextAces.length > 0) {
+          store.vehicles[toId] = { wpcost: cleanedWpcost, wpcostRaw: nextWpcostRaw, aces: nextAces };
+        }
+        const effective = getEffectiveValues(toItem);
+        applyOverridesToCatalogueEntry(toItem.catalogueRef, effective);
+        applyOverridesToLiveEconomy(economyVehicles, toId, effective);
+        const stats = persistAndSync();
+        ctx.logger.info(`copied overrides from ${fromId} to ${toId} (remapped ${remappedFiles} aces files)`);
+        return jsonResponse({ ok: true, fromId, toId, remappedFiles, patchStats: stats });
+      }
+
+      // GET /api/profiles
+      if (req.method === 'GET' && apiPath === '/profiles') {
+        const list = Object.entries(store.profiles).map(([id, prof]) => ({
+          id,
+          name: prof.name,
+          updatedAt: prof.updatedAt,
+          vehicleCount: id === store.activeProfile ? Object.keys(store.vehicles).length : Object.keys(prof.vehicles).length,
+          active: id === store.activeProfile,
+        }));
+        return jsonResponse({ ok: true, activeProfile: store.activeProfile, profiles: list });
+      }
+
+      // POST /api/profiles/create
+      if (req.method === 'POST' && apiPath === '/profiles/create') {
+        const payload = parseJsonBody(req.body);
+        const rawName = typeof payload?.name === 'string' ? payload.name.trim() : '';
+        if (!rawName) return jsonResponse({ ok: false, error: 'MISSING_PROFILE_NAME' }, 400);
+        const cloneCurrent = payload?.cloneCurrent === true;
+        if (store.profiles[store.activeProfile]) {
+          store.profiles[store.activeProfile]!.vehicles = cloneVehiclesRecord(store.vehicles);
+          store.profiles[store.activeProfile]!.updatedAt = new Date().toISOString();
+        }
+        const newId = `p_${Date.now().toString(36)}_${randomBytes(2).toString('hex')}`;
+        const nextVehicles = cloneCurrent ? cloneVehiclesRecord(store.vehicles) : {};
+        store.profiles[newId] = { name: rawName.slice(0, 60), updatedAt: new Date().toISOString(), vehicles: nextVehicles };
+        store.activeProfile = newId;
+        store.vehicles = cloneVehiclesRecord(nextVehicles);
+        reapplyAllLiveOverrides();
+        const stats = persistAndSync();
+        ctx.logger.info(`created and switched to profile "${rawName}" (${newId}, cloneCurrent=${cloneCurrent})`);
+        return jsonResponse({ ok: true, profileId: newId, name: store.profiles[newId]!.name, patchStats: stats });
+      }
+
+      // POST /api/profiles/switch
+      if (req.method === 'POST' && apiPath === '/profiles/switch') {
+        const payload = parseJsonBody(req.body);
+        const targetId = typeof payload?.profileId === 'string' ? payload.profileId.trim() : '';
+        if (!targetId || !store.profiles[targetId]) return jsonResponse({ ok: false, error: 'PROFILE_NOT_FOUND' }, 404);
+        if (store.profiles[store.activeProfile]) {
+          store.profiles[store.activeProfile]!.vehicles = cloneVehiclesRecord(store.vehicles);
+          store.profiles[store.activeProfile]!.updatedAt = new Date().toISOString();
+        }
+        store.activeProfile = targetId;
+        store.vehicles = cloneVehiclesRecord(store.profiles[targetId]!.vehicles);
+        reapplyAllLiveOverrides();
+        const stats = persistAndSync();
+        ctx.logger.info(`switched active profile to "${store.profiles[targetId]!.name}" (${targetId})`);
+        return jsonResponse({ ok: true, activeProfile: targetId, name: store.profiles[targetId]!.name, patchStats: stats });
+      }
+
+      // POST /api/profiles/rename
+      if (req.method === 'POST' && apiPath === '/profiles/rename') {
+        const payload = parseJsonBody(req.body);
+        const targetId = typeof payload?.profileId === 'string' ? payload.profileId.trim() : '';
+        const rawName = typeof payload?.name === 'string' ? payload.name.trim() : '';
+        if (!targetId || !store.profiles[targetId]) return jsonResponse({ ok: false, error: 'PROFILE_NOT_FOUND' }, 404);
+        if (!rawName) return jsonResponse({ ok: false, error: 'MISSING_PROFILE_NAME' }, 400);
+        store.profiles[targetId]!.name = rawName.slice(0, 60);
+        store.profiles[targetId]!.updatedAt = new Date().toISOString();
+        ctx.storage.shared().write(store);
+        return jsonResponse({ ok: true, profileId: targetId, name: store.profiles[targetId]!.name });
+      }
+
+      // POST /api/profiles/delete
+      if (req.method === 'POST' && apiPath === '/profiles/delete') {
+        const payload = parseJsonBody(req.body);
+        const targetId = typeof payload?.profileId === 'string' ? payload.profileId.trim() : '';
+        if (!targetId || !store.profiles[targetId]) return jsonResponse({ ok: false, error: 'PROFILE_NOT_FOUND' }, 404);
+        if (Object.keys(store.profiles).length <= 1) return jsonResponse({ ok: false, error: 'CANNOT_DELETE_LAST_PROFILE' }, 400);
+        if (targetId === store.activeProfile) return jsonResponse({ ok: false, error: 'CANNOT_DELETE_ACTIVE_PROFILE' }, 400);
+        delete store.profiles[targetId];
+        ctx.storage.shared().write(store);
+        return jsonResponse({ ok: true, deletedId: targetId });
       }
 
       // GET /api/export
@@ -1722,7 +2484,9 @@ export default {
         };
         const jsonText = `${JSON.stringify(exportObj, null, 2)}\n`;
         const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-        const backupsDir = join(ctx.modDir, 'backups');
+        const backupsDir = ctx.dataFolder
+          ? join(ctx.dataFolder, 'mods-data', 'jiabailisan.vehicle-editor-backups')
+          : join(ctx.modDir, 'backups');
         const fileName = `wto-vehicle-editor-backup-${stamp}.json`;
         const absPath = join(backupsDir, fileName);
         writeFileAtomicIfChanged(absPath, jsonText);
@@ -1730,39 +2494,65 @@ export default {
         return jsonResponse({ ok: true, filePath: absPath, fileName, vehicleCount: Object.keys(store.vehicles).length });
       }
 
-      // POST /api/import
+      // POST /api/import (supports BOTH full backup `{ vehicles: { ... } }` and single-vehicle share `{ scope: 'single-vehicle', vehicleId, data }`)
       if (req.method === 'POST' && apiPath === '/import') {
         const payload = parseJsonBody(req.body);
-        if (!payload || !payload.vehicles || typeof payload.vehicles !== 'object' || Array.isArray(payload.vehicles)) {
+        if (!payload) {
           return jsonResponse({ ok: false, error: 'INVALID_IMPORT_PAYLOAD' }, 400);
         }
+
+        // Normalize single-vehicle share payload into a vehicles map
+        let vehiclesMap: Record<string, unknown> | undefined;
+        let singleVehicleId: string | undefined;
+        if (payload.scope === 'single-vehicle' && typeof payload.vehicleId === 'string' && payload.data && typeof payload.data === 'object' && !Array.isArray(payload.data)) {
+          singleVehicleId = payload.vehicleId.trim();
+          vehiclesMap = { [singleVehicleId]: payload.data };
+        } else if (payload.vehicles && typeof payload.vehicles === 'object' && !Array.isArray(payload.vehicles)) {
+          vehiclesMap = payload.vehicles as Record<string, unknown>;
+        }
+        if (!vehiclesMap) {
+          return jsonResponse({ ok: false, error: 'INVALID_IMPORT_PAYLOAD' }, 400);
+        }
+
         if (payload.settings && typeof payload.settings === 'object' && !Array.isArray(payload.settings)) {
           const s = payload.settings as Record<string, unknown>;
           if (typeof s.privateWeapons === 'boolean') {
             store.settings.privateWeapons = s.privateWeapons;
           }
+          if (typeof s.excludeModifiedFromAi === 'boolean') {
+            store.settings.excludeModifiedFromAi = s.excludeModifiedFromAi;
+          }
         }
         let importedCount = 0;
-        for (const [vehId, entry] of Object.entries(payload.vehicles as Record<string, unknown>)) {
+        const importedIds: string[] = [];
+        for (const [vehId, entry] of Object.entries(vehiclesMap)) {
           const item = indexedById.get(vehId);
           if (!item || !entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
           const rec = entry as Record<string, unknown>;
           const wpcost = sanitizeWpcostOverrides(rec.wpcost);
           const wpcostRaw = sanitizeGenericBlkOps(rec.wpcostRaw);
-          const aces = sanitizeAcesPatches(rec.aces);
+          const aces = sanitizeAcesPatches(rec.aces).filter((p) => inspector.hasAcesBlk(p.targetBlk) !== false);
           if (Object.keys(wpcost).length === 0 && wpcostRaw.length === 0 && aces.length === 0) continue;
           if (!store.baselines[vehId]) {
-            store.baselines[vehId] = { ...item.currentValues };
+            store.baselines[vehId] = { ...getBaselineValues(item) };
           }
           store.vehicles[vehId] = { wpcost, wpcostRaw, aces };
           const effective = getEffectiveValues(item);
           applyOverridesToCatalogueEntry(item.catalogueRef, effective);
           applyOverridesToLiveEconomy(economyVehicles, vehId, effective);
           importedCount += 1;
+          importedIds.push(vehId);
+        }
+        if (singleVehicleId && importedCount === 0) {
+          return jsonResponse({
+            ok: false,
+            error: indexedById.has(singleVehicleId) ? 'EMPTY_SINGLE_VEHICLE_IMPORT' : 'VEHICLE_NOT_FOUND',
+            vehicleId: singleVehicleId,
+          }, 400);
         }
         const stats = persistAndSync();
-        ctx.logger.info(`imported overrides for ${importedCount} vehicles`);
-        return jsonResponse({ ok: true, importedCount, patchStats: stats });
+        ctx.logger.info(`imported overrides for ${importedCount} vehicles${singleVehicleId ? ` (single-vehicle: ${singleVehicleId})` : ''}`);
+        return jsonResponse({ ok: true, importedCount, importedIds, singleVehicleId, patchStats: stats });
       }
 
       // POST /api/batch (apply bulk economy preset or reset to currently filtered vehicles)
@@ -1779,6 +2569,8 @@ export default {
         const country = typeof filterObj.country === 'string' ? filterObj.country.trim() : '';
         const unitClass = typeof filterObj.unitClass === 'string' ? filterObj.unitClass.trim() : '';
         const rankFilter = filterObj.rank ? Number(filterObj.rank) : 0;
+        const minBr = filterObj.minBr ? Number(filterObj.minBr) : 0;
+        const maxBr = filterObj.maxBr ? Number(filterObj.maxBr) : 0;
         const onlyModified = filterObj.onlyModified === true || filterObj.onlyModified === '1' || filterObj.onlyModified === 'true';
         const rawFactor = Number(payload.rewardFactor);
         const rewardFactor = Number.isFinite(rawFactor) ? Math.min(100, Math.max(0.1, rawFactor)) : 2;
@@ -1810,15 +2602,22 @@ export default {
           targetBlk: string,
           pathArr: readonly string[],
           name: string,
-        ): AcesPatchEntry[] => {
+        ): { readonly patches: AcesPatchEntry[]; readonly removed: boolean } => {
           const low = targetBlk.replaceAll('\\', '/').toLowerCase();
           const opKey = `${pathArr.join('/')}/${name}`.toLowerCase();
-          return patches
+          let removed = false;
+          const next = patches
             .map((p) => {
               if (p.targetBlk.replaceAll('\\', '/').toLowerCase() !== low) return p;
-              return { targetBlk: low, ops: p.ops.filter((o) => `${o.path.join('/')}/${o.name}`.toLowerCase() !== opKey) };
+              const filtered = p.ops.filter((o) => {
+                const match = `${o.path.join('/')}/${o.name}`.toLowerCase() === opKey;
+                if (match) removed = true;
+                return !match;
+              });
+              return { targetBlk: low, ops: filtered };
             })
             .filter((p) => p.ops.length > 0);
+          return { patches: removed ? next : patches, removed };
         };
 
         const targets: IndexedVehicle[] = [];
@@ -1829,6 +2628,9 @@ export default {
           if (unitClass && item.unitClass !== unitClass) continue;
           const eff = getEffectiveValues(item);
           if (rankFilter > 0 && eff.rank !== rankFilter) continue;
+          const brRb = mrankToBrNumber(eff.economicRankHistorical ?? 0);
+          if (Number.isFinite(minBr) && minBr > 0 && brRb + 1e-6 < minBr) continue;
+          if (Number.isFinite(maxBr) && maxBr > 0 && brRb - 1e-6 > maxBr) continue;
           if (q) {
             const tokens = cleanLocalizedName(q).toLowerCase().split(/\s+/).filter(Boolean);
             let hit = true;
@@ -1844,10 +2646,16 @@ export default {
         }
 
         let affectedCount = 0;
+        let processedCount = 0;
         for (const item of targets) {
+          if (isCombatAction && processedCount > 0 && processedCount % 25 === 0) {
+            await new Promise<void>((resolve) => setImmediate(resolve));
+          }
+          processedCount += 1;
+
           if (action === 'resetFiltered') {
             if (!store.vehicles[item.id]) continue;
-            const baseline = store.baselines[item.id] ?? item.currentValues;
+            const baseline = getBaselineValues(item);
             delete store.vehicles[item.id];
             applyOverridesToCatalogueEntry(item.catalogueRef, baseline);
             applyOverridesToLiveEconomy(economyVehicles, item.id, baseline);
@@ -1855,10 +2663,10 @@ export default {
             continue;
           }
 
+          const base = getBaselineValues(item);
           if (!store.baselines[item.id]) {
-            store.baselines[item.id] = { ...item.currentValues };
+            store.baselines[item.id] = { ...base };
           }
-          const base = store.baselines[item.id]!;
           const existing = store.vehicles[item.id] ?? { wpcost: {}, wpcostRaw: [], aces: [] };
           const nextWpcost: Record<string, number> = { ...existing.wpcost };
           let nextAces: AcesPatchEntry[] = existing.aces;
@@ -1892,9 +2700,9 @@ export default {
                 }
                 if (newVal !== null) {
                   if (Math.abs(newVal - p.value) <= 1e-6) {
-                    const before = nextAces;
-                    nextAces = removeBlkOp(nextAces, blkPath, p.path, p.name);
-                    if (nextAces !== before) vehChanged = true;
+                    const res = removeBlkOp(nextAces, blkPath, p.path, p.name);
+                    nextAces = res.patches;
+                    if (res.removed) vehChanged = true;
                   } else {
                     nextAces = upsertBlkOp(nextAces, blkPath, {
                       path: [...p.path],
@@ -1908,11 +2716,16 @@ export default {
               }
             }
             if (!vehChanged) continue;
-            store.vehicles[item.id] = {
-              wpcost: sanitizeWpcostOverrides(nextWpcost),
-              wpcostRaw: existing.wpcostRaw,
-              aces: nextAces,
-            };
+            const cleanedWpcost = sanitizeWpcostOverrides(nextWpcost);
+            if (Object.keys(cleanedWpcost).length === 0 && existing.wpcostRaw.length === 0 && nextAces.length === 0) {
+              delete store.vehicles[item.id];
+            } else {
+              store.vehicles[item.id] = {
+                wpcost: cleanedWpcost,
+                wpcostRaw: existing.wpcostRaw,
+                aces: nextAces,
+              };
+            }
             affectedCount += 1;
             continue;
           }
@@ -1933,11 +2746,22 @@ export default {
             return jsonResponse({ ok: false, error: 'UNKNOWN_BATCH_ACTION' }, 400);
           }
 
-          store.vehicles[item.id] = {
-            wpcost: sanitizeWpcostOverrides(nextWpcost),
-            wpcostRaw: existing.wpcostRaw,
-            aces: existing.aces,
-          };
+          const sanitizedWpcost = sanitizeWpcostOverrides(nextWpcost);
+          const cleanedWpcost: Record<string, number> = {};
+          for (const [k, v] of Object.entries(sanitizedWpcost)) {
+            if (base[k] === undefined || Math.abs(base[k]! - v) > 1e-6) {
+              cleanedWpcost[k] = v;
+            }
+          }
+          if (Object.keys(cleanedWpcost).length === 0 && existing.wpcostRaw.length === 0 && existing.aces.length === 0) {
+            delete store.vehicles[item.id];
+          } else {
+            store.vehicles[item.id] = {
+              wpcost: cleanedWpcost,
+              wpcostRaw: existing.wpcostRaw,
+              aces: existing.aces,
+            };
+          }
           const effective = getEffectiveValues(item);
           applyOverridesToCatalogueEntry(item.catalogueRef, effective);
           applyOverridesToLiveEconomy(economyVehicles, item.id, effective);
@@ -2002,8 +2826,11 @@ export default {
         if (typeof payload.privateWeapons === 'boolean') {
           store.settings.privateWeapons = payload.privateWeapons;
         }
+        if (typeof payload.excludeModifiedFromAi === 'boolean') {
+          store.settings.excludeModifiedFromAi = payload.excludeModifiedFromAi;
+        }
         const stats = persistAndSync();
-        ctx.logger.info(`updated settings: privateWeapons=${store.settings.privateWeapons}`);
+        ctx.logger.info(`updated settings: privateWeapons=${store.settings.privateWeapons}, excludeModifiedFromAi=${store.settings.excludeModifiedFromAi}`);
         return jsonResponse({ ok: true, settings: store.settings, patchStats: stats });
       }
 

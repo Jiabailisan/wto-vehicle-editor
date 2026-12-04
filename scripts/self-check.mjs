@@ -61,7 +61,10 @@ const i18nJs = htmlMod.renderPanelI18nJs();
 const tuningJs = htmlMod.renderPanelTuningJs();
 const appJs = htmlMod.renderPanelAppJs();
 
-check('HTML shell is lightweight and references cached static assets', () => {
+check('HTML shell is lightweight, web/ static files exist, and cached static assets are referenced', () => {
+  for (const f of ['panel.html', 'panel.css', 'tuning.css', 'tuning.js', 'app.js']) {
+    assert.ok(fs.existsSync(path.join(rootDir, 'web', f)), `Missing web/${f}`);
+  }
   assert.ok(html.length < 30_000, `HTML too large: ${html.length} bytes`);
   assert.ok(html.includes('assets/panel.css?v='));
   assert.ok(html.includes('assets/i18n.js?v='));
@@ -84,16 +87,155 @@ check('No native alert/confirm/prompt calls and no broken /blk? endpoint in fron
   assert.equal(combined.includes("apiGet('/blk?"), false, 'Found broken /blk? endpoint; must be /blk/aces?');
 });
 
-// 3. i18n integrity, domain isolation & tone
-check('Professional tone: zero exclamation marks in param-i18n dictionaries', () => {
-  const dicts = [i18nMod.PARAM_META_EXACT, i18nMod.SENSOR_PARAM_META, i18nMod.WEAPON_PARAM_META];
-  const bad = [];
-  for (const d of dicts) {
-    for (const [k, v] of Object.entries(d)) {
-      if (/[！!]/.test(v.effect || '')) bad.push(`${k}: ${v.effect}`);
+check('Every DOM ID referenced in applyUiLanguage() exists in rendered HTML', () => {
+  const start = appJs.indexOf('function applyUiLanguage()');
+  const end = appJs.indexOf('\nconst pageSize =', start);
+  assert.ok(start > 0 && end > start, 'Could not locate applyUiLanguage()');
+  const body = appJs.slice(start, end);
+  const missing = [];
+  for (const m of body.matchAll(/(?:getElementById|setTxt|setPh)\(\s*'([^']+)'/g)) {
+    const id = m[1];
+    if (!html.includes(`id="${id}"`) && !html.includes(`id='${id}'`)) {
+      missing.push(id);
     }
   }
+  assert.deepEqual(missing, [], `Missing DOM IDs in HTML: ${missing.join(', ')}`);
+});
+
+check('New UI feature controls & relative math parser (parseSingleVal) work safely', () => {
+  for (const id of ['btnProfilesModal', 'profilesModal', 'copyVehModal', 'commonSearchInput', 'minBrInput', 'maxBrInput', 'sortSelect', 'btnTogglePatchPreview', 'diffPatchPreview']) {
+    assert.ok(html.includes(`id="${id}"`), `Missing new UI DOM ID: ${id}`);
+  }
+  const fnStart = appJs.indexOf('function parseSingleVal(');
+  const fnEnd = appJs.indexOf('function isValidParsedBlkValue(', fnStart);
+  assert.ok(fnStart > 0 && fnEnd > fnStart, 'Could not locate parseSingleVal()');
+  const parseSingleVal = new Function(appJs.slice(fnStart, fnEnd) + '\nreturn parseSingleVal;')();
+  assert.equal(parseSingleVal('*2', 'real', 100), 200);
+  assert.equal(parseSingleVal('/2', 'int', 10), 5);
+  assert.equal(parseSingleVal('+50', 'int', 100), 150);
+  assert.equal(parseSingleVal('-=15', 'real', 100), 85);
+  // Negative literals must NEVER be misinterpreted as relative subtraction!
+  assert.equal(parseSingleVal('-12', 'real', -8), -12);
+  assert.equal(parseSingleVal('-5', 'int', 10), -5);
+});
+
+check('GUI patch for gamemodeselect.nut is load-order-independent with official.map-selector', () => {
+  const findImp = fs.readFileSync(path.join(rootDir, 'client/gui-patches/mode-select-vehicle-editor-button/script/find-imports.nut'), 'utf8').replace(/\r\n/g, '\n');
+  const repImp = fs.readFileSync(path.join(rootDir, 'client/gui-patches/mode-select-vehicle-editor-button/script/replace-imports.nut'), 'utf8').replace(/\r\n/g, '\n');
+  const mapFind = 'from "dagor.workcycle" import defer\nimport "%scripts/missions/mapPreferencesModal.nut" as mapPreferencesModal\nimport "%scripts/missions/mapPreferencesParams.nut" as mapPreferencesParams';
+  const mapRep = `${mapFind}\nimport "%scripts/missions/wtomapselectormodal.nut" as wtoMapSelectorModal`;
+
+  const stock = `// header\n${mapFind}\n// footer`;
+  // Order A: vehicle-editor first, then official.map-selector
+  assert.equal(stock.split(findImp).length - 1, 1);
+  const afterA1 = stock.replace(findImp, repImp);
+  assert.equal(afterA1.split(mapFind).length - 1, 1, 'official.map-selector failed to match after vehicle-editor!');
+  const afterA2 = afterA1.replace(mapFind, mapRep);
+  assert.ok(afterA2.includes('wtoVehicleEditorUrl') && afterA2.includes('wtoMapSelectorModal'));
+
+  // Order B: official.map-selector first, then vehicle-editor
+  const afterB1 = stock.replace(mapFind, mapRep);
+  assert.equal(afterB1.split(findImp).length - 1, 1, 'vehicle-editor failed to match after official.map-selector!');
+  const afterB2 = afterB1.replace(findImp, repImp);
+  assert.ok(afterB2.includes('wtoVehicleEditorUrl') && afterB2.includes('wtoMapSelectorModal'));
+});
+
+check('Server helpers: createBlocks, int64 bounds, color uint32 packing, and CSRF write guard', () => {
+  // createBlocks preservation
+  const ops = indexMod.sanitizeGenericBlkOps([
+    { path: ['floats'], name: 'hullWaterCoeff', type: 'real', value: 0.5, createBlocks: true },
+  ]);
+  assert.equal(ops.length, 1);
+  assert.equal(ops[0].createBlocks, true);
+
+  // int64 range validation
+  assert.equal(indexMod.coerceSingleBlkValue('int64', '9223372036854775807').ok, true);
+  assert.equal(indexMod.coerceSingleBlkValue('int64', '-9223372036854775808').ok, true);
+  assert.equal(indexMod.coerceSingleBlkValue('int64', '9223372036854775808').ok, false);
+  assert.equal(indexMod.coerceSingleBlkValue('int64', '-9223372036854775809').ok, false);
+
+  // color packing to uint32 (0xAARRGGBB)
+  const cArr = indexMod.toRuntimeBlkValue('color', [0x11, 0x22, 0x33, 0xff]);
+  assert.equal(cArr.type, 'color');
+  assert.equal(cArr.value, 0xff112233 >>> 0);
+  const cNum = indexMod.toRuntimeBlkValue('color', 0x80aabbcc >>> 0);
+  assert.equal(cNum.value, 0x80aabbcc >>> 0);
+
+  // CSRF write guard
+  assert.equal(indexMod.isAllowedWriteRequest({ 'content-type': 'application/json', origin: 'http://127.0.0.1:27015', 'sec-fetch-site': 'same-origin' }, 27015), true);
+  assert.equal(indexMod.isAllowedWriteRequest({ 'content-type': 'application/json', origin: 'https://evil.example' }, 27015), false);
+  assert.equal(indexMod.isAllowedWriteRequest({ 'content-type': 'application/json', 'sec-fetch-site': 'cross-site' }, 27015), false);
+  assert.equal(indexMod.isAllowedWriteRequest({ 'content-type': 'text/plain', origin: 'http://127.0.0.1:27015' }, 27015), false);
+
+  // AI stock-clone redirection (redirects modified vehicles to <id>__wto_ai without shrinking AI pool!)
+  const aiRedir = indexMod.redirectCustomBotsToStockAiClones(
+    {
+      tanks: [
+        { name: 'jp_type_10', country: 'japan' },
+        { name: 'jp_type_90', country: 'japan' },
+        { name: 'us_m1a2', country: 'usa' },
+      ],
+      aircrafts: [{ name: 'su_30mkm', country: 'ussr' }],
+      ships: [],
+    },
+    new Set(['jp_type_10', 'us_m1a2', 'su_30mkm']),
+  );
+  assert.equal(aiRedir.redirectedCount, 3);
+  assert.deepEqual(aiRedir.pool.tanks.map((t) => t.name), ['jp_type_10__wto_ai', 'jp_type_90', 'us_m1a2__wto_ai']);
+  assert.deepEqual(aiRedir.pool.aircrafts.map((a) => a.name), ['su_30mkm__wto_ai']);
+});
+
+// 3. i18n integrity, domain isolation & tone
+check('Professional tone & modular 7-domain i18n files: zero exclamation marks and slim neutral common.ts', () => {
+  for (const f of ['types.ts', 'common.ts', 'air-shared.ts', 'wpcost.ts', 'ground.ts', 'aircraft.ts', 'helicopter.ts', 'naval.ts', 'weapon.ts', 'sensor.ts', 'index.ts']) {
+    assert.ok(fs.existsSync(path.join(rootDir, 'server/i18n', f)), `Missing server/i18n/${f}`);
+  }
+  const domains = ['wpcost', 'ground', 'aircraft', 'helicopter', 'naval', 'weapon', 'sensor'];
+  for (const d of domains) {
+    assert.ok(i18nMod.DOMAIN_PARAM_META[d], `Missing DOMAIN_PARAM_META.${d}`);
+  }
+  const commonKeys = Object.keys(i18nMod.PARAM_META_EXACT);
+  assert.ok(commonKeys.length <= 350, `common.ts bloated (${commonKeys.length} > 350); move domain-specific keys to server/i18n/<domain>.ts`);
+  const forbiddenInCommon = /坦克|履带|襟翼|起落架|旋翼|舰船|船体|排水量|雷达|银狮|金鹰|研发点/;
+  const leakedCommon = [];
+  for (const [k, v] of Object.entries(i18nMod.PARAM_META_EXACT)) {
+    if (forbiddenInCommon.test(v.zh + ' ' + v.effect)) leakedCommon.push(`${k}: ${v.zh}`);
+  }
+  assert.deepEqual(leakedCommon, [], `Narrow-domain terms leaked into common.ts: ${leakedCommon.join('; ')}`);
+
+  const dicts = [i18nMod.PARAM_META_EXACT, ...domains.map((d) => i18nMod.DOMAIN_PARAM_META[d])];
+  const slangRe = /打黑|秒杀|一碰就|掉血|打坏|烧车|烧机|拉满|耐打|乱改|瞎改|炸裂|无敌|变态|鬼畜|顶替上岗/;
+  const nonCanonicalTermRe = /引擎|几率|驾驶舱|着火|血量|舰船|军舰|身管|弹夹|敏感度|瞄准镜|战机|门槛|碎片|成员|车组|炮台|银币|经验值|挡位|视场|燃料|滑油/;
+  const bad = [];
+  const slangHits = [];
+  const termHits = [];
+  for (const d of dicts) {
+    for (const [k, v] of Object.entries(d)) {
+      const txt = (v.zh || '') + ' ' + (v.effect || '');
+      if (/[！!]/.test(v.effect || '')) bad.push(`${k}: ${v.effect}`);
+      if (slangRe.test(txt)) slangHits.push(`${k}: ${v.zh}`);
+      const tm = nonCanonicalTermRe.exec(txt);
+      if (tm) termHits.push(`${k} [${tm[0]}]: ${v.zh}`);
+    }
+  }
+  for (const r of i18nMod.CONTEXT_PARAM_META) {
+    const txt = (r.zh || '') + ' ' + (r.effect || '');
+    if (/[！!]/.test(r.effect || '')) bad.push(`ctx:${r.name}: ${r.effect}`);
+    if (slangRe.test(txt)) slangHits.push(`ctx:${r.name}: ${r.zh}`);
+    const tm = nonCanonicalTermRe.exec(txt);
+    if (tm) termHits.push(`ctx:${r.name} [${tm[0]}]: ${r.zh}`);
+  }
+  for (const wf of ['panel.html', 'app.js', 'tuning.js']) {
+    const wText = fs.readFileSync(path.join(rootDir, 'web', wf), 'utf8');
+    assert.equal(/[\x08\x0b\x0c]/.test(wText), false, `Found stray control char in web/${wf}`);
+    const sm = slangRe.exec(wText);
+    if (sm) slangHits.push(`web/${wf} [${sm[0]}]`);
+    const tm = nonCanonicalTermRe.exec(wText);
+    if (tm) termHits.push(`web/${wf} [${tm[0]}]`);
+  }
   assert.equal(bad.length, 0, `Found exclamation marks: ${bad.slice(0, 5).join('; ')}`);
+  assert.equal(slangHits.length, 0, `Found colloquial slang in i18n/web: ${slangHits.slice(0, 5).join('; ')}`);
+  assert.equal(termHits.length, 0, `Found non-canonical synonym terms in i18n/web: ${termHits.slice(0, 5).join('; ')}`);
 });
 
 check('Domain isolation & EN/ZH describeParam runtime verification', () => {
@@ -115,10 +257,64 @@ check('Domain isolation & EN/ZH describeParam runtime verification', () => {
   const r3 = env.describeParam({ name: 'power', pathStr: 'transivers/mprf', type: 'real' }, 'sensor');
   assert.ok(r3.zh.includes('雷达'), `Sensor power unexpected: ${r3.zh}`);
 
-  // EN mode must return English without CJK
+  // Generic keys must NOT leak narrow domain meanings outside their context
+  const rSizeG = env.describeParam({ name: 'size', pathStr: 'unitFx/fire', type: 'real' }, 'ground');
+  assert.ok(!rSizeG.effect.includes('传感器'), `Ground size leaked sensor term: ${rSizeG.effect}`);
+  const rForceG = env.describeParam({ name: 'force', pathStr: 'VehiclePhys/suspension', type: 'real' }, 'ground');
+  assert.ok(!rForceG.zh.includes('火箭'), `Ground suspension force leaked missile term: ${rForceG.zh}`);
+  const rRatioA = env.describeParam({ name: 'ratio', pathStr: 'EngineType0', type: 'real' }, 'aircraft');
+  assert.ok(!rRatioA.zh.includes('变速箱'), `Aircraft engine ratio leaked gearbox term: ${rRatioA.zh}`);
+  const rGear = env.describeParam({ name: 'ratio', pathStr: 'VehiclePhys/mechanics/gearRatios', type: 'real' }, 'ground');
+  assert.ok(rGear.zh.includes('变速箱'), `Gearbox ratio lost context match: ${rGear.zh}`);
+  const rCostA = env.describeParam({ name: 'cost', pathStr: 'someBlock', type: 'int' }, 'ground');
+  assert.ok(!rCostA.zh.includes('银狮'), `Aces cost leaked wpcost term: ${rCostA.zh}`);
+
+  // 7-domain & L1-context priority checks (same word -> distinct meaning by domain & path)
+  const rNavalSpd = env.describeParam({ name: 'maxFwdSpeed', pathStr: '', type: 'real' }, 'naval');
+  assert.ok(rNavalSpd.zh.includes('舰艇') && rNavalSpd.zh.includes('m/s'), `Naval maxFwdSpeed unexpected: ${rNavalSpd.zh}`);
+  const rGroundSpd = env.describeParam({ name: 'maxFwdSpeed', pathStr: '', type: 'real' }, 'ground');
+  assert.ok(rGroundSpd.zh.includes('km/h'), `Ground maxFwdSpeed unexpected: ${rGroundSpd.zh}`);
+  const rNavalYaw = env.describeParam({ name: 'speedYaw', pathStr: 'commonWeapons/Weapon[0]', type: 'real' }, 'naval');
+  assert.ok(rNavalYaw.zh.includes('舰炮'), `Naval speedYaw unexpected: ${rNavalYaw.zh}`);
+  const rPropPitch = env.describeParam({ name: 'pitch', pathStr: 'Propeller0', type: 'real' }, 'aircraft');
+  assert.ok(rPropPitch.zh.includes('桨距'), `Aircraft propeller pitch should hit L1 context: ${rPropPitch.zh}`);
+  const rWepMass = env.describeParam({ name: 'mass', pathStr: 'bullet', type: 'real' }, 'weapon');
+  assert.ok(rWepMass.zh.includes('弹丸'), `Weapon mass unexpected: ${rWepMass.zh}`);
+  const rWpVal = env.describeParam({ name: 'value', pathStr: '', type: 'int' }, 'wpcost');
+  assert.ok(rWpVal.zh.includes('银狮'), `wpcost value should resolve from wpcost.ts: ${rWpVal.zh}`);
+
+  // Intra-domain polysemy checks (same key in same domain -> distinct meaning by parent block)
+  const rSkinFrom = env.describeParam({ name: 'from', pathStr: 'user_skin/set_tex', type: 'string' }, 'ground');
+  const rPhysFrom = env.describeParam({ name: 'from', pathStr: 'PhysSys/constraints', type: 'string' }, 'ground');
+  assert.ok(rSkinFrom.zh.includes('涂装') && rPhysFrom.zh.includes('物理约束'), `Ground from polysemy failed: ${rSkinFrom.zh} / ${rPhysFrom.zh}`);
+  const rSmokeEmit = env.describeParam({ name: 'emitter', pathStr: 'smokeScreenExhaustEmitters', type: 'string' }, 'ground');
+  const rGunEmit = env.describeParam({ name: 'emitter', pathStr: 'commonWeapons/Weapon[0]', type: 'string' }, 'ground');
+  assert.ok(rSmokeEmit.zh.includes('热烟幕') && rGunEmit.zh.includes('炮口'), `Ground emitter polysemy failed: ${rSmokeEmit.zh} / ${rGunEmit.zh}`);
+  const rSlotMass = env.describeParam({ name: 'mass', pathStr: 'WeaponSlots/WeaponSlot[0]', type: 'real' }, 'aircraft');
+  const rPropMass = env.describeParam({ name: 'mass', pathStr: 'PropellerType0', type: 'real' }, 'aircraft');
+  assert.ok(rSlotMass.zh.includes('挂架') && rPropMass.zh.includes('螺旋桨'), `Aircraft mass polysemy failed: ${rSlotMass.zh} / ${rPropMass.zh}`);
+  const rWepFx = env.describeParam({ name: 'fxType', pathStr: 'rocket', type: 'string' }, 'weapon');
+  assert.ok(!rWepFx.zh.includes('弹射座椅'), `Weapon fxType leaked ejection seat: ${rWepFx.zh}`);
+  const rScanType = env.describeParam({ name: 'type', pathStr: 'scanPatterns/search', type: 'string' }, 'sensor');
+  assert.ok(rScanType.zh.includes('扫描'), `Sensor scanPatterns/type failed: ${rScanType.zh}`);
+  const rPulseWidth = env.describeParam({ name: 'width', pathStr: 'signals/pulseTrackStc/distance', type: 'real' }, 'sensor');
+  assert.ok(!rPulseWidth.zh.includes('履带'), `Sensor pulseTrackStc/width leaked tank tracks: ${rPulseWidth.zh}`);
+  const rRepHp = env.describeParam({ name: 'partRepairHp', pathStr: 'repairParts/electronic_equipment_dm', type: 'real' }, 'ground');
+  assert.ok(!rRepHp.effect.includes('银狮'), `Ground partRepairHp leaked wpcost SL: ${rRepHp.effect}`);
+  const rNightShell = env.describeParam({ name: 'selfDestructionInAir', pathStr: 'mk_108_fighter_night/bullet', type: 'bool' }, 'weapon');
+  assert.ok(!rNightShell.zh.includes('座舱'), `Weapon night shell leaked cockpit: ${rNightShell.zh}`);
+
+  // EN mode must return accurate, properly humanized English without CJK
   env.setLang('en');
   const r4 = env.describeParam({ name: 'speedYaw', pathStr: 'commonWeapons/Weapon[0]', type: 'real' }, 'ground');
+  assert.equal(r4.zh, 'Speed Yaw', `humanizeParamKey broken: ${r4.zh}`);
+  assert.ok(r4.effect.toLowerCase().includes('turret'), `EN ground speedYaw effect unexpected: ${r4.effect}`);
   assert.equal(/[\u4e00-\u9fff]/.test(r4.zh + r4.effect), false, `EN mode leaked CJK: ${JSON.stringify(r4)}`);
+  const r5 = env.describeParam({ name: 'value', pathStr: 'fsms/main/setEnabled[0]', type: 'bool' }, 'sensor');
+  assert.equal(r5.zh, 'Enabled Value', `EN FSM value humanize broken: ${r5.zh}`);
+  assert.ok(r5.effect.includes('"setEnabled"'), `EN FSM parentRaw stripped wrong char: ${r5.effect}`);
+  const r6 = env.describeParam({ name: 'power', pathStr: 'transivers/mprf', type: 'real' }, 'sensor');
+  assert.ok(r6.effect.toLowerCase().includes('radar'), `EN sensor power effect unexpected: ${r6.effect}`);
 });
 
 // 4. Optional real-game verification (--real-game <path>)
@@ -127,13 +323,22 @@ if (rgIdx >= 0 && process.argv[rgIdx + 1]) {
   const gameDir = process.argv[rgIdx + 1];
   const insp = new inspMod.VehicleBlkInspector(gameDir);
 
-  check(`Real-game BLK discovery on ${gameDir} (ground/naval/air shells & radars)`, () => {
+  check(`Real-game BLK discovery, stock baseline & existence checks on ${gameDir}`, () => {
     const t10 = insp.findVehicleAcesBlks('jp_type_10');
     assert.ok(t10.some((b) => b.includes('120mm_tkg_user_cannon.blk')));
     const f2a = insp.findVehicleAcesBlks('f_2a');
     assert.ok(f2a.some((b) => b.includes('sensors/')));
     const yamato = insp.findVehicleAcesBlks('jp_battleship_yamato');
     assert.ok(yamato.some((b) => b.includes('460mm_45_type_94_naval_user_cannon.blk')));
+
+    assert.equal(insp.hasAcesBlk('gamedata/units/tankmodels/jp_type_10.blk'), true);
+    assert.equal(insp.hasAcesBlk('gamedata/units/tankmodels/nonexistent_fake_tank.blk'), false);
+
+    const stockSummary = insp.readStockWpcostSummary('us_m2a4', new Set(['rank', 'value', 'economicRankHistorical']));
+    if (stockSummary) {
+      assert.equal(stockSummary.rank, 1);
+      assert.equal(typeof stockSummary.economicRankHistorical, 'number');
+    }
   });
 
   check('Real-game 6-domain i18n exact coverage >= 98.0%', () => {

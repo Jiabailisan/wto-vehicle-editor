@@ -140,6 +140,9 @@ export class VehicleBlkInspector {
   #charPack: OpenedPack | null | undefined;
   #wpcostRoot: BlkBlock | null | undefined;
   #weaponCatalogCache: ReadonlyArray<{ readonly path: string; readonly name: string; readonly category: string }> | undefined;
+  readonly #vehicleBlksCache = new Map<string, readonly string[]>();
+  readonly #acesInspectCache = new Map<string, InspectedBlkResult>();
+  static readonly #MAX_INSPECT_CACHE = 256;
 
   constructor(gameFolder: string) {
     this.#gameFolder = gameFolder;
@@ -168,13 +171,25 @@ export class VehicleBlkInspector {
   }
 
   /**
+   * Check whether a target `.blk` path exists in `aces.vromfs.bin` (case-insensitive).
+   * Returns `undefined` if `aces.vromfs.bin` itself cannot be opened.
+   */
+  hasAcesBlk(blkPath: string): boolean | undefined {
+    const pack = this.#getPack('aces.vromfs.bin');
+    if (!pack) return undefined;
+    return pack.lowerToActual.has(blkPath.trim().replaceAll('\\', '/').replace(/^\/+/, '').toLowerCase());
+  }
+
+  /**
    * Discover every `.blk` file in `aces.vromfs.bin` that belongs to the given vehicle.
    */
   findVehicleAcesBlks(vehicleId: string): string[] {
+    const idLower = vehicleId.toLowerCase();
+    const cached = this.#vehicleBlksCache.get(idLower);
+    if (cached) return [...cached];
     const pack = this.#getPack('aces.vromfs.bin');
     if (!pack) return [];
 
-    const idLower = vehicleId.toLowerCase();
     const found: string[] = [];
     const seen = new Set<string>();
     const addIfExists = (candidate: string): void => {
@@ -334,8 +349,9 @@ export class VehicleBlkInspector {
     discoveredPresets.sort((a, b) => a.localeCompare(b));
     discoveredSensors.sort((a, b) => a.localeCompare(b));
     found.push(...discoveredWeapons, ...discoveredPresets, ...discoveredSensors);
+    this.#vehicleBlksCache.set(idLower, found);
 
-    return found;
+    return [...found];
   }
 
   /**
@@ -369,6 +385,14 @@ export class VehicleBlkInspector {
   }
 
   inspectAcesBlk(blkPath: string): InspectedBlkResult {
+    const cacheKey = blkPath.trim().replaceAll('\\', '/').toLowerCase();
+    const cached = this.#acesInspectCache.get(cacheKey);
+    if (cached) {
+      // Refresh LRU order
+      this.#acesInspectCache.delete(cacheKey);
+      this.#acesInspectCache.set(cacheKey, cached);
+      return cached;
+    }
     const pack = this.#getPack('aces.vromfs.bin');
     if (!pack) {
       return {
@@ -395,7 +419,7 @@ export class VehicleBlkInspector {
         };
       }
       const { params, blockPaths } = flattenBlkBlock(root);
-      return {
+      const result: InspectedBlkResult = {
         ok: true,
         pack: 'aces.vromfs.bin',
         blkPath: pack.lowerToActual.get(blkPath.toLowerCase()) ?? blkPath,
@@ -403,6 +427,12 @@ export class VehicleBlkInspector {
         blockPaths,
         params,
       };
+      if (this.#acesInspectCache.size >= VehicleBlkInspector.#MAX_INSPECT_CACHE) {
+        const oldestKey = this.#acesInspectCache.keys().next().value;
+        if (oldestKey !== undefined) this.#acesInspectCache.delete(oldestKey);
+      }
+      this.#acesInspectCache.set(cacheKey, result);
+      return result;
     } catch (error) {
       return {
         ok: false,
@@ -519,6 +549,33 @@ export class VehicleBlkInspector {
       // Optional defaults; the panel falls back to "unknown"
     }
     return out;
+  }
+
+  /**
+   * Read stock numeric root fields for a vehicle directly from `wtoffline/stock/char.vromfs.bin -> config/wpcost.blk`.
+   * Returns `undefined` if stock `char.vromfs.bin` is unavailable (only active pack exists) or the vehicle block is absent.
+   */
+  readStockWpcostSummary(vehicleId: string, fieldNames: ReadonlySet<string>): Record<string, number> | undefined {
+    const pack = this.#getPack('char.vromfs.bin');
+    if (!pack || pack.source !== 'stock') return undefined;
+    try {
+      if (this.#wpcostRoot === undefined) {
+        this.#wpcostRoot = this.#readBlkFromPack(pack, 'config/wpcost.blk') ?? null;
+      }
+      if (!this.#wpcostRoot) return undefined;
+      const vehBlock = this.#wpcostRoot.blocks.find((b) => b.name === vehicleId);
+      if (!vehBlock) return undefined;
+      const out: Record<string, number> = {};
+      for (const param of vehBlock.params) {
+        if (!fieldNames.has(param.name)) continue;
+        if (param.value.type === 'int' || param.value.type === 'real') {
+          out[param.name] = param.value.value;
+        }
+      }
+      return out;
+    } catch {
+      return undefined;
+    }
   }
 
   inspectWpcostVehicle(vehicleId: string): InspectedBlkResult {
