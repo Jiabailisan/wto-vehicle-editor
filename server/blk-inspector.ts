@@ -297,6 +297,32 @@ export class VehicleBlkInspector {
       }
     }
 
+    // Unwrap container BLKs (e.g. helicopter Hellfire/Spike/Hydra/Stinger launchers & multi-rack bomb pods)
+    // so the underlying rocketGuns/bombGuns BLKs are directly discoverable and tunable.
+    const containerPaths = discoveredWeapons.filter((p) => p.toLowerCase().includes('/containers/'));
+    for (const cPath of containerPaths) {
+      try {
+        const cRoot = this.#readBlkFromPack(pack, cPath);
+        if (!cRoot) continue;
+        const scanContainer = (blk: BlkBlock): void => {
+          for (const param of blk.params) {
+            if (param.name.toLowerCase() !== 'blk' || param.value.type !== 'string' || !param.value.value) continue;
+            const norm = param.value.value.replaceAll('\\', '/').replace(/^\/+/, '');
+            if (!norm.toLowerCase().endsWith('.blk')) continue;
+            const actual = pack.lowerToActual.get(norm.toLowerCase());
+            if (actual && !seen.has(actual.toLowerCase())) {
+              seen.add(actual.toLowerCase());
+              discoveredWeapons.push(actual);
+            }
+          }
+          for (const child of blk.blocks) scanContainer(child);
+        };
+        scanContainer(cRoot);
+      } catch {
+        // Ignore malformed container BLK
+      }
+    }
+
     const weaponRank = (p: string): number => {
       const l = p.toLowerCase();
       if (l.includes('/rocketguns/')) return 20;

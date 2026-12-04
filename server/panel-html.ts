@@ -15,7 +15,7 @@ import {
 } from './param-i18n.ts';
 import { TUNING_CSS, TUNING_SCRIPT } from './panel-tuning.ts';
 
-export const PANEL_ASSET_VERSION = '1.4.0-r2';
+export const PANEL_ASSET_VERSION = '1.4.0-r3';
 
 export function renderPanelCss(): string {
   return `

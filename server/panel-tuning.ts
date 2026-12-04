@@ -1766,7 +1766,10 @@ function ordnanceCards(weaponCtxByBlk) {
   const explKg = tNum(tCur(wctx, 'rocket', 'explosiveMass'));
   const proxM = tNum(tCur(wctx, 'rocket/proximityFuse', 'radius'));
   const seekerParam = wctx.byKey.get(paramKey('rocket/guidance/radarSeeker/receiver', 'rangeMax'))
-    || wctx.byKey.get(paramKey('rocket/guidance/irSeeker', 'rangeBand0'));
+    || wctx.byKey.get(paramKey('rocket/guidance/irSeeker', 'rangeBand0'))
+    || wctx.byKey.get(paramKey('rocket/guidance/laserSeeker', 'rangeMax'))
+    || wctx.byKey.get(paramKey('rocket/guidance/opticalSeeker', 'rangeBand0'))
+    || wctx.byKey.get(paramKey('rocket/guidance/opticalSeeker', 'rangeMax'));
 
   const fields = [{ key: 'ordBlk', label: tt('ordSelect'), type: 'select', value: selLower, options }];
   const keys = [];
@@ -1851,8 +1854,8 @@ function shellCards(weaponCtxByBlk) {
   const isGunBlk = (p) => {
     const l = String(p || '').replace(/\\/g, '/').toLowerCase();
     if (!l.includes('/weapons/') || !l.endsWith('.blk')) return false;
-    if (/\/(rocketguns|bombguns|drop_tank|torpedoes|mines|containers)\//.test(l)) return false;
-    if (/countermeasure|smoke|flare|chaff|dummy_weapon|laser_designator|target_pod|tgp/.test(l)) return false;
+    if (/\/(rocketguns|bombguns|drop_tank|torpedoes|mines|containers|equipment)\//.test(l)) return false;
+    if (/countermeasure|smoke|flare|chaff|dummy_weapon|laser_designator|targeting_pod|target_pod|tgp/.test(l)) return false;
     return true;
   };
   for (const p of weaponCtxByBlk.keys()) if (isGunBlk(p)) gunBlks.add(p);
