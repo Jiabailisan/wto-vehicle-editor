@@ -1033,7 +1033,7 @@ const UI_TEXT = {
     unsavedTitle: '存在未保存修改',
     unsavedMsg: '当前载具存在未保存的参数修改，切换载具将丢弃这些未保存内容。确定继续切换吗？',
     copyUrlBtn: '通过外部浏览器打开', batchBtn: '批量操作',
-    onlyModBlk: '仅看已修改', pinModBlk: '已修改置顶', allSections: '全部分区', swapWep: '🔄 换武器', swapSensor: '📡 换传感器', addSensorBtn: '+ 加装新传感器',
+    onlyModBlk: '仅看已修改', pinModBlk: '已修改置顶', allSections: '全部分区', swapWep: '🔄 换武器', swapSensor: '📡 换传感器', addSensorBtn: '+ 加装新传感器', addCmSysBtn: '+ 添加干扰物对抗系统',
   },
   en: {
     title: 'WT-Offline Vehicle Parameter Editor',
@@ -1057,7 +1057,7 @@ const UI_TEXT = {
     unsavedTitle: 'Unsaved Changes',
     unsavedMsg: 'The current vehicle has unsaved edits. Switching vehicles will discard them. Continue?',
     copyUrlBtn: 'Open in External Browser', batchBtn: 'Batch Ops',
-    onlyModBlk: 'Modified Only', pinModBlk: 'Pin Modified', allSections: 'All Sections', swapWep: '🔄 Swap', swapSensor: '📡 Swap Sensor', addSensorBtn: '+ Add Sensor',
+    onlyModBlk: 'Modified Only', pinModBlk: 'Pin Modified', allSections: 'All Sections', swapWep: '🔄 Swap', swapSensor: '📡 Swap Sensor', addSensorBtn: '+ Add Sensor', addCmSysBtn: '+ Add Countermeasure System',
   },
 };
 
@@ -1877,11 +1877,15 @@ function renderCommonPhysView() {
         + '</tr>';
     }
     if (isSensorSwapGroup && primaryUnitFile) {
-      html += '<tr><td colspan="4" style="padding:8px 10px;background:#0e141c">'
+      const isAirDomain = domain === 'aircraft' || domain === 'helicopter';
+      const hasStockCm = primaryUnitFile.params.some((p) => (p.pathStr || '').toLowerCase() === 'countermeasure' || (p.pathStr || '').toLowerCase().startsWith('countermeasure/'));
+      const hasDraftCm = [...getOrCreateAcesFileMap(primaryUnitFile.blkPath).values()].some((op) => ((op.path || [])[0] || '').toLowerCase() === 'countermeasure');
+      html += '<tr><td colspan="4" style="padding:8px 10px;background:#0e141c"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
         + '<button class="small primary" data-caddsensor="1">' + esc(t('addSensorBtn')) + '</button>'
-        + '<span style="margin-left:8px;font-size:11px;color:var(--muted)">'
-        + (lang === 'zh' ? '自动分配下一个 sensors/sensor[N] 槽位，可一键加装 MLWS 导弹逼近告警、RWR 或机载雷达。' : 'Automatically allocates the next sensors/sensor[N] slot for MLWS, RWR, or radar.')
-        + '</span></td></tr>';
+        + (isAirDomain ? ('<button class="small' + (hasStockCm || hasDraftCm ? '' : ' primary') + '" data-caddcmsys="1" title="' + (lang === 'zh' ? '写入标准 MLWS+RWR 自动干扰物对抗程序块（支持自动识别红外/雷达导弹并抛射热诱与箔条）' : 'Inject standard MLWS+RWR auto-countermeasure program block (auto flare/chaff for IR/ARH/SARH/SACLOS missiles)') + '">' + esc(t('addCmSysBtn')) + (hasStockCm ? (lang === 'zh' ? ' (原版已有)' : ' (Stock)') : hasDraftCm ? (lang === 'zh' ? ' (已添加)' : ' (Added)') : '') + '</button>') : '')
+        + '<span style="font-size:11px;color:var(--muted)">'
+        + (lang === 'zh' ? '加装 MLWS 后需同时具备「干扰物对抗系统」才会自动抛射热诱/箔条。' : 'MLWS requires a Countermeasure System block to auto-release flares/chaff.')
+        + '</span></div></td></tr>';
     }
     html += '</tbody></table></details>';
   }
@@ -1967,6 +1971,71 @@ function renderCommonPhysView() {
         renderCommonPhysView();
         renderTuningView();
       });
+    });
+  }
+  for (const btn of container.querySelectorAll('[data-caddcmsys]')) {
+    btn.addEventListener('click', () => {
+      if (!primaryUnitFile) return;
+      const ovMap = getOrCreateAcesFileMap(primaryUnitFile.blkPath);
+      const stdCmOps = [
+        { path: ['countermeasure'], name: 'sensorsFusion', type: 'bool', value: true },
+        { path: ['countermeasure'], name: 'matchAngleByTimeDiff', type: 'point4', value: [0, 2, 3, 10] },
+        { path: ['countermeasure'], name: 'threatsTimeDiffMax', type: 'real', value: 3 },
+        { path: ['countermeasure', 'threatId[0]'], name: 'name', type: 'string', value: 'SACLOS MISSILE' },
+        { path: ['countermeasure', 'threatId[0]'], name: 'threatFlag', type: 'string', repeated: true, value: ['MLWS MISSILE', 'RWR SACLOS LAUNCH'] },
+        { path: ['countermeasure', 'threatId[1]'], name: 'name', type: 'string', value: 'SACLOS MISSILE + RADAR TRACK' },
+        { path: ['countermeasure', 'threatId[1]'], name: 'threatFlag', type: 'string', repeated: true, value: ['MLWS MISSILE', 'RWR SACLOS LAUNCH', 'RWR TRACK'] },
+        { path: ['countermeasure', 'threatId[2]'], name: 'name', type: 'string', value: 'SARH MISSILE' },
+        { path: ['countermeasure', 'threatId[2]'], name: 'threatFlag', type: 'string', repeated: true, value: ['MLWS MISSILE', 'RWR SARH LAUNCH'] },
+        { path: ['countermeasure', 'threatId[3]'], name: 'name', type: 'string', value: 'SARH MISSILE + RADAR TRACK' },
+        { path: ['countermeasure', 'threatId[3]'], name: 'threatFlag', type: 'string', repeated: true, value: ['MLWS MISSILE', 'RWR SARH LAUNCH', 'RWR TRACK'] },
+        { path: ['countermeasure', 'threatId[4]'], name: 'name', type: 'string', value: 'ARH MISSILE' },
+        { path: ['countermeasure', 'threatId[4]'], name: 'threatFlag', type: 'string', repeated: true, value: ['MLWS MISSILE', 'RWR ARH LAUNCH', 'RWR TRACK'] },
+        { path: ['countermeasure', 'threatId[5]'], name: 'name', type: 'string', value: 'IR MISSILE + RADAR TRACK' },
+        { path: ['countermeasure', 'threatId[5]'], name: 'threatFlag', type: 'string', repeated: true, value: ['MLWS MISSILE', 'RWR TRACK'] },
+        { path: ['countermeasure', 'threatId[6]'], name: 'name', type: 'string', value: 'IR MISSILE' },
+        { path: ['countermeasure', 'threatId[6]'], name: 'threatFlag', type: 'string', value: 'MLWS MISSILE' },
+        { path: ['countermeasure', 'threatId[7]'], name: 'name', type: 'string', value: 'SARH OR IR MISSILE' },
+        { path: ['countermeasure', 'threatId[7]'], name: 'threatFlag', type: 'string', repeated: true, value: ['MLWS MISSILE', 'RWR SARH/IR LAUNCH'] },
+        { path: ['countermeasure', 'program[0]', 'threatIdCnf'], name: 'threatId', type: 'string', value: 'SACLOS MISSILE' },
+        { path: ['countermeasure', 'program[1]'], name: 'flare', type: 'bool', value: true },
+        { path: ['countermeasure', 'program[1]'], name: 'chaff', type: 'bool', value: true },
+        { path: ['countermeasure', 'program[1]'], name: 'seriesSize', type: 'int', value: 2 },
+        { path: ['countermeasure', 'program[1]'], name: 'seriesInterval', type: 'real', value: 1 },
+        { path: ['countermeasure', 'program[1]'], name: 'interval', type: 'real', value: 0.1 },
+        { path: ['countermeasure', 'program[1]', 'threatIdCnf[0]'], name: 'threatId', type: 'string', repeated: true, value: ['SACLOS MISSILE + RADAR TRACK', 'SARH MISSILE', 'SARH MISSILE + RADAR TRACK', 'ARH MISSILE'] },
+        { path: ['countermeasure', 'program[1]', 'threatIdCnf[1]'], name: 'threatId', type: 'string', repeated: true, value: ['IR MISSILE + RADAR TRACK', 'IR MISSILE'] },
+        { path: ['countermeasure', 'program[2]'], name: 'flare', type: 'bool', value: false },
+        { path: ['countermeasure', 'program[2]'], name: 'chaff', type: 'bool', value: true },
+        { path: ['countermeasure', 'program[2]'], name: 'seriesSize', type: 'int', value: 1 },
+        { path: ['countermeasure', 'program[2]'], name: 'seriesInterval', type: 'real', value: 1 },
+        { path: ['countermeasure', 'program[2]'], name: 'interval', type: 'real', value: 0.1 },
+        { path: ['countermeasure', 'program[2]', 'threatIdCnf'], name: 'threatId', type: 'string', repeated: true, value: ['SACLOS MISSILE + RADAR TRACK', 'SARH MISSILE', 'SARH MISSILE + RADAR TRACK', 'ARH MISSILE'] },
+        { path: ['countermeasure', 'program[3]'], name: 'flare', type: 'bool', value: true },
+        { path: ['countermeasure', 'program[3]'], name: 'chaff', type: 'bool', value: false },
+        { path: ['countermeasure', 'program[3]'], name: 'seriesSize', type: 'int', value: 4 },
+        { path: ['countermeasure', 'program[3]'], name: 'seriesInterval', type: 'real', value: 1 },
+        { path: ['countermeasure', 'program[3]'], name: 'interval', type: 'real', value: 0.1 },
+        { path: ['countermeasure', 'program[3]', 'threatIdCnf'], name: 'threatId', type: 'string', repeated: true, value: ['IR MISSILE + RADAR TRACK', 'IR MISSILE'] },
+        { path: ['countermeasure', 'program[4]'], name: 'flare', type: 'bool', value: true },
+        { path: ['countermeasure', 'program[4]'], name: 'chaff', type: 'bool', value: true },
+        { path: ['countermeasure', 'program[4]'], name: 'seriesSize', type: 'int', value: 4 },
+        { path: ['countermeasure', 'program[4]'], name: 'seriesInterval', type: 'real', value: 1 },
+        { path: ['countermeasure', 'program[4]'], name: 'interval', type: 'real', value: 0.1 },
+        { path: ['countermeasure', 'program[4]', 'threatIdCnf'], name: 'threatId', type: 'string', value: 'SARH OR IR MISSILE' },
+      ];
+      for (const op of stdCmOps) {
+        ovMap.set(paramKey(op.path.join('/'), op.name), { ...op, createBlocks: true });
+      }
+      setDirty(true);
+      updateModSummaryBadges();
+      renderCommonPhysView();
+      showToast(
+        lang === 'zh'
+          ? '已添加标准干扰物对抗系统（自动识别红外/雷达导弹并抛射热诱与箔条），请保存并重启游戏生效！'
+          : 'Added standard Countermeasure System (auto flare/chaff for IR/radar missiles). Save & restart to apply!',
+        'ok'
+      );
     });
   }
   for (const btn of container.querySelectorAll('[data-ceditwep]')) {
@@ -2274,11 +2343,15 @@ function renderGroupedBlkExplorer(opts) {
         + '</tr>';
     }
     if (isSensorSwapGroup && primaryUnitFile) {
-      html += '<tr><td colspan="4" style="padding:8px 10px;background:#0e141c">'
+      const isAirDomain = domain === 'aircraft' || domain === 'helicopter';
+      const hasStockCm = primaryUnitFile.params.some((p) => (p.pathStr || '').toLowerCase() === 'countermeasure' || (p.pathStr || '').toLowerCase().startsWith('countermeasure/'));
+      const hasDraftCm = [...getOrCreateAcesFileMap(primaryUnitFile.blkPath).values()].some((op) => ((op.path || [])[0] || '').toLowerCase() === 'countermeasure');
+      html += '<tr><td colspan="4" style="padding:8px 10px;background:#0e141c"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
         + '<button class="small primary" data-caddsensor="1">' + esc(t('addSensorBtn')) + '</button>'
-        + '<span style="margin-left:8px;font-size:11px;color:var(--muted)">'
-        + (lang === 'zh' ? '自动分配下一个 sensors/sensor[N] 槽位，可一键加装 MLWS 导弹逼近告警、RWR 或机载雷达。' : 'Automatically allocates the next sensors/sensor[N] slot for MLWS, RWR, or radar.')
-        + '</span></td></tr>';
+        + (isAirDomain ? ('<button class="small' + (hasStockCm || hasDraftCm ? '' : ' primary') + '" data-caddcmsys="1" title="' + (lang === 'zh' ? '写入标准 MLWS+RWR 自动干扰物对抗程序块（支持自动识别红外/雷达导弹并抛射热诱与箔条）' : 'Inject standard MLWS+RWR auto-countermeasure program block (auto flare/chaff for IR/ARH/SARH/SACLOS missiles)') + '">' + esc(t('addCmSysBtn')) + (hasStockCm ? (lang === 'zh' ? ' (原版已有)' : ' (Stock)') : hasDraftCm ? (lang === 'zh' ? ' (已添加)' : ' (Added)') : '') + '</button>') : '')
+        + '<span style="font-size:11px;color:var(--muted)">'
+        + (lang === 'zh' ? '加装 MLWS 后需同时具备「干扰物对抗系统」才会自动抛射热诱/箔条。' : 'MLWS requires a Countermeasure System block to auto-release flares/chaff.')
+        + '</span></div></td></tr>';
     }
     html += '</tbody></table></details>';
   }
