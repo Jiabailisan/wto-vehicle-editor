@@ -19,29 +19,30 @@ export const TUNING_CSS = String.raw`
   }
   .tune-topbar { display: flex; gap: 10px; align-items: stretch; margin-bottom: 11px; flex-wrap: wrap; }
   .tune-topbar-actions { display: flex; align-items: center; gap: 8px; }
-  .tune-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(430px, 1fr)); gap: 11px; align-items: start; }
-  .tune-card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .tune-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(490px, 1fr)); gap: 12px; align-items: stretch; }
+  .tune-card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; }
   .tune-card.changed { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(224,168,59,0.25); }
   .tune-head {
     display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
     padding: 9px 13px; background: #141c26; border-bottom: 1px solid var(--border);
   }
-  .tune-title { font-weight: 600; font-size: 13px; color: var(--accent); }
-  .tune-sub { font-size: 11px; color: var(--muted); }
+  .tune-title { font-weight: 600; font-size: 13px; color: var(--accent); white-space: nowrap; }
+  .tune-sub { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 55%; }
   .tune-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); border-bottom: 1px solid var(--border); }
   .tune-stat { padding: 8px 13px; border-right: 1px solid var(--border); }
   .tune-stat:last-child { border-right: none; }
   .tune-stat b { display: block; font: 600 18px/1.3 Consolas, "Cascadia Code", monospace; color: var(--text); }
   .tune-stat span { font-size: 11px; color: var(--muted); }
   .tune-stat small { display: block; font-size: 10.5px; color: var(--muted); }
-  .tune-fields { padding: 10px 13px 4px; display: grid; gap: 8px; }
-  .tune-field { display: grid; grid-template-columns: 170px 1fr 56px; align-items: center; gap: 3px 8px; }
+  .tune-fields { padding: 10px 13px 6px; display: grid; gap: 8px; }
+  .tune-field { display: grid; grid-template-columns: 155px minmax(110px, 1fr) 52px; align-items: center; gap: 3px 8px; }
+  .tune-field input, .tune-field select { min-width: 0; width: 100%; box-sizing: border-box; }
   .tune-field .tf-label { font-size: 12px; }
   .tune-field .tf-unit { font-size: 11px; color: var(--muted); }
   .tune-field .tf-stock { grid-column: 2 / 4; font-size: 10.5px; color: var(--muted); }
-  .tune-field.check input { justify-self: start; }
+  .tune-field.check input { justify-self: start; width: auto; }
   .tune-preview {
-    margin: 6px 13px 0; padding: 7px 10px; background: #10161e; border: 1px solid var(--border); border-radius: 6px;
+    margin: auto 13px 0; padding: 7px 10px; background: #10161e; border: 1px solid var(--border); border-radius: 6px;
     font: 11.5px/1.65 Consolas, "Cascadia Code", monospace; color: #b7c8dc;
   }
   .tune-preview .pv-title { color: var(--accent); font-weight: 600; }
@@ -144,10 +145,12 @@ const TUNE_TEXT = {
     shTitle: '炮弹 / 弹药 · 穿深、初速与装药', shSelectGun: '选择火炮 / 机炮', shSelectShell: '选择弹种 / 弹链', shDefaultBelt: '默认弹药 (bullet)',
     shSpeed: '炮口初速', shPenMul: '穿深倍率', shExpl: '装药当量', shMass: '弹丸质量', shFuseThres: '引信触发厚度', shFuseDelay: '引信延迟距离',
     shStatSpd: '炮口初速', shStatPen: '穿深指标', shStatExpl: '装药当量',
+    shNoShell: '该武器 BLK 不包含可调校的炮弹弹道参数，请在上方下拉框切换其他火炮/机炮，或前往「完整载具参数」修改。',
     shHint: '穿深倍率会基于原版值同步缩放穿甲系数（demarrePenetrationK）、穿深距离表（ArmorPower*）或破甲射流穿深（cumulativeDamage/armorPower）。开启「私有武器克隆」后仅对本车生效。',
     rdTitle: '雷达 / 传感器 · 距离、功率与扫描', rdSelect: '选择雷达 / 传感器',
     rdRangeMul: '探测距离倍率', rdPowerMul: '发射功率倍率', rdRcsMul: '目标 RCS 基准倍率', rdScanSpdMul: '扫描速率倍率', rdWidthMul: '扫描方位宽度倍率', rdNoClutter: '关闭地面杂波干扰',
     rdStatRange: '最大探测距离', rdStatPower: '发射功率', rdStatPeriod: '最快扫描周期',
+    rdNoParams: '该传感器（如光电吊舱、激光测距或告警器）不含雷达收发机或扫描参数，请在上方下拉框切换主雷达，或前往「完整载具参数」修改。',
     rdHint: '探测距离倍率会同步缩放收发机（transivers）的 range/rangeMax、信号测距上限与显示量程（scopeRanges）。RCS 基准倍率越小（如 0.2）越容易发现隐身小目标；扫描速率倍率越大，扫描周期越短。',
   },
   en: {
@@ -234,10 +237,12 @@ const TUNE_TEXT = {
     shTitle: 'Shell / Ammo · Penetration, Velocity & Filler', shSelectGun: 'Select gun / cannon', shSelectShell: 'Select shell / belt', shDefaultBelt: 'Default (bullet)',
     shSpeed: 'Muzzle velocity', shPenMul: 'Penetration scale', shExpl: 'Explosive mass', shMass: 'Projectile mass', shFuseThres: 'Fuse sensitivity', shFuseDelay: 'Fuse delay dist',
     shStatSpd: 'Muzzle vel', shStatPen: 'Penetration', shStatExpl: 'Explosive',
+    shNoShell: 'This weapon BLK has no tunable shell ballistic parameters. Select another gun/cannon above or use Full Vehicle BLK.',
     shHint: 'Penetration scale multiplies demarrePenetrationK, ArmorPower* tables, and/or HEAT cumulativeDamage/armorPower proportionally from stock. With Private Weapon Cloning ON, edits only affect this vehicle.',
     rdTitle: 'Radar / Sensor · Range, Power & Scan', rdSelect: 'Select radar / sensor',
     rdRangeMul: 'Detection range scale', rdPowerMul: 'Tx power scale', rdRcsMul: 'Target RCS scale', rdScanSpdMul: 'Scan speed scale', rdWidthMul: 'Scan width scale', rdNoClutter: 'Disable ground clutter',
     rdStatRange: 'Max range', rdStatPower: 'Tx power', rdStatPeriod: 'Fastest sweep',
+    rdNoParams: 'This sensor (e.g. targeting pod / RWR / laser) has no radar transceiver or scan parameters. Switch to a radar above or use Full Vehicle BLK.',
     rdHint: 'Detection range scale updates transceiver range/rangeMax, signal distance limits, and scopeRanges together. Lower RCS scale (e.g. 0.2) improves stealth target detection; higher scan speed shortens sweep period.',
   },
 };
@@ -1846,13 +1851,16 @@ function shellCards(weaponCtxByBlk) {
   const isGunBlk = (p) => {
     const l = String(p || '').replace(/\\/g, '/').toLowerCase();
     if (!l.includes('/weapons/') || !l.endsWith('.blk')) return false;
-    if (/\/(rocketguns|bombguns|drop_tank|torpedoes|mines)\//.test(l)) return false;
-    if (/countermeasure|smoke|flare|chaff|dummy_weapon/.test(l)) return false;
+    if (/\/(rocketguns|bombguns|drop_tank|torpedoes|mines|containers)\//.test(l)) return false;
+    if (/countermeasure|smoke|flare|chaff|dummy_weapon|laser_designator|target_pod|tgp/.test(l)) return false;
     return true;
   };
   for (const p of weaponCtxByBlk.keys()) if (isGunBlk(p)) gunBlks.add(p);
   for (const p of (currentDetail.availableAcesBlks || [])) if (isGunBlk(p)) gunBlks.add(p.toLowerCase());
-  const list = [...gunBlks].sort();
+  const list = [...gunBlks].sort((a, b) => {
+    const score = (x) => (/cannon|user_cannon|gun|mg/.test(x) ? 0 : 1);
+    return score(a) - score(b) || a.localeCompare(b);
+  });
   if (list.length === 0) return [];
   if (!shellSelectedGun || !list.includes(shellSelectedGun)) shellSelectedGun = list[0];
 
@@ -1864,22 +1872,25 @@ function shellCards(weaponCtxByBlk) {
   });
 
   let wctx = weaponCtxByBlk.get(shellSelectedGun) || null;
-  if (!wctx && shellBlkCache.has(shellSelectedGun)) {
-    const cached = shellBlkCache.get(shellSelectedGun);
-    if (cached && cached.ok) wctx = makeTuneCtx(cached);
-  }
+  const cachedEntry = shellBlkCache.get(shellSelectedGun);
+  if (!wctx && cachedEntry && cachedEntry.ok) wctx = makeTuneCtx(cachedEntry);
   if (!wctx) {
     const targetPath = shellSelectedGun;
+    const reqId = currentDetail.id;
+    const failed = cachedEntry && cachedEntry.ok === false;
     if (!shellBlkCache.has(targetPath)) {
       shellBlkCache.set(targetPath, null);
-      apiGet('/blk?path=' + encodeURIComponent(targetPath)).then((res) => {
+      apiGet('/blk/aces?id=' + encodeURIComponent(reqId) + '&path=' + encodeURIComponent(targetPath)).then((res) => {
         shellBlkCache.set(targetPath, res && res.ok ? res : { ok: false });
-        if (activeTab === 'tuning') renderTuningView();
+        if (selectedId === reqId && activeTab === 'tuning') renderTuningView();
+      }).catch(() => {
+        shellBlkCache.set(targetPath, { ok: false });
+        if (selectedId === reqId && activeTab === 'tuning') renderTuningView();
       });
     }
     return [{
       id: 'shell_picker', title: tt('shTitle'), sub: shellSelectedGun.split('/').pop(),
-      stats: [], keys: [], hint: tt('loading'),
+      stats: [], keys: [], hint: failed ? tt('shNoShell') : tt('loading'),
       fields: [{ key: 'shGun', label: tt('shSelectGun'), type: 'select', value: shellSelectedGun, options: gunOptions }],
       onSelectShellGun(val) { shellSelectedGun = val; shellSelectedGroup = ''; tuneState.delete('shell_picker'); renderTuningView(); },
       compute() { return { changes: [] }; },
@@ -1913,7 +1924,15 @@ function shellCards(weaponCtxByBlk) {
     }
   }
   const groupList = [...groups.values()].filter((g) => g.params.some((p) => p.name === 'speed' && typeof p.value === 'number'));
-  if (groupList.length === 0) return [];
+  if (groupList.length === 0) {
+    return [{
+      id: 'shell_picker', title: tt('shTitle'), sub: shellSelectedGun.split('/').pop(),
+      stats: [], keys: [], hint: tt('shNoShell'),
+      fields: [{ key: 'shGun', label: tt('shSelectGun'), type: 'select', value: shellSelectedGun, options: gunOptions }],
+      onSelectShellGun(val) { shellSelectedGun = val; shellSelectedGroup = ''; tuneState.delete('shell_picker'); renderTuningView(); },
+      compute() { return { changes: [] }; },
+    }];
+  }
   if (!shellSelectedGroup || !groups.has(shellSelectedGroup)) {
     const nonDef = groupList.find((g) => g.key !== '__default__');
     shellSelectedGroup = (nonDef || groupList[0]).key;
@@ -2078,7 +2097,10 @@ function radarCards() {
   const sensorBlks = (currentDetail.availableAcesBlks || [])
     .map((p) => String(p).replace(/\\/g, '/').toLowerCase())
     .filter((p) => p.startsWith('gamedata/sensors/') && p.endsWith('.blk'));
-  const list = [...new Set(sensorBlks)].sort();
+  const list = [...new Set(sensorBlks)].sort((a, b) => {
+    const isAux = (x) => /ir_tracker|tgp|rwr|alr|spo|optics|laser|lds|lws|mlws|maws|auto_target_tracker/.test(x) ? 1 : 0;
+    return isAux(a) - isAux(b) || a.localeCompare(b);
+  });
   if (list.length === 0) return [];
   if (!radarSelectedBlk || !list.includes(radarSelectedBlk)) radarSelectedBlk = list[0];
 
@@ -2090,22 +2112,25 @@ function radarCards() {
   });
 
   let sctx = null;
-  if (radarBlkCache.has(radarSelectedBlk)) {
-    const cached = radarBlkCache.get(radarSelectedBlk);
-    if (cached && cached.ok) sctx = makeTuneCtx(cached);
-  }
+  const cachedEntry = radarBlkCache.get(radarSelectedBlk);
+  if (cachedEntry && cachedEntry.ok) sctx = makeTuneCtx(cachedEntry);
   if (!sctx) {
     const targetPath = radarSelectedBlk;
+    const reqId = currentDetail.id;
+    const failed = cachedEntry && cachedEntry.ok === false;
     if (!radarBlkCache.has(targetPath)) {
       radarBlkCache.set(targetPath, null);
-      apiGet('/blk?path=' + encodeURIComponent(targetPath)).then((res) => {
+      apiGet('/blk/aces?id=' + encodeURIComponent(reqId) + '&path=' + encodeURIComponent(targetPath)).then((res) => {
         radarBlkCache.set(targetPath, res && res.ok ? res : { ok: false });
-        if (activeTab === 'tuning') renderTuningView();
+        if (selectedId === reqId && activeTab === 'tuning') renderTuningView();
+      }).catch(() => {
+        radarBlkCache.set(targetPath, { ok: false });
+        if (selectedId === reqId && activeTab === 'tuning') renderTuningView();
       });
     }
     return [{
       id: 'radar_picker', title: tt('rdTitle'), sub: radarSelectedBlk.split('/').pop(),
-      stats: [], keys: [], hint: tt('loading'),
+      stats: [], keys: [], hint: failed ? tt('rdNoParams') : tt('loading'),
       fields: [{ key: 'rdBlk', label: tt('rdSelect'), type: 'select', value: radarSelectedBlk, options: radarOptions }],
       onSelectRadar(val) { radarSelectedBlk = val; tuneState.delete('radar_picker'); renderTuningView(); },
       compute() { return { changes: [] }; },
@@ -2129,7 +2154,13 @@ function radarCards() {
     && /^signals\/[^/]+$/i.test(p.pathStr) && p.name === 'groundClutter');
 
   if (rangeParams.length === 0 && powerParams.length === 0 && periodParams.length === 0 && clutterParams.length === 0) {
-    return [];
+    return [{
+      id: 'radar_picker', title: tt('rdTitle'), sub: radarSelectedBlk.split('/').pop(),
+      stats: [], keys: [], hint: tt('rdNoParams'),
+      fields: [{ key: 'rdBlk', label: tt('rdSelect'), type: 'select', value: radarSelectedBlk, options: radarOptions }],
+      onSelectRadar(val) { radarSelectedBlk = val; tuneState.delete('radar_picker'); renderTuningView(); },
+      compute() { return { changes: [] }; },
+    }];
   }
 
   const curRangeMul = rangeParams.length ? Number(tCur(sctx, rangeParams[0].pathStr, rangeParams[0].name)) / Number(rangeParams[0].value) : 1;

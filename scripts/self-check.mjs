@@ -68,9 +68,10 @@ check('All split JS bundles compile cleanly with zero syntax or redeclaration er
   new Function(i18nJs + '\n' + tuningJs + '\n' + appJs);
 });
 
-check('No native alert/confirm/prompt calls in frontend JS (CEF safety)', () => {
+check('No native alert/confirm/prompt calls and no broken /blk? endpoint in frontend JS', () => {
   const combined = tuningJs + '\n' + appJs;
   assert.equal(/\b(?:window\.)?(?:alert|confirm|prompt)\s*\(/.test(combined), false);
+  assert.equal(combined.includes("apiGet('/blk?"), false, 'Found broken /blk? endpoint; must be /blk/aces?');
 });
 
 // 3. i18n integrity, domain isolation & tone
