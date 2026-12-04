@@ -260,20 +260,25 @@ const WEAPON_PATH_RE = /^((?:modifications\/[^/]+\/effects\/)?)commonWeapons\/We
  * the same trigger + weapon BLK (k-th copy to k-th main for twin mounts), so an edit made on
  * commonWeapons/Weapon[i]/... can be mirrored to modifications/<mod>/effects/commonWeapons/...
  */
-function buildWeaponIndex(params) {
+function buildWeaponIndex(params, ovMap) {
   const blocks = new Map();
   for (const p of params) {
     const m = WEAPON_PATH_RE.exec(p.pathStr || '');
     if (!m) continue;
     let w = blocks.get(p.pathStr);
-    if (!w) { w = { pathStr: p.pathStr, prefix: m[1], trigger: '', blk: '', copies: [] }; blocks.set(p.pathStr, w); }
+    if (!w) { w = { pathStr: p.pathStr, prefix: m[1], trigger: '', blk: '', stockBlk: '', copies: [] }; blocks.set(p.pathStr, w); }
     const nl = p.name.toLowerCase();
-    if (nl === 'trigger') w.trigger = String(p.value || '');
-    if (nl === 'blk') w.blk = String(p.value || '').replace(/\\/g, '/').toLowerCase();
+    const curOv = ovMap ? ovMap.get(paramKey(p.pathStr, p.name)) : undefined;
+    const curVal = curOv !== undefined ? curOv.value : p.value;
+    if (nl === 'trigger') w.trigger = String(curVal || '');
+    if (nl === 'blk') {
+      w.stockBlk = String(p.value || '').replace(/\\/g, '/').toLowerCase();
+      w.blk = String(curVal || '').replace(/\\/g, '/').toLowerCase();
+    }
   }
   const all = [...blocks.values()];
   const mains = all.filter((w) => !w.prefix);
-  const keyOf = (w) => w.trigger.toLowerCase() + '|' + w.blk;
+  const keyOf = (w) => w.trigger.toLowerCase() + '|' + (w.stockBlk || w.blk);
   const byPrefix = new Map();
   for (const w of all) {
     if (!w.prefix) continue;
@@ -311,7 +316,8 @@ function buildWeaponIndex(params) {
 function makeTuneCtx(file) {
   const byKey = new Map();
   for (const p of file.params) byKey.set(paramKey(p.pathStr, p.name), p);
-  return { file, byKey, ov: getOrCreateAcesFileMap(file.blkPath), weapons: buildWeaponIndex(file.params) };
+  const ov = getOrCreateAcesFileMap(file.blkPath);
+  return { file, byKey, ov, weapons: buildWeaponIndex(file.params, ov) };
 }
 function tStock(ctx, pathStr, name) { const p = ctx.byKey.get(paramKey(pathStr, name)); return p ? p.value : undefined; }
 function tCur(ctx, pathStr, name) {

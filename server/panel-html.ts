@@ -15,7 +15,7 @@ import {
 } from './param-i18n.ts';
 import { TUNING_CSS, TUNING_SCRIPT } from './panel-tuning.ts';
 
-export const PANEL_ASSET_VERSION = '1.4.0-r3';
+export const PANEL_ASSET_VERSION = '1.4.0-r4';
 
 export function renderPanelCss(): string {
   return `
@@ -2194,7 +2194,7 @@ function renderCommonPhysView() {
     const blockLabels = isWeaponFile ? new Map() : buildWeaponBlockLabels(file.params);
     // Modifications such as the smoke-grenade launcher carry a full copy of commonWeapons; those copies
     // are hidden here and edited together with their main weapon (see buildWeaponIndex in panel-tuning.ts).
-    const weaponIndex = isWeaponFile ? null : buildWeaponIndex(file.params);
+    const weaponIndex = isWeaponFile ? null : buildWeaponIndex(file.params, getOrCreateAcesFileMap(file.blkPath));
     const stockByKey = new Map(file.params.map((q) => [paramKey(q.pathStr, q.name), q]));
     for (const p of file.params) {
       const pl = (p.pathStr || '').toLowerCase();

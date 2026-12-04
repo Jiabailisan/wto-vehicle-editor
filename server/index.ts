@@ -366,9 +366,23 @@ function loadUnitLocalizationFromLang(gameFolder: string): Map<string, UnitLangE
 }
 
 interface WeaponLangEntry {
+  canonicalName?: string;
   nameEn?: string;
   nameZh?: string;
   searchCompact: string;
+}
+
+function canonicalizeWeaponBlkPath(rawPath: string, weaponLangMap?: Map<string, WeaponLangEntry>): string {
+  const norm = rawPath.replaceAll('\\', '/');
+  if (!weaponLangMap || !norm.toLowerCase().startsWith('gamedata/weapons/') || !norm.toLowerCase().endsWith('.blk')) {
+    return norm;
+  }
+  const lastSlash = norm.lastIndexOf('/');
+  const dir = norm.slice(0, lastSlash + 1);
+  const baseNoExt = norm.slice(lastSlash + 1, -4);
+  const canon = weaponLangMap.get(baseNoExt.toLowerCase())?.canonicalName;
+  if (!canon) return norm;
+  return `${dir}${canon}.blk`;
 }
 
 /**
@@ -408,6 +422,8 @@ function loadWeaponLocalizationFromLang(gameFolder: string): Map<string, WeaponL
       const isShort = rest.endsWith('/short');
       const wepName = isShort ? rest.slice(0, -'/short'.length) : rest;
       if (!wepName || wepName.includes('/')) continue;
+      const origRest = rawId.slice('weapons/'.length);
+      const origWepName = isShort ? origRest.slice(0, -'/short'.length) : origRest;
 
       const enVal = enCol >= 0 ? cleanLocalizedName(cols[enCol]) : '';
       const zhVal = zhCol >= 0 ? cleanLocalizedName(cols[zhCol]) : '';
@@ -419,9 +435,11 @@ function loadWeaponLocalizationFromLang(gameFolder: string): Map<string, WeaponL
         out.set(wepName, entry);
       }
       if (!isShort) {
+        entry.canonicalName = origWepName;
         if (enVal) entry.nameEn = enVal;
         if (zhVal) entry.nameZh = zhVal;
       } else {
+        if (!entry.canonicalName) entry.canonicalName = origWepName;
         if (enVal && !entry.nameEn) entry.nameEn = enVal;
         if (zhVal && !entry.nameZh) entry.nameZh = zhVal;
       }
@@ -811,8 +829,9 @@ function syncClientBlkPatches(
   store: VehicleEditorStore,
   validVehicleIds: ReadonlySet<string>,
   inspector: VehicleBlkInspector,
+  weaponLangMap?: Map<string, WeaponLangEntry>,
 ): { readonly wpcostOps: number; readonly acesFiles: number; readonly privateWeapons: number } {
-  // 1. char.vromfs.bin/config/wpcost.blk.patch.jsonc
+  // 1. char.vromfs.bin/config/wpcost.blk.patch.jsonc (written after aces scan so swapped gun belts can be injected)
   const wpcostOps: SerializedBlkOp[] = [];
   const sortedIds = Object.keys(store.vehicles).sort();
 
@@ -834,9 +853,6 @@ function syncClientBlkPatches(
       wpcostOps.push(...expandGenericOp(rawOp, [vehId]));
     }
   }
-
-  const wpcostPatchPath = join(modDir, 'client', 'packs', 'char.vromfs.bin', 'config', 'wpcost.blk.patch.jsonc');
-  writeFileAtomicIfChanged(wpcostPatchPath, `${JSON.stringify({ ops: wpcostOps }, null, 2)}\n`);
 
   // 2. aces.vromfs.bin/<targetBlk>.patch.jsonc + private weapon BLK clones (wto_private/)
   const acesRoot = join(modDir, 'client', 'packs', 'aces.vromfs.bin');
@@ -955,12 +971,13 @@ function syncClientBlkPatches(
             applyGenericOpToBlkTree(stockTree, op);
           }
           const safeVeh = vehId.toLowerCase().replace(/[^a-z0-9_-]/g, '_');
-          // Preserve original subdirectory & exact basename under wto_private/<safeVeh>/ so:
+          // Preserve original subdirectory & canonical CamelCase basename under wto_private/<safeVeh>/ so:
           // 1) different subfolders never collide, and
-          // 2) War Thunder's lang/units_weaponry.csv lookup (`weapons/<basename>`) keeps the real localized name!
-          const relAfterWeapons = targetLower.startsWith('gamedata/weapons/')
-            ? targetLower.slice('gamedata/weapons/'.length)
-            : basename(targetLower);
+          // 2) War Thunder's case-sensitive lang/units_weaponry.csv lookup (`weapons/<basename>`) keeps the real localized name!
+          const canonTarget = canonicalizeWeaponBlkPath(patch.targetBlk, weaponLangMap);
+          const relAfterWeapons = canonTarget.toLowerCase().startsWith('gamedata/weapons/')
+            ? canonTarget.slice('gamedata/weapons/'.length)
+            : basename(canonTarget);
           const privateBlkRel = `gamedata/weapons/wto_private/${safeVeh}/${relAfterWeapons}`;
           desiredPrivateRelPaths.add(`${safeVeh}/${relAfterWeapons}`);
           const absPrivatePath = join(acesRoot, ...privateBlkRel.split('/'));
@@ -983,7 +1000,71 @@ function syncClientBlkPatches(
         }
       }
     }
+
+    // Auto-canonicalize swapped weapon blk paths (for case-sensitive units_weaponry.csv localization)
+    // and auto-inject named gun belts into wpcost.blk + unit BLK so swapped cannons have selectable belts!
+    const swappedGunPaths = new Set<string>();
+    let primaryUnitHost: string | undefined;
+    for (const patch of entry.aces) {
+      const targetLow = patch.targetBlk.toLowerCase();
+      if (targetLow.startsWith('gamedata/weapons/')) continue;
+      if (!targetLow.includes('/fm/') && !targetLow.includes('/sensors/') && !targetLow.includes('/weaponpresets/')) {
+        primaryUnitHost ??= targetLow;
+      }
+      for (const op of patch.ops) {
+        if (op.name.toLowerCase() !== 'blk' || typeof op.value !== 'string') continue;
+        const valLow = op.value.replaceAll('\\', '/').toLowerCase();
+        if (!valLow.startsWith('gamedata/weapons/') || !valLow.endsWith('.blk')) continue;
+        const canonVal = canonicalizeWeaponBlkPath(op.value, weaponLangMap);
+        if (canonVal !== op.value) {
+          // Only update if not already redirected to a private clone by the block above
+          const existingOp = genericOpsByTarget.get(patch.targetBlk)?.get(`${op.path.join('/')}::${op.name}`);
+          if (!existingOp || (typeof existingOp.value === 'string' && !existingOp.value.includes('/wto_private/'))) {
+            pushOp(patch.targetBlk, { ...op, value: canonVal });
+          }
+        }
+        if (!/\/(rocketguns|bombguns|containers|equipment|drop_tank|torpedoes|mines|wto_private)\//.test(valLow)) {
+          swappedGunPaths.add(valLow);
+        }
+      }
+    }
+    if (swappedGunPaths.size > 0 && validVehicleIds.has(vehId)) {
+      const injectedBelts = new Set<string>();
+      for (const gunPath of swappedGunPaths) {
+        const gunTree = inspector.readStockAcesBlkTree(gunPath);
+        if (!gunTree) continue;
+        for (const blk of gunTree.blocks) {
+          const bName = blk.name;
+          const bLow = bName.toLowerCase();
+          if (
+            bLow === 'bullet' || bLow === 'overheat' || bLow === 'deviation' || bLow === 'gunsound'
+            || bLow === 'damage' || bLow === 'visual' || bLow.endsWith('_new_gun')
+          ) continue;
+          const hasBullet = blk.blocks.some((c) => c.name.toLowerCase() === 'bullet');
+          if (!hasBullet || injectedBelts.has(bName)) continue;
+          injectedBelts.add(bName);
+          wpcostOps.push(
+            { op: 'setParam', path: [vehId, 'modifications', bName], name: 'tier', value: { type: 'int', value: 0 } },
+            { op: 'setParam', path: [vehId, 'modifications', bName], name: 'value', value: { type: 'int', value: 0 } },
+            { op: 'setParam', path: [vehId, 'modifications', bName], name: 'costGold', value: { type: 'int', value: 0 } },
+            { op: 'setParam', path: [vehId, 'modifications', bName], name: 'maxCount', value: { type: 'int', value: 40 } },
+            { op: 'setParam', path: [vehId, 'modifications', bName], name: 'validIfBought', value: { type: 'bool', value: false } },
+          );
+          if (primaryUnitHost) {
+            pushOp(primaryUnitHost, {
+              path: ['modifications', bName],
+              name: 'tier',
+              type: 'int',
+              value: 0,
+            });
+          }
+        }
+      }
+    }
   }
+
+  const wpcostPatchPath = join(modDir, 'client', 'packs', 'char.vromfs.bin', 'config', 'wpcost.blk.patch.jsonc');
+  writeFileAtomicIfChanged(wpcostPatchPath, `${JSON.stringify({ ops: wpcostOps }, null, 2)}\n`);
 
   const desiredRelPaths = new Set<string>();
   for (const [targetBlk, opMap] of genericOpsByTarget) {
@@ -1240,7 +1321,7 @@ export default {
     const persistAndSync = (): { readonly wpcostOps: number; readonly acesFiles: number; readonly privateWeapons: number } => {
       ctx.storage.shared().write(store);
       const validIds = new Set(indexedById.keys());
-      lastPatchStats = syncClientBlkPatches(ctx.modDir, store, validIds, inspector);
+      lastPatchStats = syncClientBlkPatches(ctx.modDir, store, validIds, inspector, getWeaponLangMap());
       return lastPatchStats;
     };
 
@@ -1270,7 +1351,7 @@ export default {
         item.currentValues.repairCostSimulation = rep.cost.Simulation;
         item.currentValues.freeRepairs = rep.freeRepairs;
       }
-      lastPatchStats = syncClientBlkPatches(ctx.modDir, store, new Set(indexedById.keys()), inspector);
+      lastPatchStats = syncClientBlkPatches(ctx.modDir, store, new Set(indexedById.keys()), inspector, getWeaponLangMap());
       ctx.logger.info(`synced client BLK patches: ${lastPatchStats.wpcostOps} wpcost ops, ${lastPatchStats.acesFiles} aces files, ${lastPatchStats.privateWeapons} private weapons`);
     });
 
@@ -1846,7 +1927,13 @@ export default {
             });
             if (!ok) continue;
           }
-          matched.push({ path: w.path, name: w.name, nameZh, nameEn, category: w.category });
+          matched.push({
+            path: canonicalizeWeaponBlkPath(w.path, wLang),
+            name: loc?.canonicalName || w.name,
+            nameZh,
+            nameEn,
+            category: w.category,
+          });
         }
         return jsonResponse({
           ok: true,
