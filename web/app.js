@@ -835,6 +835,10 @@ function buildBlockSummaryMap(allParams) {
       if (cal !== undefined) sub.push(Math.round(Number(cal) * 1000) + 'mm');
       if (spd !== undefined) sub.push(Math.round(Number(spd)) + 'm/s');
       hints.push('弹丸主体' + (segNum ? ' #' + segNum : '') + (sub.length ? '（' + sub.join(' · ') + '）' : ''));
+    } else if (/(?:^|\/)sabot(?:\/|$)/.test(psLow)) {
+      hints.push('⚠ 脱落弹托外壳（非穿甲弹芯）');
+    } else if (segName === 'kinetic' && psLow.includes('damage/kinetic')) {
+      hints.push('★ 穿甲弹芯动能公式');
     }
     // 5. targetPriority
     else if (segName === 'targetpriority') {

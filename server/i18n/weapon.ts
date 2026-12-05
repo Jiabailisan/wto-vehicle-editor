@@ -76,7 +76,7 @@ export const WEAPON_PARAM_META: Readonly<Record<string, ParamMeta>> = {
   separateDeviation: { zh: "弹托分离散开偏角", effect: "控制弹托向外飞散的偏转角度，纯视觉参数。" },
   tumblingSpeed: { zh: "弹托翻滚角速度", effect: "控制分离弹托在空中翻滚的旋转速度，纯视觉参数。" },
   lanzOdermattMaterial: { zh: "兰茨-奥德马特穿深材料", effect: "指定长杆尾翼稳定脱壳穿甲弹计算穿深所用的弹芯材料（如钨合金/贫铀）。" },
-  lanzOdermattWorkingLength: { zh: "穿甲体有效工作长度 (m)", effect: "调大可按兰茨-奥德马特公式直接提高长杆穿甲弹的垂直与斜甲穿深。" },
+  lanzOdermattWorkingLength: { zh: "穿甲体有效工作长度 (mm)", effect: "调大可按兰茨-奥德马特公式直接提高长杆穿甲弹的垂直与斜甲穿深。" },
   lanzOdermattDensity: { zh: "穿甲体材料密度 (kg/m³)", effect: "调大可提高弹芯截面密度，直接提升动能穿深。" },
   rocketGun: { zh: "火箭/导弹发射器标志", effect: "标识该武器文件属于火箭弹或导弹发射器类型。" },
   helicopterGroup: { zh: "直升机武器分组编号", effect: "指定该武器在直升机火控分组中的序号。" },

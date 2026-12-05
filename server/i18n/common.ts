@@ -1512,6 +1512,34 @@ export const SHARED_CONTEXT_RULES: readonly ContextParamRule[] = [
     "name": "angle",
     "zh": "襟翼偏转角 (°)",
     "effect": "调整襟翼下偏角度，影响升力增量与诱导阻力。"
+  },
+  {
+    "domains": ["weapon"],
+    "pathIncludes": "sabot",
+    "name": "demarrePenetrationK",
+    "zh": "脱落弹托（外壳）德马尔穿深系数",
+    "effect": "仅作用于 APFSDS 脱离的弹托外壳，改钢针真正穿深请改 bullet/damage/kinetic 下的 lanzOdermattWorkingLength。"
+  },
+  {
+    "domains": ["weapon"],
+    "pathIncludes": "sabot",
+    "name": "demarreSpeedPow",
+    "zh": "脱落弹托（外壳）德马尔速度指数",
+    "effect": "仅作用于 APFSDS 脱离的弹托外壳，不影响真正穿甲弹芯穿深。"
+  },
+  {
+    "domains": ["weapon"],
+    "pathIncludes": "sabot",
+    "name": "demarreMassPow",
+    "zh": "脱落弹托（外壳）德马尔弹重指数",
+    "effect": "仅作用于 APFSDS 脱离的弹托外壳，不影响真正穿甲弹芯穿深。"
+  },
+  {
+    "domains": ["weapon"],
+    "pathIncludes": "sabot",
+    "name": "demarreCaliberPow",
+    "zh": "脱落弹托（外壳）德马尔口径指数",
+    "effect": "仅作用于 APFSDS 脱离的弹托外壳，不影响真正穿甲弹芯穿深。"
   }
 ];
 
@@ -1553,6 +1581,8 @@ export const PRIORITY_PARAM_NAMES: readonly string[] = [
   "verticalSpeedLimit",
   "replenishmentTime",
   "replenishmentDelay",
+  "lanzOdermattWorkingLength",
+  "lanzOdermattDensity",
   "fatalExplosion",
   "fatalFire",
   "backupManualLoading",
