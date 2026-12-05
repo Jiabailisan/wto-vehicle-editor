@@ -88,7 +88,7 @@ const TUNE_TEXT = {
     shSpeed: '炮口初速', shPenMul: '穿深倍率', shExpl: '装药当量', shMass: '弹丸质量', shFuseThres: '引信触发厚度', shFuseDelay: '引信延迟距离',
     shStatSpd: '炮口初速', shStatPen: '穿深指标', shStatExpl: '装药当量',
     shNoShell: '该武器 BLK 不包含可调校的炮弹弹道参数，请在上方下拉框切换其他火炮/机炮，或前往「完整载具参数修改」修改。',
-    shHint: '穿深倍率会基于原版值同步缩放穿甲系数（demarrePenetrationK）、穿深距离表（ArmorPower*）或破甲射流穿深（cumulativeDamage/armorPower）。开启「私有武器克隆」后仅对本车生效。',
+    shHint: '穿深倍率会基于原版值同步缩放 APFSDS 弹芯有效长度（lanzOdermattWorkingLength，自动排除脱落弹托 sabot 外壳）、穿甲系数（demarrePenetrationK）、穿深距离表（ArmorPower*）或破甲射流穿深（cumulativeDamage/armorPower）。开启「私有武器克隆」后仅对本车生效。',
     rdTitle: '雷达 / 传感器 · 距离、功率与扫描', rdSelect: '选择雷达 / 传感器',
     rdRangeMul: '探测距离倍率', rdPowerMul: '发射功率倍率', rdRcsMul: '目标 RCS 基准倍率', rdScanSpdMul: '扫描速率倍率', rdWidthMul: '扫描方位宽度倍率', rdNoClutter: '关闭地面杂波干扰',
     rdStatRange: '最大探测距离', rdStatPower: '发射功率', rdStatPeriod: '最快扫描周期',
@@ -180,7 +180,7 @@ const TUNE_TEXT = {
     shSpeed: 'Muzzle velocity', shPenMul: 'Penetration scale', shExpl: 'Explosive mass', shMass: 'Projectile mass', shFuseThres: 'Fuse sensitivity', shFuseDelay: 'Fuse delay dist',
     shStatSpd: 'Muzzle vel', shStatPen: 'Penetration', shStatExpl: 'Explosive',
     shNoShell: 'This weapon BLK has no tunable shell ballistic parameters. Select another gun/cannon above or use Full Vehicle BLK.',
-    shHint: 'Penetration scale multiplies demarrePenetrationK, ArmorPower* tables, and/or HEAT cumulativeDamage/armorPower proportionally from stock. With Private Weapon Cloning ON, edits only affect this vehicle.',
+    shHint: 'Penetration scale multiplies APFSDS penetrator working length (lanzOdermattWorkingLength, excluding discarding sabot petals), demarrePenetrationK, ArmorPower* tables, and/or HEAT cumulativeDamage/armorPower proportionally from stock. With Private Weapon Cloning ON, edits only affect this vehicle.',
     rdTitle: 'Radar / Sensor · Range, Power & Scan', rdSelect: 'Select radar / sensor',
     rdRangeMul: 'Detection range scale', rdPowerMul: 'Tx power scale', rdRcsMul: 'Target RCS scale', rdScanSpdMul: 'Scan speed scale', rdWidthMul: 'Scan width scale', rdNoClutter: 'Disable ground clutter',
     rdStatRange: 'Max range', rdStatPower: 'Tx power', rdStatPeriod: 'Fastest sweep',
@@ -1918,9 +1918,12 @@ function shellCards(weaponCtxByBlk) {
   const explParams = curGroup.params.filter((p) => bPaths.includes(p.pathStr) && p.name === 'explosiveMass' && typeof p.value === 'number');
   const fuseThresParams = curGroup.params.filter((p) => bPaths.includes(p.pathStr) && p.name === 'explodeTreshold' && typeof p.value === 'number');
   const fuseDelayParams = curGroup.params.filter((p) => bPaths.includes(p.pathStr) && p.name === 'fuseDelayDist' && typeof p.value === 'number');
-  const demarreParams = curGroup.params.filter((p) => p.name === 'demarrePenetrationK' && typeof p.value === 'number');
-  const heatParams = curGroup.params.filter((p) => /\/cumulativeDamage$/i.test(p.pathStr) && p.name === 'armorPower' && typeof p.value === 'number');
-  const apTableParams = curGroup.params.filter((p) => /\/armorpower$/i.test(p.pathStr) && /^ArmorPower/i.test(p.name) && Array.isArray(p.value) && p.value.length >= 2);
+  // Exclude discarding sabot petals (`.../sabot/...`) so APFSDS penetration modifies the real long-rod penetrator!
+  const isSabotPath = (ps) => /(?:^|\/)sabot(?:\/|$)/i.test(ps || '');
+  const lanzParams = curGroup.params.filter((p) => !isSabotPath(p.pathStr) && p.name === 'lanzOdermattWorkingLength' && typeof p.value === 'number');
+  const demarreParams = curGroup.params.filter((p) => !isSabotPath(p.pathStr) && p.name === 'demarrePenetrationK' && typeof p.value === 'number');
+  const heatParams = curGroup.params.filter((p) => !isSabotPath(p.pathStr) && /\/cumulativeDamage$/i.test(p.pathStr) && p.name === 'armorPower' && typeof p.value === 'number');
+  const apTableParams = curGroup.params.filter((p) => !isSabotPath(p.pathStr) && /\/armorpower$/i.test(p.pathStr) && /^ArmorPower/i.test(p.name) && Array.isArray(p.value) && p.value.length >= 2);
 
   const curSpd = speedParams.length ? Number(tCur(wctx, speedParams[0].pathStr, 'speed')) : 0;
   const stkSpd = speedParams.length ? Number(speedParams[0].value) : 0;
@@ -1935,7 +1938,12 @@ function shellCards(weaponCtxByBlk) {
 
   let curPenMul = 1;
   let penStatVal = '—';
-  if (heatParams.length > 0) {
+  if (lanzParams.length > 0) {
+    const cv = Number(tCur(wctx, lanzParams[0].pathStr, lanzParams[0].name));
+    const sv = Number(lanzParams[0].value);
+    if (sv > 0) curPenMul = cv / sv;
+    penStatVal = 'L ' + fmt(cv, 0) + ' mm';
+  } else if (heatParams.length > 0) {
     const cv = Number(tCur(wctx, heatParams[0].pathStr, heatParams[0].name));
     const sv = Number(heatParams[0].value);
     if (sv > 0) curPenMul = cv / sv;
@@ -1951,7 +1959,7 @@ function shellCards(weaponCtxByBlk) {
     if (sv > 0) curPenMul = cv / sv;
     penStatVal = 'K ' + fmt(cv, 2);
   }
-  const hasPen = heatParams.length > 0 || apTableParams.length > 0 || demarreParams.length > 0;
+  const hasPen = lanzParams.length > 0 || heatParams.length > 0 || apTableParams.length > 0 || demarreParams.length > 0;
 
   const fields = [
     { key: 'shGun', label: tt('shSelectGun'), type: 'select', value: shellSelectedGun, options: gunOptions },
@@ -1964,7 +1972,7 @@ function shellCards(weaponCtxByBlk) {
   }
   if (hasPen) {
     fields.push({ key: 'penMul', label: tt('shPenMul'), unit: '×', min: 0.1, step: 0.1, value: roundTo(curPenMul, 2), stock: '1.00×' });
-    for (const p of [...heatParams, ...apTableParams, ...demarreParams]) keys.push({ ctx: wctx, pathStr: p.pathStr, name: p.name });
+    for (const p of [...lanzParams, ...heatParams, ...apTableParams, ...demarreParams]) keys.push({ ctx: wctx, pathStr: p.pathStr, name: p.name });
   }
   if (explParams.length) {
     fields.push({ key: 'expl', label: tt('shExpl'), unit: 'kg', min: 0.001, step: 0.1, value: roundTo(curExpl, 4), stock: fmt(stkExpl, 4) });
@@ -2010,6 +2018,10 @@ function shellCards(weaponCtxByBlk) {
       if (hasPen && edited('penMul') && tNum(st.penMul) > 0) {
         const mul = tNum(st.penMul);
         let firstShown = false;
+        for (const p of lanzParams) {
+          changes.push({ ctx: wctx, pathStr: p.pathStr, name: p.name, type: p.type, value: roundTo(Number(p.value) * mul, 1), label: tt('shPenMul') + ' (APFSDS L)', silent: firstShown });
+          firstShown = true;
+        }
         for (const p of heatParams) {
           changes.push({ ctx: wctx, pathStr: p.pathStr, name: p.name, type: p.type, value: roundTo(Number(p.value) * mul, 1), label: tt('shPenMul') + ' (HEAT)', silent: firstShown });
           firstShown = true;

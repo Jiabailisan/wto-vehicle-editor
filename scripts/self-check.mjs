@@ -117,6 +117,13 @@ check('New UI feature controls & relative math parser (parseSingleVal) work safe
   // Negative literals must NEVER be misinterpreted as relative subtraction!
   assert.equal(parseSingleVal('-12', 'real', -8), -12);
   assert.equal(parseSingleVal('-5', 'int', 10), -5);
+  // Regression guard: renderGroupedBlkExplorer must NOT reference renderCommonPhysView-local vars
+  const gStart = appJs.indexOf('function renderGroupedBlkExplorer(');
+  const gEnd = appJs.indexOf('function renderAcesBlkView(', gStart);
+  assert.ok(gStart > 0 && gEnd > gStart);
+  const gBody = appJs.slice(gStart, gEnd);
+  assert.equal(gBody.includes('isSensorSwapGroup'), false, 'renderGroupedBlkExplorer leaked isSensorSwapGroup!');
+  assert.equal(gBody.includes('primaryUnitFile'), false, 'renderGroupedBlkExplorer leaked primaryUnitFile!');
 });
 
 check('GUI patch for gamemodeselect.nut is load-order-independent with official.map-selector', () => {

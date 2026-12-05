@@ -2084,43 +2084,51 @@ async function loadAcesBlk(blkPath) {
   document.getElementById('acesManualPath').value = acesCurrentBlkPath;
   document.getElementById('acesSectionsContainer').innerHTML = '<div class="section" style="text-align:center;color:var(--muted);padding:20px">正在从 aces.vromfs.bin 解码载具完整 BLK 参数...</div>';
 
-  const q = new URLSearchParams({ id: reqVehId });
-  if (acesCurrentBlkPath) q.set('path', acesCurrentBlkPath);
-  const res = await apiGet('/blk/aces?' + q.toString());
-  if (selectedId !== reqVehId) return;
-  acesInspected = res;
-  acesPage = 0;
+  try {
+    const q = new URLSearchParams({ id: reqVehId });
+    if (acesCurrentBlkPath) q.set('path', acesCurrentBlkPath);
+    const res = await apiGet('/blk/aces?' + q.toString());
+    if (selectedId !== reqVehId) return;
+    acesInspected = res;
+    acesPage = 0;
 
-  if (res.ok) {
-    acesCurrentBlkPath = res.blkPath;
-    document.getElementById('acesManualPath').value = res.blkPath;
-    document.getElementById('acesSourceBadge').textContent = (res.source === 'stock' ? (lang === 'zh' ? '原版备份 stock' : 'Stock') : (lang === 'zh' ? '当前包' : 'Active')) + ' · ' + res.params.length + (lang === 'zh' ? ' 项' : ' params');
-    const bSel = document.getElementById('acesBlockSelect');
-    bSel.innerHTML = '<option value="">' + (lang === 'zh' ? '全部数据块' : 'All Blocks') + ' (' + res.blockPaths.length + ')</option>'
-      + res.blockPaths.map((bp) => '<option value="' + esc(bp) + '">' + esc(bp || (lang === 'zh' ? '(root 根级)' : '(root)')) + '</option>').join('');
-  } else {
-    document.getElementById('acesSourceBadge').textContent = (lang === 'zh' ? '未找到: ' : 'Not found: ') + (res.error || 'unknown');
+    if (res.ok) {
+      acesCurrentBlkPath = res.blkPath;
+      document.getElementById('acesManualPath').value = res.blkPath;
+      document.getElementById('acesSourceBadge').textContent = (res.source === 'stock' ? (lang === 'zh' ? '原版备份 stock' : 'Stock') : (lang === 'zh' ? '当前包' : 'Active')) + ' · ' + res.params.length + (lang === 'zh' ? ' 项' : ' params');
+      const bSel = document.getElementById('acesBlockSelect');
+      bSel.innerHTML = '<option value="">' + (lang === 'zh' ? '全部数据块' : 'All Blocks') + ' (' + res.blockPaths.length + ')</option>'
+        + res.blockPaths.map((bp) => '<option value="' + esc(bp) + '">' + esc(bp || (lang === 'zh' ? '(root 根级)' : '(root)')) + '</option>').join('');
+    } else {
+      document.getElementById('acesSourceBadge').textContent = (lang === 'zh' ? '未找到: ' : 'Not found: ') + (res.error || 'unknown');
+    }
+    renderAcesBlkView();
+  } catch (err) {
+    document.getElementById('acesSectionsContainer').innerHTML = '<div class="section" style="text-align:center;color:#ffb4ae;padding:20px">加载/渲染 BLK 失败：' + esc(err && err.message ? err.message : String(err)) + '</div>';
   }
-  renderAcesBlkView();
 }
 
 async function loadWpcostRawBlk() {
   if (!currentDetail) return;
   const reqVehId = currentDetail.id;
   document.getElementById('wpSectionsContainer').innerHTML = '<div class="section" style="text-align:center;color:var(--muted);padding:20px">正在从 char.vromfs.bin 解码完整 wpcost.blk...</div>';
-  const res = await apiGet('/blk/wpcost?id=' + encodeURIComponent(reqVehId));
-  if (selectedId !== reqVehId) return;
-  wpInspected = res;
-  wpPage = 0;
-  if (res.ok) {
-    document.getElementById('wpSourceBadge').textContent = (res.source === 'stock' ? (lang === 'zh' ? '原版备份 stock' : 'Stock') : (lang === 'zh' ? '当前包' : 'Active')) + ' · ' + res.params.length + (lang === 'zh' ? ' 项' : ' params');
-    const bSel = document.getElementById('wpBlockSelect');
-    bSel.innerHTML = '<option value="">' + (lang === 'zh' ? '全部数据块' : 'All Blocks') + ' (' + res.blockPaths.length + ')</option>'
-      + res.blockPaths.map((bp) => '<option value="' + esc(bp) + '">' + esc(bp || (lang === 'zh' ? '(root 根级)' : '(root)')) + '</option>').join('');
-  } else {
-    document.getElementById('wpSourceBadge').textContent = (lang === 'zh' ? '读取失败: ' : 'Load failed: ') + (res.error || 'unknown');
+  try {
+    const res = await apiGet('/blk/wpcost?id=' + encodeURIComponent(reqVehId));
+    if (selectedId !== reqVehId) return;
+    wpInspected = res;
+    wpPage = 0;
+    if (res.ok) {
+      document.getElementById('wpSourceBadge').textContent = (res.source === 'stock' ? (lang === 'zh' ? '原版备份 stock' : 'Stock') : (lang === 'zh' ? '当前包' : 'Active')) + ' · ' + res.params.length + (lang === 'zh' ? ' 项' : ' params');
+      const bSel = document.getElementById('wpBlockSelect');
+      bSel.innerHTML = '<option value="">' + (lang === 'zh' ? '全部数据块' : 'All Blocks') + ' (' + res.blockPaths.length + ')</option>'
+        + res.blockPaths.map((bp) => '<option value="' + esc(bp) + '">' + esc(bp || (lang === 'zh' ? '(root 根级)' : '(root)')) + '</option>').join('');
+    } else {
+      document.getElementById('wpSourceBadge').textContent = (lang === 'zh' ? '读取失败: ' : 'Load failed: ') + (res.error || 'unknown');
+    }
+    renderWpcostRawView();
+  } catch (err) {
+    document.getElementById('wpSectionsContainer').innerHTML = '<div class="section" style="text-align:center;color:#ffb4ae;padding:20px">加载/渲染 wpcost.blk 失败：' + esc(err && err.message ? err.message : String(err)) + '</div>';
   }
-  renderWpcostRawView();
 }
 
 function renderGroupedBlkExplorer(opts) {
@@ -2341,17 +2349,6 @@ function renderGroupedBlkExplorer(opts) {
         + '<td>' + inputHtml + '<div class="stock-val mono">' + esc(t('stockValPrefix')) + esc(stockStr) + '</div></td>'
         + '<td>' + (changed ? '<button class="small danger" data-brevert="' + idx + '">' + esc(t('revert')) + '</button>' : '<span style="color:var(--muted);font-size:11px">' + esc(t('stock')) + '</span>') + '</td>'
         + '</tr>';
-    }
-    if (isSensorSwapGroup && primaryUnitFile) {
-      const isAirDomain = domain === 'aircraft' || domain === 'helicopter';
-      const hasStockCm = primaryUnitFile.params.some((p) => (p.pathStr || '').toLowerCase() === 'countermeasure' || (p.pathStr || '').toLowerCase().startsWith('countermeasure/'));
-      const hasDraftCm = [...getOrCreateAcesFileMap(primaryUnitFile.blkPath).values()].some((op) => ((op.path || [])[0] || '').toLowerCase() === 'countermeasure');
-      html += '<tr><td colspan="4" style="padding:8px 10px;background:#0e141c"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
-        + '<button class="small primary" data-caddsensor="1">' + esc(t('addSensorBtn')) + '</button>'
-        + (isAirDomain ? ('<button class="small' + (hasStockCm || hasDraftCm ? '' : ' primary') + '" data-caddcmsys="1" title="' + (lang === 'zh' ? '写入标准 MLWS+RWR 自动干扰物对抗程序块（支持自动识别红外/雷达导弹并抛射热诱与箔条）' : 'Inject standard MLWS+RWR auto-countermeasure program block (auto flare/chaff for IR/ARH/SARH/SACLOS missiles)') + '">' + esc(t('addCmSysBtn')) + (hasStockCm ? (lang === 'zh' ? ' (原版已有)' : ' (Stock)') : hasDraftCm ? (lang === 'zh' ? ' (已添加)' : ' (Added)') : '') + '</button>') : '')
-        + '<span style="font-size:11px;color:var(--muted)">'
-        + (lang === 'zh' ? '加装 MLWS 后需同时具备「干扰物对抗系统」才会自动抛射热诱/箔条。' : 'MLWS requires a Countermeasure System block to auto-release flares/chaff.')
-        + '</span></div></td></tr>';
     }
     html += '</tbody></table></details>';
   }
