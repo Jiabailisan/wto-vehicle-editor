@@ -1176,6 +1176,11 @@ function applyUiLanguage() {
   setTxt('btnDiffClose', '关闭', 'Close');
   if (typeof updatePrivateWeaponsBtn === 'function') updatePrivateWeaponsBtn();
   if (typeof updateAiIsolationBtn === 'function') updateAiIsolationBtn();
+  if (typeof updateGlobalPageButtonLabel === 'function') updateGlobalPageButtonLabel();
+  if (typeof globalPageOpen !== 'undefined' && globalPageOpen) {
+    renderGlobalFileList();
+    if (globalSelectedItem) { renderGlobalBlkView(); syncGlobalRawModeUi(); }
+  }
   setDirty(isDirty);
 }
 const pageSize = 60;
@@ -1776,8 +1781,17 @@ async function loadCommonPhysBundle() {
   if (selectedId !== reqVehId) return;
   commonBundle = res;
   tuneWpcost = wp && wp.ok ? { id: reqVehId, file: wp } : null;
-  renderCommonPhysView();
-  renderTuningView();
+  try {
+    renderCommonPhysView();
+  } catch (err) {
+    container.innerHTML = '<div class="section" style="text-align:center;color:#ffb4ae;padding:20px">常用参数渲染失败：' + esc(err && err.message ? err.message : String(err)) + '</div>';
+  }
+  try {
+    renderTuningView();
+  } catch (err) {
+    const tc = document.getElementById('tuningContainer');
+    if (tc) tc.innerHTML = '<div class="section" style="text-align:center;color:#ffb4ae;padding:20px">快速调校渲染失败：' + esc(err && err.message ? err.message : String(err)) + '</div>';
+  }
 }
 
 function renderCommonPhysView() {

@@ -1029,10 +1029,10 @@ function airEngineCard(fmCtx) {
   if (maxFuel > 0) fields.push({ key: 'fuel', label: tt('airMaxFuel'), unit: 'kg', value: fmt(maxFuel, 0), stock: fmt(tNum(tStock(fmCtx, 'Mass', 'MaxFuelMass0')), 0), step: 100, min: 10 });
   if (fields.length === 0) return null;
 
-  // Compressor power keys (for piston / turboshaft proportional scaling)
-  const compPowerParams = fmCtx.file.params.filter((p) => /^EngineType\d+\/Compressor$/i.test(p.pathStr || '') && /^(Power\d*|PowerAtCeiling\d*|PowerConstRPM\d*)$/i.test(p.name));
+  // Compressor power keys (for piston / turboshaft proportional scaling; supports both EngineType<k> and legacy Engine<k>)
+  const compPowerParams = fmCtx.file.params.filter((p) => /^Engine(?:Type)?\d+\/Compressor$/i.test(p.pathStr || '') && /^(Power\d*|PowerAtCeiling\d*|PowerConstRPM\d*)$/i.test(p.name));
   // Modern jet/turboshaft throttle-mode ConsumptionMult (the primary fuel burn control on modern aircraft)
-  const modeConsParams = fmCtx.file.params.filter((p) => /^EngineType\d+\/Main\/Mode\d+$/i.test(p.pathStr || '') && p.name === 'ConsumptionMult' && tNum(p.value) > 0);
+  const modeConsParams = fmCtx.file.params.filter((p) => /^Engine(?:Type)?\d+\/Main\/Mode\d+$/i.test(p.pathStr || '') && p.name === 'ConsumptionMult' && tNum(p.value) > 0);
   // Legacy / piston specific fuel consumption keys (FuelConsumptionOnIdle/HalfThr/FullThr/WEP)
   const FUEL_CONS_NAMES = ['FuelConsumptionOnIdle', 'FuelConsumptionOnHalfThr', 'FuelConsumptionOnFullThr', 'FuelConsumptionOnWEP'];
   const fuelConsParams = [];
@@ -1206,10 +1206,14 @@ function airEnvelopeCard(fmCtx) {
   const hasRootMne = tStock(fmCtx, '', 'VneMach') !== undefined;
   const mnePath = hasStrMne ? STR : hasRootMne ? '' : null;
   const mneName = hasStrMne ? 'MNE' : 'VneMach';
-  const critCur = tCur(fmCtx, STR, 'CritOverload');
-  const critStock = tStock(fmCtx, STR, 'CritOverload');
+  const hasStrCrit = Array.isArray(tStock(fmCtx, STR, 'CritOverload'));
+  const hasMassCrit = Array.isArray(tStock(fmCtx, 'Mass', 'WingCritOverload'));
+  const critPath = hasStrCrit ? STR : hasMassCrit ? 'Mass' : null;
+  const critName = hasStrCrit ? 'CritOverload' : 'WingCritOverload';
+  const critCur = critPath !== null ? tCur(fmCtx, critPath, critName) : undefined;
+  const critStock = critPath !== null ? tStock(fmCtx, critPath, critName) : undefined;
   const emptyMass = tNum(tCur(fmCtx, 'Mass', 'EmptyMass')) || tNum(tCur(fmCtx, 'Mass', 'Takeoff'));
-  const hasCrit = Array.isArray(critCur) && critCur.length === 2 && emptyMass > 0;
+  const hasCrit = critPath !== null && Array.isArray(critCur) && critCur.length === 2 && emptyMass > 0;
   const gearParam = fmCtx.file.params.find((p) => p.name === 'GearDestructionIndSpeed');
   const flapParams = fmCtx.file.params
     .filter((p) => /^FlapsDestructionIndSpeedP\d+$/i.test(p.name) && Array.isArray(p.value) && p.value.length === 2)
@@ -1242,7 +1246,7 @@ function airEnvelopeCard(fmCtx) {
     const posStk = Number(critStock[1]) / nPerG;
     fields.push({ key: 'posG', label: tt('airPosG'), unit: 'G', value: fmt(posG, 1), stock: fmt(posStk, 1), step: 1, min: 1 });
     fields.push({ key: 'negG', label: tt('airNegG'), unit: 'G', value: fmt(negG, 1), stock: fmt(negStk, 1), step: 1 });
-    keys.push({ ctx: fmCtx, pathStr: STR, name: 'CritOverload' });
+    keys.push({ ctx: fmCtx, pathStr: critPath, name: critName });
     stats.push([tt('airGStat'), '+' + fmt(posG, 1) + ' / ' + fmt(negG, 1) + ' G', '']);
   }
   if (gearParam) {
@@ -1284,7 +1288,7 @@ function airEnvelopeCard(fmCtx) {
       if (hasCrit && (edited('posG') || edited('negG'))) {
         const posN = edited('posG') && tNum(st.posG) > 0 ? Math.round(tNum(st.posG) * nPerG) : Number(critCur[1]);
         const negN = edited('negG') && Number.isFinite(tNum(st.negG)) ? Math.round(-Math.abs(tNum(st.negG)) * nPerG) : Number(critCur[0]);
-        changes.push({ ctx: fmCtx, pathStr: STR, name: 'CritOverload', type: 'point2', value: [negN, posN], label: 'CritOverload' });
+        changes.push({ ctx: fmCtx, pathStr: critPath, name: critName, type: 'point2', value: [negN, posN], label: critName });
       }
       if (gearParam && edited('gear') && tNum(st.gear) > 0) {
         changes.push({ ctx: fmCtx, pathStr: gearParam.pathStr, name: gearParam.name, type: 'real', value: roundTo(tNum(st.gear), 1), label: gearParam.name });
@@ -1307,10 +1311,10 @@ function airEnvelopeCard(fmCtx) {
 
 function airThermalCard(fmCtx) {
   if (!fmCtx) return null;
-  const boilParams = fmCtx.file.params.filter((p) => /^EngineType\d+\/Temperature$/i.test(p.pathStr || '') && /^(WaterBoilingTemperature|OilBoilingTemperature)$/i.test(p.name));
-  const loadTempParams = fmCtx.file.params.filter((p) => /^EngineType\d+\/Temperature\/Load\d+$/i.test(p.pathStr || '') && /^(WaterTemperature|OilTemperature)$/i.test(p.name));
-  const workParams = fmCtx.file.params.filter((p) => /^EngineType\d+\/Temperature\/Load\d+$/i.test(p.pathStr || '') && p.name === 'WorkTime');
-  const recParams = fmCtx.file.params.filter((p) => /^EngineType\d+\/Temperature\/Load\d+$/i.test(p.pathStr || '') && p.name === 'RecoverTime');
+  const boilParams = fmCtx.file.params.filter((p) => /^Engine(?:Type)?\d+\/Temperature$/i.test(p.pathStr || '') && /^(WaterBoilingTemperature|OilBoilingTemperature)$/i.test(p.name));
+  const loadTempParams = fmCtx.file.params.filter((p) => /^Engine(?:Type)?\d+\/Temperature\/Load\d+$/i.test(p.pathStr || '') && /^(WaterTemperature|OilTemperature)$/i.test(p.name));
+  const workParams = fmCtx.file.params.filter((p) => /^Engine(?:Type)?\d+\/Temperature\/Load\d+$/i.test(p.pathStr || '') && p.name === 'WorkTime');
+  const recParams = fmCtx.file.params.filter((p) => /^Engine(?:Type)?\d+\/Temperature\/Load\d+$/i.test(p.pathStr || '') && p.name === 'RecoverTime');
   if (boilParams.length === 0 && workParams.length === 0) return null;
 
   const waterBoil = boilParams.find((p) => p.name === 'WaterBoilingTemperature');
