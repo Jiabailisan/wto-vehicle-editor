@@ -253,3 +253,8 @@
     padding: 10px 12px; font-size: 12px; line-height: 1.5; tab-size: 2; white-space: pre; overflow: auto;
   }
   .raw-blk-textarea:focus { outline: none; border-color: var(--accent); }
+  /* Stacked modals: guards and confirmations must render above any other open modal; toasts above all */
+  #unsavedModal { z-index: 200; }
+  #confirmModal { z-index: 210; }
+  .toast { z-index: 300; }
+  .badge.ok { background: rgba(63,185,80,0.16); border-color: rgba(63,185,80,0.5); color: #7ee2a0; }

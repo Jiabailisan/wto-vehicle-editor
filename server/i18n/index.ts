@@ -8,6 +8,7 @@ export { HELICOPTER_COMMON_GROUPS, HELICOPTER_CONTEXT_RULES, HELICOPTER_PARAM_ME
 export { NAVAL_COMMON_GROUPS, NAVAL_CONTEXT_RULES, NAVAL_PARAM_META, NAVAL_SECTION_RULES } from "./naval.ts";
 export { WEAPON_CONTEXT_RULES, WEAPON_PARAM_META, WEAPON_SECTION_RULES } from "./weapon.ts";
 export { SENSOR_CONTEXT_RULES, SENSOR_PARAM_META, SENSOR_SECTION_RULES } from "./sensor.ts";
+export { GLOBAL_CONTEXT_RULES, GLOBAL_PARAM_META, GLOBAL_SECTION_RULES } from "./global.ts";
 
 import type { CommonGroupRule, ContextParamRule, ParamDomain, ParamMeta, SectionRule } from "./types.ts";
 import { SHARED_CONTEXT_RULES } from "./common.ts";
@@ -18,6 +19,7 @@ import { HELICOPTER_COMMON_GROUPS, HELICOPTER_CONTEXT_RULES, HELICOPTER_PARAM_ME
 import { NAVAL_COMMON_GROUPS, NAVAL_CONTEXT_RULES, NAVAL_PARAM_META, NAVAL_SECTION_RULES } from "./naval.ts";
 import { WEAPON_CONTEXT_RULES, WEAPON_PARAM_META, WEAPON_SECTION_RULES } from "./weapon.ts";
 import { SENSOR_CONTEXT_RULES, SENSOR_PARAM_META, SENSOR_SECTION_RULES } from "./sensor.ts";
+import { GLOBAL_CONTEXT_RULES, GLOBAL_PARAM_META, GLOBAL_SECTION_RULES } from "./global.ts";
 
 /** Combined L1 context-sensitive rules: domain-specific context rules first, then shared context rules. */
 export const CONTEXT_PARAM_META: readonly ContextParamRule[] = [
@@ -27,6 +29,7 @@ export const CONTEXT_PARAM_META: readonly ContextParamRule[] = [
   ...NAVAL_CONTEXT_RULES,
   ...WEAPON_CONTEXT_RULES,
   ...SENSOR_CONTEXT_RULES,
+  ...GLOBAL_CONTEXT_RULES,
   ...SHARED_CONTEXT_RULES,
 ];
 
@@ -39,6 +42,7 @@ export const DOMAIN_PARAM_META: Readonly<Record<ParamDomain, Readonly<Record<str
   naval: NAVAL_PARAM_META,
   weapon: WEAPON_PARAM_META,
   sensor: SENSOR_PARAM_META,
+  global: GLOBAL_PARAM_META,
 };
 
 export const DOMAIN_SECTION_RULES: Readonly<Record<Exclude<ParamDomain, "wpcost">, readonly SectionRule[]>> = {
@@ -48,6 +52,7 @@ export const DOMAIN_SECTION_RULES: Readonly<Record<Exclude<ParamDomain, "wpcost"
   naval: NAVAL_SECTION_RULES,
   weapon: WEAPON_SECTION_RULES,
   sensor: SENSOR_SECTION_RULES,
+  global: GLOBAL_SECTION_RULES,
 };
 
 export const COMMON_PARAM_GROUPS: Readonly<Record<"ground" | "aircraft" | "helicopter" | "naval", readonly CommonGroupRule[]>> = {

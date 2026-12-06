@@ -466,7 +466,8 @@ function mobilityCard(ctx) {
       if (edited('target') && target > 0 && Math.abs(target - topAt) >= 0.05) {
         if (st.method === 'rpm' || !hasMain) {
           if (newRpm !== rpm) notes.push(tt('rpmOverridden'));
-          newRpm = roundTo(rpm * target / topF, 1);
+          const calcRpm = roundTo(rpm * target / topF, 1);
+          newRpm = minRpm > 0 ? Math.max(minRpm + 50, calcRpm) : Math.max(100, calcRpm);
         } else {
           newMain = roundTo(main * topAt / target, 4);
         }
@@ -982,11 +983,20 @@ function fmEngineTypes(fmCtx) {
     const m = /^(EngineType\d+)\//.exec(p.pathStr || '');
     if (m) types.add(m[1]);
   }
-  const sorted = [...types].sort();
+  if (types.size === 0) {
+    for (const p of fmCtx.file.params) {
+      const m = /^(Engine\d+)\/(?:Main|Compressor|Temperature)\b/.exec(p.pathStr || '');
+      if (m) types.add(m[1]);
+    }
+  }
+  const sorted = [...types].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   // Count how many physical Engine<k> instances reference each EngineType index
   let engCount = 0;
   for (const p of fmCtx.file.params) {
     if (/^Engine\d+$/.test(p.pathStr || '') && p.name === 'Type') engCount++;
+  }
+  if (engCount === 0 && sorted.length > 0 && /^Engine\d+$/.test(sorted[0])) {
+    engCount = sorted.length;
   }
   return { types: sorted, engineCount: Math.max(1, engCount) };
 }
@@ -1201,7 +1211,9 @@ function airEnvelopeCard(fmCtx) {
   const emptyMass = tNum(tCur(fmCtx, 'Mass', 'EmptyMass')) || tNum(tCur(fmCtx, 'Mass', 'Takeoff'));
   const hasCrit = Array.isArray(critCur) && critCur.length === 2 && emptyMass > 0;
   const gearParam = fmCtx.file.params.find((p) => p.name === 'GearDestructionIndSpeed');
-  const flapParams = fmCtx.file.params.filter((p) => /^FlapsDestructionIndSpeedP\d+$/i.test(p.name) && Array.isArray(p.value) && p.value.length === 2);
+  const flapParams = fmCtx.file.params
+    .filter((p) => /^FlapsDestructionIndSpeedP\d+$/i.test(p.name) && Array.isArray(p.value) && p.value.length === 2)
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 
   const fields = [];
   const keys = [];
@@ -1633,7 +1645,15 @@ function listVehicleOrdnanceBlks() {
   if (!currentDetail) return { list: [], hasDefaultSibling: new Set() };
   const seen = new Set();
   const rawList = [];
-  for (const raw of [...(currentDetail.availableAcesBlks || []), ...draftAcesByFile.keys()]) {
+  const allCandidates = [...(currentDetail.availableAcesBlks || []), ...draftAcesByFile.keys()];
+  for (const ovMap of draftAcesByFile.values()) {
+    for (const op of ovMap.values()) {
+      if (op.name && op.name.toLowerCase() === 'blk' && typeof op.value === 'string') {
+        allCandidates.push(op.value.trim().replace(/\\/g, '/').replace(/^\/+/, ''));
+      }
+    }
+  }
+  for (const raw of allCandidates) {
     const low = String(raw || '').toLowerCase();
     if (!low.includes('/rocketguns/') || !low.endsWith('.blk')) continue;
     if (/countermeasure|flare|chaff|dummy_weapon/.test(low)) continue;
@@ -1641,6 +1661,7 @@ function listVehicleOrdnanceBlks() {
     seen.add(low);
     rawList.push(raw);
   }
+  rawList.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   const hasDefaultSibling = new Set();
   const list = [];
   for (const item of rawList) {
@@ -1826,7 +1847,7 @@ function shellCards(weaponCtxByBlk) {
   }
   const list = [...gunBlks].sort((a, b) => {
     const score = (x) => (/cannon|user_cannon|gun|mg/.test(x) ? 0 : 1);
-    return score(a) - score(b) || a.localeCompare(b);
+    return score(a) - score(b) || a.localeCompare(b, undefined, { numeric: true });
   });
   if (list.length === 0) return [];
   if (!shellSelectedGun || !list.includes(shellSelectedGun)) shellSelectedGun = list[0];
@@ -2027,7 +2048,7 @@ function shellCards(weaponCtxByBlk) {
           firstShown = true;
         }
         for (const p of apTableParams) {
-          const nextPt = [roundTo(Number(p.value[0]) * mul, 1), p.value[1]];
+          const nextPt = [roundTo(Number(p.value[0]) * mul, 1), ...p.value.slice(1)];
           changes.push({ ctx: wctx, pathStr: p.pathStr, name: p.name, type: p.type, value: nextPt, label: tt('shPenMul') + ' (' + p.name + ')', silent: firstShown });
           firstShown = true;
         }
@@ -2092,7 +2113,7 @@ function radarCards() {
   }
   const list = [...sensorSet].sort((a, b) => {
     const isAux = (x) => /ir_tracker|tgp|rwr|alr|spo|optics|laser|lds|lws|mlws|maws|auto_target_tracker/.test(x) ? 1 : 0;
-    return isAux(a) - isAux(b) || a.localeCompare(b);
+    return isAux(a) - isAux(b) || a.localeCompare(b, undefined, { numeric: true });
   });
   if (list.length === 0) return [];
   if (!radarSelectedBlk || !list.includes(radarSelectedBlk)) radarSelectedBlk = list[0];
@@ -2283,13 +2304,18 @@ function applyAllPendingTuneCards(silent) {
 let tuneCards = [];
 const tuneState = new Map();
 
-function tuneStateFor(card) {
-  if (!tuneState.has(card.id)) {
-    const st = {};
-    for (const f of card.fields) st[f.key] = f.value;
-    tuneState.set(card.id, st);
-  }
+// tuneState only stores keys the player explicitly edited; untouched fields always reflect live draft values,
+// so edits made in other tabs never turn into stale inverse writes here.
+function tuneEditsFor(card) {
+  if (!tuneState.has(card.id)) tuneState.set(card.id, {});
   return tuneState.get(card.id);
+}
+function tuneStateFor(card) {
+  const st = {};
+  for (const f of card.fields) st[f.key] = f.value;
+  const edits = tuneState.get(card.id);
+  if (edits) Object.assign(st, edits);
+  return st;
 }
 
 function effectiveTuneChanges(changes) {
@@ -2441,11 +2467,12 @@ function renderTuningView() {
       if (key === 'shGun' && card.onSelectShellGun) { card.onSelectShellGun(el.value); return; }
       if (key === 'shGroup' && card.onSelectShellGroup) { card.onSelectShellGroup(el.value); return; }
       if (key === 'rdBlk' && card.onSelectRadar) { card.onSelectRadar(el.value); return; }
-      tuneStateFor(card)[key] = el.type === 'checkbox' ? el.checked : el.value;
+      tuneEditsFor(card)[key] = el.type === 'checkbox' ? el.checked : el.value;
       const pv = tunePreviewHtml(card);
       container.querySelector('[data-tpv="' + ci + '"]').innerHTML = pv.html;
       container.querySelector('[data-tapply="' + ci + '"]').disabled = pv.count === 0;
       updateApplyAllBtn();
+      if (typeof syncDirtyPill === 'function') syncDirtyPill();
     };
     el.addEventListener('input', onEdit);
     el.addEventListener('change', onEdit);

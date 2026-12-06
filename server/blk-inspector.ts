@@ -347,9 +347,9 @@ export class VehicleBlkInspector {
       if (l.includes('/containers/') || l.includes('/equipment/')) return 40;
       return 10; // cannons, tank guns, naval guns first
     };
-    discoveredWeapons.sort((a, b) => weaponRank(a) - weaponRank(b) || a.localeCompare(b));
-    discoveredPresets.sort((a, b) => a.localeCompare(b));
-    discoveredSensors.sort((a, b) => a.localeCompare(b));
+    discoveredWeapons.sort((a, b) => weaponRank(a) - weaponRank(b) || a.localeCompare(b, undefined, { numeric: true }));
+    discoveredPresets.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    discoveredSensors.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
     found.push(...discoveredWeapons, ...discoveredPresets, ...discoveredSensors);
     this.#vehicleBlksCache.set(idLower, found);
 
@@ -424,7 +424,7 @@ export class VehicleBlkInspector {
       const result: InspectedBlkResult = {
         ok: true,
         pack: 'aces.vromfs.bin',
-        blkPath: pack.lowerToActual.get(blkPath.toLowerCase()) ?? blkPath,
+        blkPath: pack.lowerToActual.get(cacheKey) ?? blkPath,
         source: pack.source,
         blockPaths,
         params,
@@ -497,6 +497,23 @@ export class VehicleBlkInspector {
     }
     this.#sensorCatalogCache = items;
     return items;
+  }
+
+  /**
+   * List all global projectile-type preset BLKs (`gamedata/damage_model/projectile_types/*.blk`).
+   */
+  listProjectileTypeBlks(): readonly string[] {
+    const pack = this.#getPack('aces.vromfs.bin');
+    if (!pack) return [];
+    const out: string[] = [];
+    for (const p of pack.allPaths) {
+      const l = p.toLowerCase();
+      if (l.startsWith('gamedata/damage_model/projectile_types/') && l.endsWith('.blk')) {
+        out.push(p);
+      }
+    }
+    out.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    return out;
   }
 
   /**
@@ -674,8 +691,66 @@ export class VehicleBlkInspector {
   readStockAcesBlkRawText(
     blkPath: string,
   ): { ok: true; blkPath: string; source: 'stock' | 'active'; text: string; isOriginalText: boolean } | { ok: false; error: string } {
-    const pack = this.#getPack('aces.vromfs.bin');
-    if (!pack) return { ok: false, error: 'ACES_PACK_NOT_FOUND' };
+    return this.readStockPackBlkRawText('aces.vromfs.bin', blkPath);
+  }
+
+  hasPackBlk(packName: 'aces.vromfs.bin' | 'char.vromfs.bin', blkPath: string): boolean | undefined {
+    const pack = this.#getPack(packName);
+    if (!pack) return undefined;
+    return pack.lowerToActual.has(blkPath.trim().replaceAll('\\', '/').replace(/^\/+/, '').toLowerCase());
+  }
+
+  readStockPackBlkTree(packName: 'aces.vromfs.bin' | 'char.vromfs.bin', blkPath: string): BlkBlock | undefined {
+    const pack = this.#getPack(packName);
+    if (!pack) return undefined;
+    try {
+      const root = this.#readBlkFromPack(pack, blkPath.trim().replaceAll('\\', '/').replace(/^\/+/, ''));
+      return root ? cloneBlock(root) : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  inspectPackBlk(packName: 'aces.vromfs.bin' | 'char.vromfs.bin', blkPath: string): InspectedBlkResult {
+    if (packName === 'aces.vromfs.bin') return this.inspectAcesBlk(blkPath);
+    const pack = this.#getPack(packName);
+    if (!pack) {
+      return { ok: false, pack: packName, blkPath, source: 'active', blockPaths: [], params: [], error: 'CHAR_PACK_NOT_FOUND' };
+    }
+    const normalized = blkPath.trim().replaceAll('\\', '/').replace(/^\/+/, '');
+    try {
+      const root = this.#readBlkFromPack(pack, normalized);
+      if (!root) {
+        return { ok: false, pack: packName, blkPath: normalized, source: pack.source, blockPaths: [], params: [], error: 'BLK_NOT_FOUND_IN_PACK' };
+      }
+      const { params, blockPaths } = flattenBlkBlock(root);
+      return {
+        ok: true,
+        pack: packName,
+        blkPath: pack.lowerToActual.get(normalized.toLowerCase()) ?? normalized,
+        source: pack.source,
+        blockPaths,
+        params,
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        pack: packName,
+        blkPath: normalized,
+        source: pack.source,
+        blockPaths: [],
+        params: [],
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
+  }
+
+  readStockPackBlkRawText(
+    packName: 'aces.vromfs.bin' | 'char.vromfs.bin',
+    blkPath: string,
+  ): { ok: true; blkPath: string; source: 'stock' | 'active'; text: string; isOriginalText: boolean } | { ok: false; error: string } {
+    const pack = this.#getPack(packName);
+    if (!pack) return { ok: false, error: packName === 'aces.vromfs.bin' ? 'ACES_PACK_NOT_FOUND' : 'CHAR_PACK_NOT_FOUND' };
     const normalized = blkPath.trim().replaceAll('\\', '/').replace(/^\/+/, '');
     const actual = pack.lowerToActual.get(normalized.toLowerCase());
     if (!actual) return { ok: false, error: 'BLK_NOT_FOUND' };

@@ -1,4 +1,4 @@
-export type ParamDomain = 'wpcost' | 'ground' | 'aircraft' | 'helicopter' | 'naval' | 'weapon' | 'sensor';
+export type ParamDomain = 'wpcost' | 'ground' | 'aircraft' | 'helicopter' | 'naval' | 'weapon' | 'sensor' | 'global';
 
 export interface ParamMeta {
   readonly zh: string;

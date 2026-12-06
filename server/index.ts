@@ -229,10 +229,69 @@ interface VehicleEditorSettings {
   excludeModifiedFromAi: boolean;
 }
 
+type GlobalPackName = 'aces.vromfs.bin' | 'char.vromfs.bin';
+
+interface StoredGlobalOverride {
+  pack: GlobalPackName;
+  path: string;
+  ops: GenericBlkOpSpec[];
+  rawText?: string;
+}
+
+interface GlobalBlkCatalogItem {
+  readonly pack: GlobalPackName;
+  readonly path: string;
+  readonly category: 'damage_model' | 'world_physics' | 'global_economy' | 'projectile_types';
+  readonly titleZh: string;
+  readonly titleEn: string;
+  readonly descZh: string;
+  readonly descEn: string;
+}
+
+const GLOBAL_BLK_CATALOG: readonly GlobalBlkCatalogItem[] = [
+  // Category 1: Damage Model & Ballistics (aces.vromfs.bin)
+  { pack: 'aces.vromfs.bin', path: 'gamedata/damage_model/explosive.blk', category: 'damage_model', titleZh: '炸药当量、超压与破片曲线', titleEn: 'Explosives, Overpressure & Shatters', descZh: '122 种炸药 TNT 当量、空气/水下爆炸溅射与超压曲线、6 类破片曲线、核弹当量', descEn: '122 explosive TNT equivalents, splash/overpressure curves, shatter presets, nuclear yields' },
+  { pack: 'aces.vromfs.bin', path: 'gamedata/damage_model/damage_system.blk', category: 'damage_model', titleZh: '全局毁伤系统总控', titleEn: 'Global Damage System', descZh: '起火概率、殉爆机制、进水与乘员击杀判定规则', descEn: 'Fire chances, ammo detonation rules, flooding and crew kill thresholds' },
+  { pack: 'aces.vromfs.bin', path: 'gamedata/damage_model/armor_classes.blk', category: 'damage_model', titleZh: '装甲材质等效系数', titleEn: 'Armor Class Modifiers', descZh: '均质钢、铸造钢、复合装甲、ERA 反应装甲、铝、橡胶等防护等效倍率', descEn: 'RHA, CHA, composite, ERA, aluminum and rubber armor quality multipliers' },
+  { pack: 'aces.vromfs.bin', path: 'gamedata/damage_model/secondary_shatter_presets.blk', category: 'damage_model', titleZh: '击穿后效破片锥预设', titleEn: 'Secondary Spall Presets', descZh: '穿甲后车内二次破片数量、散布锥角、穿深与伤害预设', descEn: 'Post-penetration internal spall cone count, angles, penetration and damage' },
+  { pack: 'aces.vromfs.bin', path: 'gamedata/damage_model/ricochet.blk', category: 'damage_model', titleZh: '装甲跳弹角度与概率', titleEn: 'Armor Ricochet Curves', descZh: '各类弹种（AP/APCBC/APDS/APFSDS/HEAT/HE）对装甲的跳弹角度与概率曲线', descEn: 'Ricochet angles and probabilities per shell class against armor' },
+  { pack: 'aces.vromfs.bin', path: 'gamedata/damage_model/ricochet_of_ground.blk', category: 'damage_model', titleZh: '地面跳弹曲线', titleEn: 'Ground Ricochet Curves', descZh: '炮弹/航弹命中地面时的跳弹角度与概率', descEn: 'Shell and bomb ricochet curves on ground impact' },
+  { pack: 'aces.vromfs.bin', path: 'gamedata/damage_model/ricochet_of_water.blk', category: 'damage_model', titleZh: '水面跳弹曲线', titleEn: 'Water Ricochet Curves', descZh: '炮弹/航弹命中水面时的打水漂跳弹参数', descEn: 'Shell and bomb skip-bombing ricochet curves on water' },
+  { pack: 'aces.vromfs.bin', path: 'gamedata/damage_model/slope_effect.blk', category: 'damage_model', titleZh: '转正与斜甲等效曲线', titleEn: 'Slope Effect & Normalization', descZh: '各类弹种命中倾斜装甲时的穿深衰减与转正倍率曲线', descEn: 'Sloped armor effective thickness modifiers per projectile class' },
+  { pack: 'aces.vromfs.bin', path: 'gamedata/damage_model/projectile.blk', category: 'damage_model', titleZh: '弹丸默认物理与引信', titleEn: 'Projectile Defaults', descZh: '全游弹丸通用的默认飞行阻力、引信与毁伤基础参数', descEn: 'Default projectile physics, fuze and damage fallbacks' },
+  { pack: 'aces.vromfs.bin', path: 'gamedata/damage_model/bomb.blk', category: 'damage_model', titleZh: '航弹默认物理与毁伤', titleEn: 'Bomb Defaults', descZh: '全游航空炸弹通用的默认爆炸、破片与引信基础参数', descEn: 'Default aerial bomb physics, blast and fuze fallbacks' },
+  { pack: 'aces.vromfs.bin', path: 'gamedata/damage_model/damage_types.blk', category: 'damage_model', titleZh: '毁伤类型基础定义', titleEn: 'Damage Type Definitions', descZh: '动能、破片、聚能射流、起火、超压等毁伤类型的基础规则', descEn: 'Base definitions for kinetic, shatter, cumulative, fire and pressure damage' },
+  // Category 2: World Physics & Battlefield Rules (aces.vromfs.bin)
+  { pack: 'aces.vromfs.bin', path: 'config/gameparams.blk', category: 'world_physics', titleZh: '全游核心战斗参数总表', titleEn: 'Core Game Parameters', descZh: '维修时间、灭火、补员、炮管/履带损毁、探测、烟雾、G 力昏迷与浮力阻力', descEn: 'Repair, FPE, crew replenishment, barrel/track damage, spotting, G-LOC and buoyancy' },
+  { pack: 'aces.vromfs.bin', path: 'config/fireparams.blk', category: 'world_physics', titleZh: '起火蔓延与灭火曲线', titleEn: 'Fire & Extinguish Parameters', descZh: '着火扣血速率、不可熄灭时长、气流灭火风速与烧毁时间', descEn: 'Fire burn rates, non-extinguish duration and airstream extinguish speeds' },
+  { pack: 'aces.vromfs.bin', path: 'config/damagemodel.blk', category: 'world_physics', titleZh: '通用部件毁伤规则', titleEn: 'Common DM Rules', descZh: '引擎、油箱、弹药架、乘员等通用部件的毁伤判定参数', descEn: 'Common damage model rules for engine, fuel, ammo and crew modules' },
+  { pack: 'aces.vromfs.bin', path: 'config/damagemodelparts.blk', category: 'world_physics', titleZh: '通用部件血量与阈值', titleEn: 'Common DM Part HP', descZh: '各类载具部件的最小/最大血量、单位面积血量与维修血量阈值', descEn: 'Default min/max HP, HP per area and repair thresholds for DM parts' },
+  { pack: 'aces.vromfs.bin', path: 'config/car_common.blk', category: 'world_physics', titleZh: '陆战车辆通用底盘参数', titleEn: 'Ground Chassis Common', descZh: '陆战车辆通用悬挂、离合器、制动与转向基础参数', descEn: 'Shared ground vehicle suspension, clutch, braking and steering defaults' },
+  { pack: 'aces.vromfs.bin', path: 'config/car_params.blk', category: 'world_physics', titleZh: '陆战车辆行驶与阻力', titleEn: 'Ground Driving Params', descZh: '陆战车辆行驶速度衰减、坡度与阻力通用参数', descEn: 'Ground vehicle movement, slope and drag parameters' },
+  { pack: 'aces.vromfs.bin', path: 'config/tires.blk', category: 'world_physics', titleZh: '轮式载具轮胎附着', titleEn: 'Wheel & Tire Friction', descZh: '各类轮胎在公路/泥地/雪地/沙地上的附着与滚阻系数', descEn: 'Tire grip and rolling resistance across terrain materials' },
+  { pack: 'aces.vromfs.bin', path: 'config/physmat.blk', category: 'world_physics', titleZh: '地面物理材质摩擦阻力', titleEn: 'Terrain Physics Materials', descZh: '草地、雪地、沙地、泥沼、公路等地形的滚动阻力与抓地倍率', descEn: 'Rolling friction and grip multipliers for terrain surfaces' },
+  { pack: 'aces.vromfs.bin', path: 'gamedata/flightmodels/dm/materials.blk', category: 'world_physics', titleZh: '空战机身通用材质强度', titleEn: 'Aircraft DM Materials', descZh: '飞机蒙皮、翼梁、木材、铝合金、钛合金等通用结构强度与抗火系数', descEn: 'Aircraft airframe material strength, armor quality and fire resistance' },
+  { pack: 'aces.vromfs.bin', path: 'gamedata/flightmodels/dm/overheat.blk', category: 'world_physics', titleZh: '空战发动机过热曲线', titleEn: 'Engine Overheat Curves', descZh: '常规发动机水温/油温过热阈值与损毁时间曲线', descEn: 'Standard aircraft engine overheat thresholds and damage timers' },
+  { pack: 'aces.vromfs.bin', path: 'gamedata/flightmodels/dm/overheat_supersonic.blk', category: 'world_physics', titleZh: '超音速气动过热曲线', titleEn: 'Supersonic Overheat Curves', descZh: '超音速飞行时的气动加热与发动机过热曲线', descEn: 'Supersonic aerodynamic heating and engine overheat curves' },
+  { pack: 'aces.vromfs.bin', path: 'config/gameplay.blk', category: 'world_physics', titleZh: '战场核心玩法规则', titleEn: 'Core Gameplay Rules', descZh: '局内占点、重生、雷达/光学/侦察与玩法通用参数', descEn: 'Match capture, respawn, spotting and core gameplay parameters' },
+  { pack: 'aces.vromfs.bin', path: 'config/explmat.blk', category: 'world_physics', titleZh: '爆炸材质反馈表', titleEn: 'Explosion Material Table', descZh: '不同表面材质命中爆炸时的反馈与衰减定义', descEn: 'Surface material explosion interaction definitions' },
+  { pack: 'aces.vromfs.bin', path: 'config/statuseffectparams.blk', category: 'world_physics', titleZh: '状态效果与异常参数', titleEn: 'Status Effect Parameters', descZh: '震荡、眩晕、视野受限等战场状态效果参数', descEn: 'Battlefield status effect timers and intensity parameters' },
+  // Category 3: Global Economy, Crew Skills & Research (char.vromfs.bin)
+  { pack: 'char.vromfs.bin', path: 'config/crew_skills.blk', category: 'global_economy', titleZh: '乘员组技能上限与倍率', titleEn: 'Crew Skills & Bonuses', descZh: '全兵种乘员技能等级上限与装填/生命/视野/维修/过载耐受加成曲线', descEn: 'Crew skill caps and bonus curves for reload, vitality, vision, repair and G-tolerance' },
+  { pack: 'char.vromfs.bin', path: 'config/warpoints.blk', category: 'global_economy', titleZh: '局内行为基础奖励系数', titleEn: 'Battle Action Rewards', descZh: '击杀、助攻、占点、炸战区、命中、胜负等局内基础银狮/研发奖励系数', descEn: 'Base SL/RP reward multipliers for kills, assists, caps, bombing and victory' },
+  { pack: 'char.vromfs.bin', path: 'config/modifications.blk', category: 'global_economy', titleZh: '全局改装件模板效果', titleEn: 'Global Modification Templates', descZh: '补件、灭火器、发动机/炮管/夜视/热成像等改装件的通用效果与维修费系数', descEn: 'Shared modification template bonuses, requirements and repair cost adders' },
+  { pack: 'char.vromfs.bin', path: 'config/rank.blk', category: 'global_economy', titleZh: '研发惩罚与大等级门槛', titleEn: 'Rank & Research Penalties', descZh: '跨级研发效率惩罚表与各大等级解锁所需载具数量', descEn: 'Cross-rank research efficiency penalties and rank unlock requirements' },
+  { pack: 'char.vromfs.bin', path: 'config/pve_awards.blk', category: 'global_economy', titleZh: '守卫/PVE 奖励参数', titleEn: 'PVE Awards Config', descZh: 'PVE 守卫模式波次与结算银狮/研发奖励系数', descEn: 'PVE wave and completion reward multipliers' },
+  { pack: 'char.vromfs.bin', path: 'config/flightmodels.blk', category: 'global_economy', titleZh: '空战全局气动/难度系数', titleEn: 'Global Flightmodel Settings', descZh: '街机/历史/全真模式下的全局飞行模型与控制辅助参数', descEn: 'Global flightmodel difficulty and instructor modifiers' },
+  { pack: 'char.vromfs.bin', path: 'config/bots.blk', category: 'global_economy', titleZh: 'AI 机器人全局配置', titleEn: 'Global AI Bot Config', descZh: 'AI 机器人难度、命名与通用行为配置', descEn: 'Global AI bot naming and behavior parameters' },
+  { pack: 'char.vromfs.bin', path: 'config/game_settings.blk', category: 'global_economy', titleZh: '全局游戏杂项设置', titleEn: 'Global Game Settings', descZh: '全局客户端/匹配相关的杂项开关与参数', descEn: 'Miscellaneous global game settings and flags' },
+];
+
 interface VehicleEditorProfile {
   name: string;
   updatedAt: string;
   vehicles: Record<string, StoredVehicleOverrides>;
+  globals?: Record<string, StoredGlobalOverride>;
 }
 
 interface VehicleEditorStore {
@@ -241,6 +300,7 @@ interface VehicleEditorStore {
   profiles: Record<string, VehicleEditorProfile>;
   settings: VehicleEditorSettings;
   vehicles: Record<string, StoredVehicleOverrides>;
+  globals: Record<string, StoredGlobalOverride>;
   baselines: Record<string, Record<string, number>>;
 }
 
@@ -472,16 +532,56 @@ function createEmptyStore(): VehicleEditorStore {
     version: 1,
     activeProfile: 'default',
     profiles: {
-      default: { name: '默认方案 / Default', updatedAt: new Date().toISOString(), vehicles: {} },
+      default: { name: '默认方案 / Default', updatedAt: new Date().toISOString(), vehicles: {}, globals: {} },
     },
     settings: { privateWeapons: true, excludeModifiedFromAi: true },
     vehicles: {},
+    globals: {},
     baselines: {},
   };
 }
 
 function cloneVehiclesRecord(src: Record<string, StoredVehicleOverrides>): Record<string, StoredVehicleOverrides> {
   return JSON.parse(JSON.stringify(src)) as Record<string, StoredVehicleOverrides>;
+}
+
+function cloneGlobalsRecord(src: Record<string, StoredGlobalOverride> | undefined): Record<string, StoredGlobalOverride> {
+  return src ? (JSON.parse(JSON.stringify(src)) as Record<string, StoredGlobalOverride>) : {};
+}
+
+function globalOverrideKey(pack: GlobalPackName, blkPath: string): string {
+  return `${pack}::${blkPath.trim().replaceAll('\\', '/').replace(/^\/+/, '').toLowerCase()}`;
+}
+
+function sanitizeGlobalPack(raw: unknown): GlobalPackName | undefined {
+  if (raw === 'aces.vromfs.bin' || raw === 'char.vromfs.bin') return raw;
+  return undefined;
+}
+
+function sanitizeGlobalBlkPath(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const cleaned = raw.trim().replaceAll('\\', '/').replace(/^\/+/, '').toLowerCase();
+  if (!cleaned || cleaned.includes('..') || !cleaned.endsWith('.blk')) return undefined;
+  if (!/^[a-z0-9_./-]+$/.test(cleaned)) return undefined;
+  if (cleaned === 'config/wpcost.blk' || cleaned === 'config/unittags.blk' || cleaned === 'config/shop.blk') return undefined;
+  return cleaned;
+}
+
+function sanitizeGlobalsRecord(raw: unknown): Record<string, StoredGlobalOverride> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<string, StoredGlobalOverride> = {};
+  for (const [, val] of Object.entries(raw as Record<string, unknown>)) {
+    if (!val || typeof val !== 'object' || Array.isArray(val)) continue;
+    const rec = val as Record<string, unknown>;
+    const pack = sanitizeGlobalPack(rec.pack);
+    const path = sanitizeGlobalBlkPath(rec.path);
+    if (!pack || !path) continue;
+    const ops = sanitizeGenericBlkOps(rec.ops);
+    const rawText = typeof rec.rawText === 'string' && rec.rawText.length > 0 ? rec.rawText : undefined;
+    if (ops.length === 0 && !rawText) continue;
+    out[globalOverrideKey(pack, path)] = { pack, path, ops, ...(rawText ? { rawText } : {}) };
+  }
+  return out;
 }
 
 function mrankToBrNumber(mrank: number): number {
@@ -665,6 +765,19 @@ function hasAnyVehicleOverride(entry: StoredVehicleOverrides | undefined): boole
     || (entry.acesRawTexts !== undefined && Object.keys(entry.acesRawTexts).length > 0);
 }
 
+function extractWpcostFieldsFromRawOps(rawOps: readonly GenericBlkOpSpec[] | undefined): Record<string, number> {
+  if (!rawOps || rawOps.length === 0) return {};
+  const out: Record<string, number> = {};
+  for (const op of rawOps) {
+    if (op.path.length !== 0 || op.repeated) continue;
+    if (!WPCOST_FIELD_NAME_SET.has(op.name)) continue;
+    if (typeof op.value === 'number' && Number.isFinite(op.value)) {
+      out[op.name] = op.value;
+    }
+  }
+  return sanitizeWpcostOverrides(out);
+}
+
 function extractWpcostFieldsFromRawText(rawText: string | undefined): Record<string, number> {
   if (!rawText) return {};
   try {
@@ -712,6 +825,7 @@ function readStore(storage: ServerModContextView['storage']): VehicleEditorStore
       if (cleaned) store.vehicles[vehId] = cleaned;
     }
   }
+  store.globals = sanitizeGlobalsRecord(obj.globals);
 
   if (obj.baselines && typeof obj.baselines === 'object' && !Array.isArray(obj.baselines)) {
     for (const [vehId, entry] of Object.entries(obj.baselines as Record<string, unknown>)) {
@@ -747,7 +861,8 @@ function readStore(storage: ServerModContextView['storage']): VehicleEditorStore
           if (cleaned) profVehicles[vehId] = cleaned;
         }
       }
-      nextProfiles[pid] = { name, updatedAt, vehicles: profVehicles };
+      const profGlobals = sanitizeGlobalsRecord(pr.globals);
+      nextProfiles[pid] = { name, updatedAt, vehicles: profVehicles, globals: profGlobals };
     }
     if (Object.keys(nextProfiles).length > 0) {
       store.profiles = nextProfiles;
@@ -756,15 +871,31 @@ function readStore(storage: ServerModContextView['storage']): VehicleEditorStore
         : Object.keys(nextProfiles)[0]!;
       store.activeProfile = activeId;
       store.profiles[activeId]!.vehicles = cloneVehiclesRecord(store.vehicles);
+      store.profiles[activeId]!.globals = cloneGlobalsRecord(store.globals);
     }
   } else {
     store.profiles.default!.vehicles = cloneVehiclesRecord(store.vehicles);
+    store.profiles.default!.globals = cloneGlobalsRecord(store.globals);
   }
 
   return store;
 }
 
 function writeFileAtomicIfChanged(filePath: string, content: string): void {
+  // On case-insensitive filesystems (Windows NTFS), remove any existing mixed-case file so VROMFS
+  // always sees the exact lowercase filename required by putFile().
+  const dir = dirname(filePath);
+  const base = basename(filePath);
+  if (existsSync(dir)) {
+    try {
+      const sameCi = readdirSync(dir).find((e) => e.toLowerCase() === base.toLowerCase());
+      if (sameCi && sameCi !== base) {
+        rmSync(join(dir, sameCi), { force: true });
+      }
+    } catch {
+      // Ignore directory scan failure
+    }
+  }
   if (existsSync(filePath)) {
     try {
       if (readFileSync(filePath, 'utf8') === content) return;
@@ -1381,11 +1512,17 @@ function syncClientBlkPatches(
         }
       }
 
-      // Pass 2b: Clone any container BLKs that either were edited directly OR hold privately cloned child weapons
+      // Pass 2b: Clone any container BLKs that either were edited directly (table or raw) OR hold privately cloned child weapons
       const containersToClone = new Set<string>(containerChildRedirects.keys());
       for (const patch of entry.aces) {
         const low = patch.targetBlk.toLowerCase();
         if (low.startsWith('gamedata/weapons/') && low.includes('/containers/') && patch.ops.length > 0) {
+          containersToClone.add(low);
+        }
+      }
+      for (const rawKey of Object.keys(entry.acesRawTexts ?? {})) {
+        const low = rawKey.toLowerCase();
+        if (low.startsWith('gamedata/weapons/') && low.includes('/containers/')) {
           containersToClone.add(low);
         }
       }
@@ -1405,13 +1542,17 @@ function syncClientBlkPatches(
             totalHostRefs += combinedRefs.length;
           }
         }
-        const cTree = totalHostRefs > 0 ? inspector.readStockAcesBlkTree(cLower) : undefined;
+        const rawContainerText = entry.acesRawTexts?.[cLower];
+        const cTree = totalHostRefs > 0
+          ? (rawContainerText ? (() => { try { return parseBlkText(rawContainerText); } catch { return inspector.readStockAcesBlkTree(cLower); } })() : inspector.readStockAcesBlkTree(cLower))
+          : undefined;
         const explicitOps = explicitOpsByWeapon.get(cLower) ?? [];
+        const childRedirs = containerChildRedirects.get(cLower) ?? [];
         if (totalHostRefs > 0 && cTree) {
           for (const op of explicitOps) {
             applyGenericOpToBlkTree(cTree, op);
           }
-          for (const redir of containerChildRedirects.get(cLower) ?? []) {
+          for (const redir of childRedirs) {
             for (const refPath of redir.refs) {
               applyGenericOpToBlkTree(cTree, {
                 path: refPath,
@@ -1429,7 +1570,14 @@ function syncClientBlkPatches(
           const privateContainerDiskRel = privateContainerRel.toLowerCase();
           desiredPrivateRelPaths.add(`${safeVeh}/${relAfterWeapons}`.toLowerCase());
           const absPrivateContainerPath = join(acesRoot, ...privateContainerDiskRel.split('/'));
-          writeFileAtomicIfChangedBinary(absPrivateContainerPath, encodeBlk(cTree));
+          if (rawContainerText && explicitOps.length === 0 && childRedirs.length === 0) {
+            writeFileAtomicIfChanged(absPrivateContainerPath, rawContainerText);
+          } else {
+            writeFileAtomicIfChangedBinary(absPrivateContainerPath, encodeBlk(cTree));
+          }
+          if (rawContainerText) {
+            privatelyHandledRawWeapons.add(`${vehId}::${cLower}`);
+          }
 
           for (const { hostLower, refs } of refsByHost) {
             for (const refPath of refs) {
@@ -1662,6 +1810,18 @@ function syncClientBlkPatches(
       rawBlkTextsByTarget.set(key, rawText);
     }
   }
+  // Merge global aces.vromfs.bin overrides (rawText verbatim + structured ops overlay)
+  for (const gEntry of Object.values(store.globals ?? {})) {
+    if (gEntry.pack !== 'aces.vromfs.bin') continue;
+    const key = gEntry.path.toLowerCase();
+    if (inspector.hasPackBlk('aces.vromfs.bin', key) === false) continue;
+    if (typeof gEntry.rawText === 'string' && gEntry.rawText.length > 0) {
+      rawBlkTextsByTarget.set(key, gEntry.rawText);
+    }
+    for (const op of gEntry.ops) {
+      pushOp(key, op);
+    }
+  }
   for (const [targetBlk, rawText] of rawBlkTextsByTarget) {
     desiredRawBlkRelPaths.add(targetBlk);
     const absPath = join(acesRoot, ...targetBlk.split('/'));
@@ -1727,12 +1887,56 @@ function syncClientBlkPatches(
       // Ignore cleanup failure
     }
   }
+  // 4. Global char.vromfs.bin overrides (verbatim .blk and/or .patch.jsonc, strictly preserving wpcost/unittags)
+  const charRoot = join(modDir, 'client', 'packs', 'char.vromfs.bin');
+  const desiredCharPatches = new Set<string>(['config/wpcost.blk.patch.jsonc']);
+  if (aiCloneOps.length > 0) desiredCharPatches.add('config/unittags.blk.patch.jsonc');
+  const desiredCharRawBlks = new Set<string>();
+  let globalCharFiles = 0;
+
+  for (const gEntry of Object.values(store.globals ?? {})) {
+    if (gEntry.pack !== 'char.vromfs.bin') continue;
+    const key = gEntry.path.toLowerCase();
+    if (inspector.hasPackBlk('char.vromfs.bin', key) === false) continue;
+    let touched = false;
+    if (typeof gEntry.rawText === 'string' && gEntry.rawText.length > 0) {
+      desiredCharRawBlks.add(key);
+      writeFileAtomicIfChanged(join(charRoot, ...key.split('/')), gEntry.rawText);
+      touched = true;
+    }
+    if (gEntry.ops.length > 0) {
+      let baseTree = inspector.readStockPackBlkTree('char.vromfs.bin', key);
+      if (gEntry.rawText) {
+        try { baseTree = parseBlkText(gEntry.rawText); } catch { /* fallback stock */ }
+      }
+      const ops = preparePatchOpsForBlkTree(baseTree, gEntry.ops);
+      if (ops.length > 0) {
+        const relPatch = `${key}.patch.jsonc`;
+        desiredCharPatches.add(relPatch);
+        writeFileAtomicIfChanged(join(charRoot, ...relPatch.split('/')), `${JSON.stringify({ ops }, null, 2)}\n`);
+        touched = true;
+      }
+    }
+    if (touched) globalCharFiles++;
+  }
+  for (const relPath of collectPatchFilesRecursive(charRoot)) {
+    if (!desiredCharPatches.has(relPath.toLowerCase())) {
+      try { rmSync(join(charRoot, ...relPath.split('/')), { force: true }); } catch { /* ignore */ }
+    }
+  }
+  for (const relPath of collectFilesWithSuffixRecursive(charRoot, '.blk')) {
+    if (!desiredCharRawBlks.has(relPath.toLowerCase())) {
+      try { rmSync(join(charRoot, ...relPath.split('/')), { force: true }); } catch { /* ignore */ }
+    }
+  }
+  pruneEmptyDirs(charRoot, charRoot);
+
   pruneEmptyDirs(privateWeaponsRoot, acesRoot);
   pruneEmptyDirs(acesRoot, acesRoot);
 
   return {
     wpcostOps: finalWpcostOps.length,
-    acesFiles: desiredRelPaths.size + desiredRawBlkRelPaths.size,
+    acesFiles: desiredRelPaths.size + desiredRawBlkRelPaths.size + globalCharFiles,
     privateWeapons: desiredPrivateRelPaths.size,
     aiClones: aiClonedVehicleIds.length,
   };
@@ -2062,15 +2266,17 @@ export default {
       const base = getBaselineValues(item);
       const entry = store.vehicles[item.id];
       if (!entry) return base;
-      const fromRaw = entry.wpcostRawText ? extractWpcostFieldsFromRawText(entry.wpcostRawText) : undefined;
-      return { ...base, ...(fromRaw ?? {}), ...entry.wpcost };
+      const fromRawText = entry.wpcostRawText ? extractWpcostFieldsFromRawText(entry.wpcostRawText) : undefined;
+      const fromRawOps = extractWpcostFieldsFromRawOps(entry.wpcostRaw);
+      return { ...base, ...(fromRawText ?? {}), ...entry.wpcost, ...fromRawOps };
     };
 
     const persistAndSync = (): { readonly wpcostOps: number; readonly acesFiles: number; readonly privateWeapons: number; readonly aiClones: number } => {
       if (!store.profiles[store.activeProfile]) {
-        store.profiles[store.activeProfile] = { name: store.activeProfile, updatedAt: new Date().toISOString(), vehicles: {} };
+        store.profiles[store.activeProfile] = { name: store.activeProfile, updatedAt: new Date().toISOString(), vehicles: {}, globals: {} };
       }
       store.profiles[store.activeProfile]!.vehicles = cloneVehiclesRecord(store.vehicles);
+      store.profiles[store.activeProfile]!.globals = cloneGlobalsRecord(store.globals);
       store.profiles[store.activeProfile]!.updatedAt = new Date().toISOString();
       ctx.storage.shared().write(store);
       const validIds = new Set(indexedById.keys());
@@ -2097,6 +2303,7 @@ export default {
         const merged = {
           ...(entry.wpcostRawText ? extractWpcostFieldsFromRawText(entry.wpcostRawText) : {}),
           ...entry.wpcost,
+          ...extractWpcostFieldsFromRawOps(entry.wpcostRaw),
         };
         if (Object.keys(merged).length === 0) continue;
         applyOverridesToCatalogueEntry(veh, merged);
@@ -2150,10 +2357,11 @@ export default {
               const isTankMode = Boolean(outcome.launch.useTankBots);
               const brOutOfWindowIds = new Set<string>();
               for (const [vehId, ov] of Object.entries(store.vehicles)) {
-                const wp = ov.wpcostRawText
-                  ? { ...extractWpcostFieldsFromRawText(ov.wpcostRawText), ...ov.wpcost }
-                  : ov.wpcost;
-                if (!wp) continue;
+                const wp = {
+                  ...(ov.wpcostRawText ? extractWpcostFieldsFromRawText(ov.wpcostRawText) : {}),
+                  ...ov.wpcost,
+                  ...extractWpcostFieldsFromRawOps(ov.wpcostRaw),
+                };
                 const hasBrEdit = wp.economicRank !== undefined
                   || wp.economicRankArcade !== undefined
                   || wp.economicRankHistorical !== undefined
@@ -2190,10 +2398,11 @@ export default {
               }
             }
 
-            // Step B (Physics/weapon isolation): redirect aces-modified vehicles to stock __wto_ai clones
+            // Step B (Physics/weapon isolation): redirect aces-modified vehicles (table or raw BLK) to stock __wto_ai clones
             const activeReadyClones = new Set<string>();
             for (const [vehId, ov] of Object.entries(store.vehicles)) {
-              if (ov.aces.length > 0 && bootReadyAiClones.has(vehId.toLowerCase())) activeReadyClones.add(vehId);
+              const hasAcesEdits = ov.aces.length > 0 || (ov.acesRawTexts !== undefined && Object.keys(ov.acesRawTexts).length > 0);
+              if (hasAcesEdits && bootReadyAiClones.has(vehId.toLowerCase())) activeReadyClones.add(vehId);
             }
             if (activeReadyClones.size > 0) {
               const redirected = redirectCustomBotsToStockAiClones(nextPool, activeReadyClones);
@@ -2356,6 +2565,7 @@ export default {
           total: matched.length,
           totalVehicles: indexedList.length,
           modifiedVehicles: Object.keys(store.vehicles).length,
+          modifiedGlobals: Object.keys(store.globals ?? {}).length,
           activeProfile: store.activeProfile,
           activeProfileName: activeProf?.name ?? store.activeProfile,
           patchStats: lastPatchStats,
@@ -2809,8 +3019,26 @@ export default {
         for (const [k, v] of Object.entries(sanitizeWpcostOverrides(nextWpcost))) {
           if (toBase[k] === undefined || Math.abs(toBase[k]! - v) > 1e-6) cleanedWpcost[k] = v;
         }
-        if (Object.keys(cleanedWpcost).length > 0 || nextWpcostRaw.length > 0 || nextAces.length > 0) {
-          store.vehicles[toId] = { wpcost: cleanedWpcost, wpcostRaw: nextWpcostRaw, aces: nextAces };
+        // Carry raw BLK overrides: wpcost raw block is vehicle-local; aces raw files only for shared weapon/sensor BLKs
+        const nextWpcostRawText = includeWpcost && src.wpcostRawText ? src.wpcostRawText : existingDest.wpcostRawText;
+        let nextAcesRawTexts: Record<string, string> | undefined = existingDest.acesRawTexts ? { ...existingDest.acesRawTexts } : undefined;
+        if (includeAces && src.acesRawTexts) {
+          for (const [k, v] of Object.entries(src.acesRawTexts)) {
+            const kl = k.toLowerCase();
+            if (!kl.startsWith('gamedata/weapons/') && !kl.startsWith('gamedata/sensors/')) continue;
+            nextAcesRawTexts = { ...(nextAcesRawTexts ?? {}), [kl]: v };
+            remappedFiles++;
+          }
+        }
+        const copiedEntry: StoredVehicleOverrides = {
+          wpcost: cleanedWpcost,
+          wpcostRaw: nextWpcostRaw,
+          aces: nextAces,
+          ...(nextWpcostRawText ? { wpcostRawText: nextWpcostRawText } : {}),
+          ...(nextAcesRawTexts && Object.keys(nextAcesRawTexts).length > 0 ? { acesRawTexts: nextAcesRawTexts } : {}),
+        };
+        if (hasAnyVehicleOverride(copiedEntry)) {
+          store.vehicles[toId] = copiedEntry;
         }
         const effective = getEffectiveValues(toItem);
         applyOverridesToCatalogueEntry(toItem.catalogueRef, effective);
@@ -2840,13 +3068,16 @@ export default {
         const cloneCurrent = payload?.cloneCurrent === true;
         if (store.profiles[store.activeProfile]) {
           store.profiles[store.activeProfile]!.vehicles = cloneVehiclesRecord(store.vehicles);
+          store.profiles[store.activeProfile]!.globals = cloneGlobalsRecord(store.globals);
           store.profiles[store.activeProfile]!.updatedAt = new Date().toISOString();
         }
         const newId = `p_${Date.now().toString(36)}_${randomBytes(2).toString('hex')}`;
         const nextVehicles = cloneCurrent ? cloneVehiclesRecord(store.vehicles) : {};
-        store.profiles[newId] = { name: rawName.slice(0, 60), updatedAt: new Date().toISOString(), vehicles: nextVehicles };
+        const nextGlobals = cloneCurrent ? cloneGlobalsRecord(store.globals) : {};
+        store.profiles[newId] = { name: rawName.slice(0, 60), updatedAt: new Date().toISOString(), vehicles: nextVehicles, globals: nextGlobals };
         store.activeProfile = newId;
         store.vehicles = cloneVehiclesRecord(nextVehicles);
+        store.globals = cloneGlobalsRecord(nextGlobals);
         reapplyAllLiveOverrides();
         const stats = persistAndSync();
         ctx.logger.info(`created and switched to profile "${rawName}" (${newId}, cloneCurrent=${cloneCurrent})`);
@@ -2860,10 +3091,12 @@ export default {
         if (!targetId || !store.profiles[targetId]) return jsonResponse({ ok: false, error: 'PROFILE_NOT_FOUND' }, 404);
         if (store.profiles[store.activeProfile]) {
           store.profiles[store.activeProfile]!.vehicles = cloneVehiclesRecord(store.vehicles);
+          store.profiles[store.activeProfile]!.globals = cloneGlobalsRecord(store.globals);
           store.profiles[store.activeProfile]!.updatedAt = new Date().toISOString();
         }
         store.activeProfile = targetId;
         store.vehicles = cloneVehiclesRecord(store.profiles[targetId]!.vehicles);
+        store.globals = cloneGlobalsRecord(store.profiles[targetId]!.globals);
         reapplyAllLiveOverrides();
         const stats = persistAndSync();
         ctx.logger.info(`switched active profile to "${store.profiles[targetId]!.name}" (${targetId})`);
@@ -2904,6 +3137,7 @@ export default {
           version: 1,
           settings: store.settings,
           vehicles: store.vehicles,
+          globals: store.globals,
         });
       }
 
@@ -2915,6 +3149,7 @@ export default {
           version: 1,
           settings: store.settings,
           vehicles: store.vehicles,
+          globals: store.globals,
         };
         const jsonText = `${JSON.stringify(exportObj, null, 2)}\n`;
         const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
@@ -2965,14 +3200,18 @@ export default {
           const rec = entry as Record<string, unknown>;
           const wpcost = sanitizeWpcostOverrides(rec.wpcost);
           const wpcostRaw = sanitizeGenericBlkOps(rec.wpcostRaw);
-          const wpcostRawText = typeof rec.wpcostRawText === 'string' && rec.wpcostRawText.length > 0 ? rec.wpcostRawText : undefined;
+          let wpcostRawText = typeof rec.wpcostRawText === 'string' && rec.wpcostRawText.length > 0 ? rec.wpcostRawText : undefined;
+          if (wpcostRawText !== undefined) {
+            try { parseBlkText(wpcostRawText); } catch { wpcostRawText = undefined; }
+          }
           const aces = sanitizeAcesPatches(rec.aces).filter((p) => inspector.hasAcesBlk(p.targetBlk) !== false);
           const rawAcesTexts = sanitizeAcesRawTexts(rec.acesRawTexts);
           let acesRawTexts: Record<string, string> | undefined;
           if (rawAcesTexts) {
             const filtered: Record<string, string> = {};
             for (const [k, v] of Object.entries(rawAcesTexts)) {
-              if (inspector.hasAcesBlk(k) !== false) filtered[k] = v;
+              if (inspector.hasAcesBlk(k) === false) continue;
+              try { parseBlkText(v); filtered[k] = v; } catch { /* skip invalid raw BLK */ }
             }
             if (Object.keys(filtered).length > 0) acesRawTexts = filtered;
           }
@@ -3000,6 +3239,16 @@ export default {
             error: indexedById.has(singleVehicleId) ? 'EMPTY_SINGLE_VEHICLE_IMPORT' : 'VEHICLE_NOT_FOUND',
             vehicleId: singleVehicleId,
           }, 400);
+        }
+        if (payload.globals && typeof payload.globals === 'object' && !Array.isArray(payload.globals)) {
+          const importedGlobals = sanitizeGlobalsRecord(payload.globals);
+          for (const [gKey, gVal] of Object.entries(importedGlobals)) {
+            if (inspector.hasPackBlk(gVal.pack, gVal.path) === false) continue;
+            if (gVal.rawText) {
+              try { parseBlkText(gVal.rawText); } catch { delete gVal.rawText; }
+            }
+            if (gVal.ops.length > 0 || gVal.rawText) store.globals[gKey] = gVal;
+          }
         }
         const stats = persistAndSync();
         ctx.logger.info(`imported overrides for ${importedCount} vehicles${singleVehicleId ? ` (single-vehicle: ${singleVehicleId})` : ''}`);
@@ -3168,14 +3417,16 @@ export default {
             }
             if (!vehChanged) continue;
             const cleanedWpcost = sanitizeWpcostOverrides(nextWpcost);
-            if (Object.keys(cleanedWpcost).length === 0 && existing.wpcostRaw.length === 0 && nextAces.length === 0) {
+            const combatEntry: StoredVehicleOverrides = {
+              ...existing,
+              wpcost: cleanedWpcost,
+              wpcostRaw: existing.wpcostRaw,
+              aces: nextAces,
+            };
+            if (!hasAnyVehicleOverride(combatEntry)) {
               delete store.vehicles[item.id];
             } else {
-              store.vehicles[item.id] = {
-                wpcost: cleanedWpcost,
-                wpcostRaw: existing.wpcostRaw,
-                aces: nextAces,
-              };
+              store.vehicles[item.id] = combatEntry;
             }
             affectedCount += 1;
             continue;
@@ -3204,14 +3455,11 @@ export default {
               cleanedWpcost[k] = v;
             }
           }
-          if (Object.keys(cleanedWpcost).length === 0 && existing.wpcostRaw.length === 0 && existing.aces.length === 0) {
+          const ecoEntry: StoredVehicleOverrides = { ...existing, wpcost: cleanedWpcost };
+          if (!hasAnyVehicleOverride(ecoEntry)) {
             delete store.vehicles[item.id];
           } else {
-            store.vehicles[item.id] = {
-              wpcost: cleanedWpcost,
-              wpcostRaw: existing.wpcostRaw,
-              aces: existing.aces,
-            };
+            store.vehicles[item.id] = ecoEntry;
           }
           const effective = getEffectiveValues(item);
           applyOverridesToCatalogueEntry(item.catalogueRef, effective);
@@ -3291,6 +3539,146 @@ export default {
           counts,
           items: matched.slice(0, limit),
         });
+      }
+
+      // GET /api/globals/catalog (all categorized global game-wide BLK files)
+      if (req.method === 'GET' && apiPath === '/globals/catalog') {
+        const items = GLOBAL_BLK_CATALOG
+          .filter((it) => inspector.hasPackBlk(it.pack, it.path) !== false)
+          .map((it) => {
+            const k = globalOverrideKey(it.pack, it.path);
+            const saved = store.globals?.[k];
+            return {
+              ...it,
+              key: k,
+              modified: Boolean(saved),
+              opCount: saved ? saved.ops.length : 0,
+              hasRawText: Boolean(saved?.rawText),
+            };
+          });
+        // Dynamically include all 179 global projectile_types/*.blk presets
+        const knownKeys = new Set(items.map((it) => it.key));
+        for (const pPath of inspector.listProjectileTypeBlks()) {
+          const pLow = pPath.toLowerCase();
+          const k = globalOverrideKey('aces.vromfs.bin', pLow);
+          if (knownKeys.has(k)) continue;
+          knownKeys.add(k);
+          const baseName = (pLow.split('/').pop() ?? pLow).replace(/\.blk$/i, '');
+          const saved = store.globals?.[k];
+          items.push({
+            pack: 'aces.vromfs.bin',
+            path: pLow,
+            category: 'projectile_types',
+            titleZh: `弹种预设 · ${baseName}`,
+            titleEn: `Projectile · ${baseName}`,
+            descZh: `全游该类弹种通用弹道、引信与毁伤模板 (${pLow})`,
+            descEn: `Global ballistic/damage preset for ${baseName}`,
+            key: k,
+            modified: Boolean(saved),
+            opCount: saved ? saved.ops.length : 0,
+            hasRawText: Boolean(saved?.rawText),
+          });
+        }
+        // Also surface any custom global files saved outside the curated catalog
+        for (const [k, saved] of Object.entries(store.globals ?? {})) {
+          if (knownKeys.has(k)) continue;
+          items.push({
+            pack: saved.pack,
+            path: saved.path,
+            category: saved.pack === 'char.vromfs.bin' ? 'global_economy' : 'world_physics',
+            titleZh: saved.path.split('/').pop() ?? saved.path,
+            titleEn: saved.path.split('/').pop() ?? saved.path,
+            descZh: `自定义全局文件 (${saved.pack})`,
+            descEn: `Custom global file (${saved.pack})`,
+            key: k,
+            modified: true,
+            opCount: saved.ops.length,
+            hasRawText: Boolean(saved.rawText),
+          });
+        }
+        return jsonResponse({ ok: true, items, modifiedCount: Object.keys(store.globals ?? {}).length });
+      }
+
+      // GET /api/globals/inspect?pack=...&path=...
+      if (req.method === 'GET' && apiPath === '/globals/inspect') {
+        const pack = sanitizeGlobalPack(req.query.pack);
+        const path = sanitizeGlobalBlkPath(req.query.path);
+        if (!pack || !path) return jsonResponse({ ok: false, error: 'INVALID_GLOBAL_TARGET' }, 400);
+        const inspected = inspector.inspectPackBlk(pack, path);
+        const saved = store.globals?.[globalOverrideKey(pack, path)];
+        return jsonResponse({
+          ...inspected,
+          ops: saved?.ops ?? [],
+          rawText: saved?.rawText ?? null,
+        });
+      }
+
+      // GET /api/globals/raw?pack=...&path=...
+      if (req.method === 'GET' && apiPath === '/globals/raw') {
+        const pack = sanitizeGlobalPack(req.query.pack);
+        const path = sanitizeGlobalBlkPath(req.query.path);
+        if (!pack || !path) return jsonResponse({ ok: false, error: 'INVALID_GLOBAL_TARGET' }, 400);
+        const saved = store.globals?.[globalOverrideKey(pack, path)]?.rawText;
+        if (typeof saved === 'string' && saved.length > 0) {
+          return jsonResponse({ ok: true, pack, blkPath: path, source: 'saved-raw', hasSavedRaw: true, isOriginalText: true, text: saved });
+        }
+        const stockRes = inspector.readStockPackBlkRawText(pack, path);
+        if (!stockRes.ok) return jsonResponse(stockRes, 404);
+        return jsonResponse({ ok: true, pack, blkPath: stockRes.blkPath, source: stockRes.source, hasSavedRaw: false, isOriginalText: stockRes.isOriginalText, text: stockRes.text });
+      }
+
+      // POST /api/globals/save
+      if (req.method === 'POST' && apiPath === '/globals/save') {
+        const payload = parseJsonBody(req.body);
+        if (!payload) return jsonResponse({ ok: false, error: 'INVALID_JSON' }, 400);
+        const pack = sanitizeGlobalPack(payload.pack);
+        const path = sanitizeGlobalBlkPath(payload.path);
+        if (!pack || !path) return jsonResponse({ ok: false, error: 'INVALID_GLOBAL_TARGET' }, 400);
+        if (inspector.hasPackBlk(pack, path) === false) {
+          return jsonResponse({ ok: false, error: 'TARGET_BLK_NOT_FOUND', targetBlk: path }, 400);
+        }
+        const cleanedOps = sanitizeGenericBlkOps(payload.ops);
+        const rawText = typeof payload.rawText === 'string' && payload.rawText.length > 0 ? payload.rawText : undefined;
+        if (rawText !== undefined) {
+          try {
+            parseBlkText(rawText);
+          } catch (err) {
+            return jsonResponse({ ok: false, error: `GLOBAL_RAW_SYNTAX_ERROR (${path}): ${err instanceof Error ? err.message : String(err)}` }, 400);
+          }
+        }
+        const k = globalOverrideKey(pack, path);
+        if (cleanedOps.length === 0 && !rawText) {
+          delete store.globals[k];
+        } else {
+          store.globals[k] = { pack, path, ops: cleanedOps, ...(rawText !== undefined ? { rawText } : {}) };
+        }
+        const stats = persistAndSync();
+        ctx.logger.info(`saved global override for ${pack}/${path}: ${cleanedOps.length} ops${rawText ? ' + rawText' : ''}`);
+        return jsonResponse({
+          ok: true,
+          pack,
+          path,
+          ops: cleanedOps,
+          rawText: rawText ?? null,
+          modifiedGlobals: Object.keys(store.globals).length,
+          patchStats: stats,
+        });
+      }
+
+      // POST /api/globals/reset
+      if (req.method === 'POST' && apiPath === '/globals/reset') {
+        const payload = parseJsonBody(req.body);
+        if (!payload) return jsonResponse({ ok: false, error: 'INVALID_JSON' }, 400);
+        if (payload.all === true) {
+          store.globals = {};
+        } else {
+          const pack = sanitizeGlobalPack(payload.pack);
+          const path = sanitizeGlobalBlkPath(payload.path);
+          if (!pack || !path) return jsonResponse({ ok: false, error: 'INVALID_GLOBAL_TARGET' }, 400);
+          delete store.globals[globalOverrideKey(pack, path)];
+        }
+        const stats = persistAndSync();
+        return jsonResponse({ ok: true, modifiedGlobals: Object.keys(store.globals).length, patchStats: stats });
       }
 
       // GET /api/settings

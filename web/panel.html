@@ -16,6 +16,7 @@
     </div>
     <div class="header-actions">
       <button class="small" id="btnProfilesModal" title="管理多套参数方案（一键切换、新建、克隆或删除）">🗂 方案: 默认</button>
+      <button class="small" id="btnGlobalPage" title="进入全游全局参数编辑页（explosive.blk、armor_classes.blk、gameparams.blk、crew_skills.blk 等 27 个全局文件，支持精密汉化、分类与原始格式编辑）">🌐 全局参数</button>
       <button class="small" id="btnPrivateWeapons" title="开启后修改武器/挂架容器 BLK 时自动克隆为当前载具专属私有文件，不污染其他载具或 AI">私有武器克隆: 开</button>
       <button class="small" id="btnAiIsolation" title="开启后自动为改过性能的载具生成原版 AI 副本（__wto_ai），AI 照常满编出战且始终保持原版性能，不减少可用载具（重启游戏生效）">AI 原版隔离: 开</button>
       <button class="small" id="btnCopyUrl" title="点击自动复制本地面板地址，以便在 Chrome/Edge 外部浏览器中打开">通过外部浏览器打开</button>
@@ -28,7 +29,7 @@
     </div>
   </header>
 
-  <div class="main">
+  <div class="main" id="vehicleWorkspace">
     <aside class="sidebar">
       <div class="filters">
         <input id="qInput" type="text" placeholder="搜索载具 ID / 中文名 / 英文名...">
@@ -263,6 +264,145 @@
       </div>
     </section>
   </div>
+
+  <!-- Global Game-Wide Parameters Workspace (aces.vromfs.bin & char.vromfs.bin) -->
+  <div class="main" id="globalWorkspace" style="display:none">
+    <aside class="sidebar">
+      <div class="filters">
+        <button class="small primary" id="btnBackToVehicles" style="width:100%">← 返回载具参数编辑</button>
+        <input id="globalFileSearch" type="text" placeholder="搜索全局文件名 / 中文用途（如 explosive、超压、装甲、乘员）...">
+        <div class="filter-row">
+          <select id="globalCatSelect">
+            <option value="">全部分类</option>
+            <option value="damage_model">💥 毁伤与弹道模型</option>
+            <option value="world_physics">⚙ 物理与战场规则</option>
+            <option value="global_economy">💰 经济、乘员与研发</option>
+            <option value="projectile_types">🎯 弹种全局预设 (179)</option>
+          </select>
+          <label class="check-label"><input type="checkbox" id="globalFileOnlyMod"> <span>仅看已修改</span></label>
+        </div>
+        <details style="margin-top:2px">
+          <summary style="cursor:pointer;font-size:11px;color:var(--muted)">+ 打开自定义路径全局 BLK</summary>
+          <div style="display:flex;flex-direction:column;gap:5px;margin-top:6px">
+            <select id="globalCustomPack" class="mono">
+              <option value="aces.vromfs.bin">aces.vromfs.bin</option>
+              <option value="char.vromfs.bin">char.vromfs.bin</option>
+            </select>
+            <div style="display:flex;gap:5px">
+              <input id="globalCustomPath" type="text" class="mono" style="flex:1" placeholder="如 gamedata/damage_model/projectile_types/ap.blk">
+              <button class="small" id="btnLoadCustomGlobal">打开</button>
+            </div>
+          </div>
+        </details>
+      </div>
+      <div class="list" id="globalFileList"></div>
+    </aside>
+
+    <section class="editor">
+      <div id="globalEmptyState" class="empty-state">
+        <div>
+          <h2 style="color:var(--accent);margin-bottom:8px">🌐 全游全局参数编辑</h2>
+          <p>从左侧选择任意全局 BLK 文件（如 <code>explosive.blk</code>、<code>armor_classes.blk</code>、<code>gameparams.blk</code>、<code>crew_skills.blk</code>）。</p>
+          <p style="margin-top:8px;color:#ffb4ae">⚠ 注意：全局文件作用于全游所有载具、武器与 AI，不参与单车隔离。</p>
+        </div>
+      </div>
+
+      <div id="globalEditorContent" style="display:none;flex-direction:column;height:100%">
+        <div class="veh-header">
+          <div>
+            <h2 id="gFileTitle">-</h2>
+            <div class="veh-meta">
+              <span class="badge info mono" id="gFilePack">-</span>
+              <span class="mono" style="color:var(--muted)" id="gFilePath">-</span>
+              <span class="badge accent">🌐 全局生效（含 AI）</span>
+            </div>
+            <div style="font-size:11px;color:var(--muted);margin-top:4px" id="gFileDesc">-</div>
+          </div>
+          <div id="gModSummary" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"></div>
+        </div>
+
+        <div class="editor-body" style="display:block">
+          <div class="blk-toolbar">
+            <div class="blk-row">
+              <input id="gSearchInput" type="text" placeholder="搜索中文含义 / 参数名 / 块路径（如 当量、超压、破片、跳弹、strengthEquivalent）...">
+              <select id="gBlockSelect" style="max-width:240px"><option value="">全部数据块</option></select>
+              <label class="check-label"><input type="checkbox" id="gOnlyModCheck"> <span>仅看已修改</span></label>
+              <label class="check-label"><input type="checkbox" id="gPinModCheck"> <span>已修改置顶</span></label>
+              <button class="small" id="btnGToggleAll">折叠/展开全部</button>
+              <button class="small" id="btnGRawMode" title="直接以原始 BLK 文本格式编辑当前全局文件，保存时原样保留，不进行任何格式化">以原始格式编辑</button>
+              <span class="badge info" id="gSourceBadge">-</span>
+            </div>
+            <div class="blk-chips" id="gSectionChips"></div>
+          </div>
+
+          <div class="raw-override-banner" id="gRawOverrideBanner" style="display:none">
+            <span>当前全局文件已启用「原始格式编辑」（原样保存不格式化）；下方表格已实时同步预览原始文本内容，并支持在表格中继续叠加微调。</span>
+            <div style="display:flex;gap:6px">
+              <button class="small primary" id="btnGBannerOpenRaw">进入原始编辑</button>
+              <button class="small danger" id="btnGBannerClearRaw">清除原始覆盖</button>
+            </div>
+          </div>
+
+          <div id="gRawEditorBox" class="raw-editor-box" style="display:none">
+            <div class="raw-editor-bar">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <span class="badge info" id="gRawStatusBadge">全局 BLK 原始文本</span>
+                <span class="mono" style="font-size:11px;color:var(--muted)" id="gRawStats">-</span>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button class="small" id="btnGRawValidate">语法检查</button>
+                <button class="small" id="btnGRawCopy">复制全文</button>
+                <button class="small danger" id="btnGRawClear">清除原始覆盖</button>
+              </div>
+            </div>
+            <div class="raw-editor-hint">直接编辑原始 BLK 文本（Tab 键插入两空格）。保存时将原样写入，不对你的内容进行任何格式化；切回表格视图可实时预览修改项。</div>
+            <textarea id="gRawTextarea" class="raw-blk-textarea mono" spellcheck="false" placeholder="正在读取全局 BLK 原始文本..."></textarea>
+          </div>
+
+          <div id="gSectionsContainer"></div>
+
+          <div class="blk-pager" id="gPagerBar">
+            <span id="gParamStats">请选择全局文件...</span>
+            <div style="display:flex;gap:6px;align-items:center">
+              <button class="small" id="gPrevBtn">上一页</button>
+              <span id="gPageLabel">1 / 1</span>
+              <button class="small" id="gNextBtn">下一页</button>
+            </div>
+          </div>
+
+          <details style="margin-top:10px" class="section" id="gCustomParamBox">
+            <summary style="cursor:pointer;color:var(--accent);font-weight:600">+ 手动添加自定义全局参数</summary>
+            <div class="blk-row" style="margin-top:8px">
+              <input id="customGPath" type="text" class="mono" placeholder="块路径（如 explosiveTypes/tnt）">
+              <input id="customGName" type="text" class="mono" placeholder="参数名（如 strengthEquivalent）">
+              <select id="customGType" style="width:105px">
+                <option value="real">real</option><option value="int">int</option>
+                <option value="bool">bool</option><option value="string">string</option>
+                <option value="point2">point2</option><option value="point3">point3</option>
+                <option value="point4">point4</option><option value="ipoint2">ipoint2</option>
+                <option value="ipoint3">ipoint3</option><option value="color">color</option>
+                <option value="int64">int64</option>
+              </select>
+              <input id="customGVal" type="text" class="mono" placeholder="数值（勾选多值列表时用逗号分隔）">
+              <label class="check-label"><input type="checkbox" id="customGRepeated"> <span>多值列表</span></label>
+              <button class="small primary" id="btnAddCustomG">添加</button>
+            </div>
+          </details>
+        </div>
+
+        <div class="footer-bar">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <span class="dirty-pill" id="gDirtyPill">● 有未保存修改</span>
+            <span style="font-size:12px;color:var(--muted)">保存后客户端全局补丁已写入，通过启动器重启游戏后生效。</span>
+          </div>
+          <div style="display:flex;gap:8px">
+            <button class="danger" id="btnResetGlobalFile">还原当前全局文件</button>
+            <button class="primary" id="btnSaveGlobalFile">保存并应用</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
 </div>
 
 <!-- Safe in-page confirmation modal -->
@@ -435,7 +575,7 @@
     <h3 id="spkTitle">选择雷达 / 传感器替换或加装</h3>
     <div id="spkCurrent" class="mono" style="font-size:11px;color:var(--muted);margin-bottom:8px;word-break:break-all"></div>
     <input id="spkSearch" type="text" placeholder="搜索传感器名称（如 apg_81, captor, zhuk, aar_47, praetorian, irst, rwr）..." style="margin-bottom:8px">
-    <div class="chips" id="spkCategoryChips" style="margin-bottom:8px"></div>
+    <div class="blk-chips" id="spkCategoryChips" style="margin-bottom:8px"></div>
     <div id="spkStats" style="font-size:11px;color:var(--muted);margin-bottom:6px"></div>
     <div id="spkList" style="flex:1;overflow:auto;max-height:46vh;border:1px solid var(--border);border-radius:6px;background:#0e141c;padding:4px"></div>
     <div class="modal-actions" style="margin-top:10px">

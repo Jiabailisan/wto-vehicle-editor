@@ -65,7 +65,7 @@ check('HTML shell is lightweight, web/ static files exist, and cached static ass
   for (const f of ['panel.html', 'panel.css', 'tuning.css', 'tuning.js', 'app.js']) {
     assert.ok(fs.existsSync(path.join(rootDir, 'web', f)), `Missing web/${f}`);
   }
-  assert.ok(html.length < 30_000, `HTML too large: ${html.length} bytes`);
+  assert.ok(html.length < 45_000, `HTML too large: ${html.length} bytes`);
   assert.ok(html.includes('assets/panel.css?v='));
   assert.ok(html.includes('assets/i18n.js?v='));
   assert.ok(html.includes('assets/tuning.js?v='));
@@ -123,6 +123,30 @@ check('New UI feature controls & relative math parser (parseSingleVal) work safe
   assert.deepEqual(parseInputToBlkValue('[100, 0], [120, 0.05]', 'point2', true), [[100, 0], [120, 0.05]]);
   assert.equal(isValidParsedBlkValue([[100, 0], [120, 0.05]], 'point2', true), true);
   assert.deepEqual(parseInputToBlkValue('f-86f-25, f-86f-30_china', 'string', true), ['f-86f-25', 'f-86f-30_china']);
+  // Empty string & /0 must be NaN (never silently write 0!), small real precision preserved, int64 bounds enforced
+  assert.equal(Number.isNaN(parseSingleVal('', 'real', 100)), true);
+  assert.equal(Number.isNaN(parseSingleVal('   ', 'int', 10)), true);
+  assert.equal(Number.isNaN(parseSingleVal('/0', 'real', 100)), true);
+  assert.equal(parseSingleVal('*0.5', 'real', 0.0002), 0.0001);
+  assert.equal(isValidParsedBlkValue('99999999999999999999999', 'int64', false), false);
+  assert.equal(isValidParsedBlkValue('9223372036854775807', 'int64', false), true);
+  // Segment-wise natural path sorting keeps parent children together & orders [2] before [10]
+  const cmpStart = appJs.indexOf('const NAT_COLLATOR =');
+  const cmpEnd = appJs.indexOf('function showToast(', cmpStart);
+  assert.ok(cmpStart > 0 && cmpEnd > cmpStart);
+  const { compareBlkPaths, mrankToBr } = new Function(appJs.slice(cmpStart, cmpEnd) + '\nreturn { compareBlkPaths, mrankToBr };')();
+  const sortedPaths = [
+    { path: ['commonWeapons', 'Weapon[1]', 'limits'], name: 'a' },
+    { path: ['commonWeapons', 'Weapon', 'limits'], name: 'a' },
+    { path: ['targetTypeId[10]'], name: 'name' },
+    { path: ['targetTypeId[2]'], name: 'name' },
+  ].sort(compareBlkPaths);
+  assert.deepEqual(sortedPaths[0].path, ['commonWeapons', 'Weapon', 'limits']);
+  assert.deepEqual(sortedPaths[1].path, ['commonWeapons', 'Weapon[1]', 'limits']);
+  assert.deepEqual(sortedPaths[2].path, ['targetTypeId[2]']);
+  assert.deepEqual(sortedPaths[3].path, ['targetTypeId[10]']);
+  assert.equal(mrankToBr(''), '-');
+  assert.equal(mrankToBr(null), '-');
   // Regression guard: renderGroupedBlkExplorer must NOT reference renderCommonPhysView-local vars
   const gStart = appJs.indexOf('function renderGroupedBlkExplorer(');
   const gEnd = appJs.indexOf('function renderAcesBlkView(', gStart);
@@ -232,19 +256,19 @@ check('Server helpers: createBlocks, int64 bounds, color uint32 packing, and CSR
   assert.equal(bp.blocks[0].name, 'weapons');
   assert.doesNotThrow(() => JSON.stringify(bp));
 
-  // Verify raw-mode controls exist in both full-data tabs
+  // Verify raw-mode controls exist in both full-data tabs & global parameters page
   const htmlText = fs.readFileSync(path.join(rootDir, 'web/panel.html'), 'utf8');
-  for (const id of ['btnAcesRawMode', 'acesRawTextarea', 'btnWpRawMode', 'wpRawTextarea']) {
-    assert.ok(htmlText.includes(`id="${id}"`), `Missing raw-mode element #${id} in web/panel.html`);
+  for (const id of ['btnAcesRawMode', 'acesRawTextarea', 'btnWpRawMode', 'wpRawTextarea', 'btnGlobalPage', 'globalWorkspace', 'btnGRawMode', 'gRawTextarea', 'gSectionsContainer']) {
+    assert.ok(htmlText.includes(`id="${id}"`), `Missing raw-mode/global element #${id} in web/panel.html`);
   }
 });
 
 // 3. i18n integrity, domain isolation & tone
-check('Professional tone & modular 7-domain i18n files: zero exclamation marks and slim neutral common.ts', () => {
-  for (const f of ['types.ts', 'common.ts', 'air-shared.ts', 'wpcost.ts', 'ground.ts', 'aircraft.ts', 'helicopter.ts', 'naval.ts', 'weapon.ts', 'sensor.ts', 'index.ts']) {
+check('Professional tone & modular 8-domain i18n files: zero exclamation marks and slim neutral common.ts', () => {
+  for (const f of ['types.ts', 'common.ts', 'air-shared.ts', 'wpcost.ts', 'ground.ts', 'aircraft.ts', 'helicopter.ts', 'naval.ts', 'weapon.ts', 'sensor.ts', 'global.ts', 'index.ts']) {
     assert.ok(fs.existsSync(path.join(rootDir, 'server/i18n', f)), `Missing server/i18n/${f}`);
   }
-  const domains = ['wpcost', 'ground', 'aircraft', 'helicopter', 'naval', 'weapon', 'sensor'];
+  const domains = ['wpcost', 'ground', 'aircraft', 'helicopter', 'naval', 'weapon', 'sensor', 'global'];
   for (const d of domains) {
     assert.ok(i18nMod.DOMAIN_PARAM_META[d], `Missing DOMAIN_PARAM_META.${d}`);
   }
