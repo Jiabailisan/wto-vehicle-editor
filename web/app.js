@@ -65,6 +65,20 @@ const TOKEN_ZH = {
   preset: '预设', blk: '配置文件', trigger: '触发组', emitter: '发射点', flash: '炮口焰',
   row: '数据行', col: '数据列', table: '映射表',
   enable: '启用', allow: '允许', has: '具备', use: '使用', is: '是否', backup: '备用', manual: '手动', auto: '自动',
+  wp: '银狮', xp: '研发点', gold: '金鹰', earned: '获取', fail: '失败', win: '胜利', premium: '高账', award: '奖励',
+  hud: 'HUD', marker: '标记', markers: '标记', indicator: '指示器', indicators: '指示器',
+  realistic: '历史', simulator: '全真', show: '显示', draw: '绘制', hide: '隐藏', check: '检测',
+  ally: '友军', allies: '友军', enemy: '敌方', friendly: '友伤', score: '积分', activity: '活跃度',
+  restock: '补给', spawn: '重生', respawn: '重生', timer: '计时', period: '周期',
+  start: '起始', end: '终止', head: '头部', taper: '收尖', pixel: '像素', half: '半宽',
+  tex: '贴图', external: '外部', deformable: '形变', proximity: '近炸', shrapnel: '破片', mat: '材质',
+  pve: 'PVE', clan: '联队', decor: '装饰', bonus: '加成', idle: '怠速', gearbox: '变速箱',
+  tire: '轮胎', brakes: '制动', smoothness: '光滑度', metalness: '金属度', reflectance: '反射率',
+  amplitude: '振幅', wind: '风力', dust: '尘土', dirt: '泥土', mud: '泥浆', snow: '积雪', sand: '沙地', rain: '雨滴',
+  shake: '震动', sparks: '火花', viscosity: '粘滞阻力', kill: '击杀', kills: '击杀', streak: '连杀', streaks: '连杀',
+  domination: '占点', human: '玩家', mission: '任务', campaign: '战役', dynamic: '动态', skirmish: '遭遇战',
+  training: '教学', builder: '编辑器', session: '局数', sessions: '局数', player: '玩家', players: '玩家',
+  free: '免费', reset: '重置', antibot: '防脚本', finish: '完成', unlock: '解锁', decal: '贴花',
 };
 
 function tokenizeParamName(name) {
@@ -273,7 +287,7 @@ function describeParam(p, domain) {
   // L1. Context-sensitive rules (evaluated FIRST; supports optional `domains` scoping)
   for (const rule of CONTEXT_PARAM_META) {
     if (rule.domains && rule.domains.length > 0 && !rule.domains.includes(domain)) continue;
-    if (rule.name.toLowerCase() === lower && pathLower.includes(rule.pathIncludes)) {
+    if (rule.name.toLowerCase() === lower && pathLower.includes(rule.pathIncludes.toLowerCase())) {
       return { zh: rule.zh, effect: rule.effect };
     }
   }
@@ -295,6 +309,31 @@ function describeParam(p, domain) {
   if (domain === 'weapon') {
     const ttgM = /^timeToHitToGain(\d+)$/i.exec(name);
     if (ttgM) return { zh: '剩余命中时间-增益节点 ' + ttgM[1], effect: '定义导弹自动驾驶仪随剩余飞行时间调节控制增益的第 ' + ttgM[1] + ' 组插值点。' };
+  }
+  if (domain === 'global') {
+    if (pathLower.includes('partweight')) {
+      const cls = pathLower.includes('partweightships') ? '海战舰艇' : (pathLower.includes('partweighttanks') ? '陆战载具' : '空战载具');
+      return { zh: cls + '部件毁伤权重 (' + name + ')', effect: '摧毁或重创该内构部件（' + name + '）在击毁/助攻收益结算中所占的贡献权重。' };
+    }
+    if (pathLower.includes('mapnametomode')) {
+      return { zh: '地图后缀「' + name + '」模式映射', effect: '将地图文件名后缀 ' + name + ' 映射到对应的游戏玩法模式名称。' };
+    }
+    if (pathLower.includes('mapintdifftoname')) {
+      return { zh: '难度编号 ' + name + ' 对应模式名', effect: '将数字难度索引 ' + name + ' 映射到对应的模式标识字符串。' };
+    }
+    if (pathLower.includes('ragecost')) {
+      return { zh: '特殊模式载具出击消耗 (' + name + ')', effect: '活动/特殊模式中部署载具 ' + name + ' 所需的点数消耗。' };
+    }
+    if (pathLower.includes('testflight_override')) {
+      return { zh: '试飞地图覆盖配置 (' + name + ')', effect: '针对试飞场景 ' + name + ' 指定的替换地图或出生点配置。' };
+    }
+    if (pathLower.includes('crew_parameters')) {
+      const bound = /Low$/i.test(name) ? '白板下限' : (/High$/i.test(name) ? '满级上限' : '曲线参数');
+      return { zh: '乘员技能' + bound + ' (' + name + ')', effect: '定义乘员组该项技能在对应等级边界下的生效数值或插值曲线。' };
+    }
+    if (pathLower.includes('respawn_points') && /^(us|ussr|germ|uk|jp|cn|it|fr|sw|il)_/i.test(name)) {
+      return { zh: '载具专属重生点系数 (' + name + ')', effect: '针对具体载具 ' + name + ' 单独设定的出击重生点消耗倍率。' };
+    }
   }
 
   // L3. Neutral global dictionary (wpcost-only keys already isolated in server/i18n/wpcost.ts, double-guarded here)
@@ -675,9 +714,13 @@ function describeParam(p, domain) {
     if (zh && !translated.includes(zh)) translated.push(zh);
   }
   let zhLabel = translated.slice(0, 4).join('·');
+  if (translated.length === 1 && tokens.length >= 3) {
+    zhLabel = translated[0] + ' (' + name + ')';
+  }
   if (!zhLabel) {
     // Derive from parent block context instead of generic "发动机参数"
-    if (pathLower.includes('turret')) zhLabel = (domain === 'aircraft' || domain === 'helicopter') ? '转塔/云台附属参数' : '炮塔附属参数';
+    if (domain === 'global') zhLabel = '全局配置项 (' + name + ')';
+    else if (pathLower.includes('turret')) zhLabel = (domain === 'aircraft' || domain === 'helicopter') ? '转塔/云台附属参数' : '炮塔附属参数';
     else if (pathLower.includes('weapon')) zhLabel = '武器附属参数';
     else if (pathLower.includes('ammo')) zhLabel = '弹药架附属参数';
     else if (pathLower.includes('damage')) zhLabel = '毁伤模型参数';
@@ -2266,6 +2309,176 @@ async function loadWpcostRawBlk() {
   }
 }
 
+const GLOBAL_TOPBLOCK_LABELS = {
+  '': ['基础全局参数', 'Root Global Params'],
+  explosivetypes: ['炸药当量表 (explosiveTypes)', 'Explosive Types'],
+  explosivetypetosplashparams: ['空气爆炸溅射曲线', 'Air Splash Curves'],
+  explosivetypetosplashparamsunderwater: ['水下爆炸溅射曲线', 'Underwater Splash Curves'],
+  explosivetypetopressureparams: ['超压杀伤曲线', 'Overpressure Curves'],
+  explosivetypetopressureopenparams: ['敞开式超压曲线', 'Open-Top Overpressure'],
+  explosivetypetopressureparamsunderwater: ['水下超压曲线', 'Underwater Overpressure'],
+  explosivetypetoshattersparams: ['炸药破片曲线', 'Explosive Shatter Curves'],
+  yieldtoexplosionparameters: ['核爆当量参数', 'Nuclear Yield Params'],
+  grounddamagepart: ['地面掩体毁伤部件', 'Ground Damage Part'],
+  ricochetpenetrationmodifier: ['跳弹穿深衰减曲线', 'Ricochet Penetration Mod'],
+  penetrationdistances: ['穿深采样距离表', 'Penetration Distances'],
+  penetrationbyexplosivemassmodifier: ['装药质量穿深修正', 'Explosive Mass Pen Mod'],
+  kineticenergytodamage: ['动能-伤害换算曲线', 'Kinetic Energy to Damage'],
+  subcaliberdamagemass: ['次口径弹芯毁伤质量', 'Subcaliber Damage Mass'],
+  tracestrategy: ['射线追踪采样策略', 'Trace Strategy'],
+  splash: ['爆炸溅射与厚度图', 'Splash & Thickness Map'],
+  fire: ['起火全局判定', 'Global Fire Rules'],
+  shatter: ['破片全局判定', 'Global Shatter Rules'],
+  kineticdamage: ['动能毁伤基础定义', 'Kinetic Damage Base'],
+  boilerpressuresplashparams: ['锅炉超压溅射曲线', 'Boiler Splash Params'],
+  presets: ['预设配置表 (presets)', 'Presets'],
+  dynamic: ['动态战役奖励 (dynamic)', 'Dynamic Campaign Awards'],
+  skirmish: ['遭遇战奖励 (skirmish)', 'Skirmish Awards'],
+  builder: ['任务编辑器奖励 (builder)', 'Mission Builder Awards'],
+  training: ['教学关卡奖励 (training)', 'Training Awards'],
+  singlemission: ['单人任务奖励 (singleMission)', 'Single Mission Awards'],
+  campaign: ['历史战役奖励 (campaign)', 'Historical Campaign Awards'],
+  units: ['载具基础收益/系数 (units)', 'Unit Base Factors'],
+  respawn_points: ['重生点消耗规则 (respawn_points)', 'Respawn Points'],
+  partweight: ['空战部件毁伤权重 (partWeight)', 'Aircraft Part Weights'],
+  partweighttanks: ['陆战部件毁伤权重 (partWeightTanks)', 'Tank Part Weights'],
+  partweightships: ['海战部件毁伤权重 (partWeightShips)', 'Ship Part Weights'],
+  crewskillpointscost: ['乘员技能点花费', 'Crew Skill Points Cost'],
+  expert_to_ace_cost_reduce: ['专家升王牌费用减免', 'Expert to Ace Discount'],
+  rewardmulvisual: ['奖励倍率显示配置', 'Reward Multiplier Visual'],
+  def_ground_kill_wp_budget: ['街机陆战击杀银狮预算', 'AB Ground Kill WP Budget'],
+  def_ground_kill_wp_budget_realistic: ['历史陆战击杀银狮预算', 'RB Ground Kill WP Budget'],
+  def_ground_kill_wp_budget_simulator: ['全真陆战击杀银狮预算', 'SB Ground Kill WP Budget'],
+  steer: ['转向系统 (Steer)', 'Steering'],
+  handbrake: ['手刹系统 (HandBrake)', 'Handbrake'],
+  commonattachments: ['通用挂点 (commonAttachments)', 'Common Attachments'],
+  carshadows: ['车辆阴影配置 (carshadows)', 'Car Shadows'],
+  spawnparams: ['轮胎生成参数 (SpawnParams)', 'Spawn Params'],
+  visualparams: ['轮胎视觉参数 (VisualParams)', 'Visual Params'],
+  texture: ['轮胎纹理贴图 (Texture)', 'Tire Textures'],
+  physmats: ['物理材质表 (PhysMats)', 'Physics Materials'],
+  materials: ['材质强度表 (materials)', 'Materials'],
+  explmats: ['爆炸材质表 (explMats)', 'Explosion Materials'],
+  modifications: ['改装件模板 (modifications)', 'Modification Templates'],
+  crew_skills: ['乘员组技能曲线 (crew_skills)', 'Crew Skills'],
+  crew_skills_calc: ['乘员技能公式参数 (crew_skills_calc)', 'Crew Skill Calc'],
+  measure_type_by_skill_parameter: ['技能数值单位映射', 'Skill Measure Types'],
+  repair_ranks: ['维修等级要求 (repair_ranks)', 'Repair Ranks'],
+  train_req: ['乘员训练等级要求 (train_req)', 'Training Requirements'],
+  crew_slots: ['乘员组槽位费用 (crew_slots)', 'Crew Slots'],
+  needbuytoopennextinera: ['大等级解锁所需载具数', 'Era Unlock Requirements'],
+  exp_for_playerrank: ['玩家等级经验表', 'Player Rank XP'],
+  prestige_by_rank: ['军衔头衔分级', 'Prestige by Rank'],
+  ww_settings: ['世界大战模式设置', 'World War Settings'],
+  crew_parameters: ['乘员能力基准曲线 (crew_parameters)', 'Crew Parameters'],
+  expnewnationbonus: ['新国家研发加成', 'New Nation RP Bonus'],
+  expskillbonus: ['战局击杀技能研发加成', 'Skill RP Bonus'],
+  allowedaircrafts: ['AI 允许固定翼列表', 'AI Allowed Aircraft'],
+  allowedtanks: ['AI 允许陆战载具列表', 'AI Allowed Tanks'],
+  allowedships: ['AI 允许舰艇列表', 'AI Allowed Ships'],
+  testbots: ['测试机器人配置', 'Test Bots'],
+  necessarymods: ['机器人必需改装件', 'Necessary Mods'],
+  difficulty_presets: ['难度模式预设 (difficulty_presets)', 'Difficulty Presets'],
+  difficulty_settings: ['难度细分规则 (difficulty_settings)', 'Difficulty Settings'],
+  tracercolors: ['曳光弹颜色与缩放 (tracerColors)', 'Tracer Colors'],
+  tracertrails: ['曳光弹尾迹特效 (tracerTrails)', 'Tracer Trails'],
+  envicovermaterials: ['环境覆盖材质 (enviCoverMaterials)', 'Env Cover Materials'],
+  water: ['水体物理与波浪 (water)', 'Water Params'],
+  armorpartnamesground: ['陆战装甲部件名称映射', 'Ground Armor Part Names'],
+  gearboxes: ['变速箱预设 (gearboxes)', 'Gearboxes'],
+  engines: ['发动机预设 (engines)', 'Engines'],
+  tires: ['轮胎物理预设 (tires)', 'Tires'],
+  killstreaks: ['连杀支援配置 (killStreaks)', 'Kill Streaks'],
+  bombingdefaults: ['默认投弹视界规则', 'Bombing Defaults'],
+};
+
+function buildGlobalSectionRules(inspected) {
+  const seenOrder = [];
+  const seenLower = new Set();
+  for (const p of inspected.params) {
+    const rawTop = Array.isArray(p.path) && p.path.length > 0 ? p.path[0].replace(/\[\d+\]$/, '') : '';
+    const low = rawTop.toLowerCase();
+    if (!seenLower.has(low)) {
+      seenLower.add(low);
+      seenOrder.push({ raw: rawTop, low });
+    }
+  }
+  // When a global BLK has <= 20 distinct top-level blocks, each top block is its own exact section (zero false grouping!)
+  if (seenOrder.length <= 20) {
+    return seenOrder.map((tb, idx) => {
+      const label = GLOBAL_TOPBLOCK_LABELS[tb.low];
+      return {
+        id: 'gtop_' + (tb.low || 'root'),
+        order: idx + 1,
+        titleZh: label ? label[0] : ('配置块：' + tb.raw),
+        titleEn: label ? label[1] : ('Block: ' + tb.raw),
+        topBlocks: tb.low ? [tb.low] : undefined,
+        _isRootRule: tb.low === '',
+      };
+    });
+  }
+  // Large multi-block global BLKs (>20 top blocks): group cleanly by file-aware top-block buckets (never substring-matching nested paths!)
+  const fp = (inspected.blkPath || '').toLowerCase();
+  if (fp.endsWith('armor_classes.blk')) {
+    return [
+      { id: 'ga_era', order: 1, titleZh: '反应装甲 (ERA)', titleEn: 'ERA Armor', _matchTop: (t) => t.startsWith('era_') || t.includes('_era') },
+      { id: 'ga_comp', order: 2, titleZh: '复合与非金属材质', titleEn: 'Composite & Non-Metal', _matchTop: (t) => t.startsWith('c_') || t.includes('composite') || t.includes('textolite') || t.includes('rubber') || t.includes('wood') || t.includes('glass') || t.includes('fabric') || t.includes('nylon') || t.includes('ceramic') || t.includes('poly') },
+      { id: 'ga_metal', order: 3, titleZh: '钢/铝/钛金属装甲材质', titleEn: 'Metal Armor Classes', _matchTop: () => true },
+    ];
+  }
+  if (fp.endsWith('secondary_shatter_presets.blk')) {
+    return [
+      { id: 'gs_all', order: 1, titleZh: '击穿后效破片预设表', titleEn: 'Secondary Spall Presets', _matchTop: () => true },
+    ];
+  }
+  if (fp.endsWith('gameparams.blk')) {
+    return [
+      { id: 'gp_root', order: 1, titleZh: '基础全局参数', titleEn: 'Root Global Params', _matchTop: (t) => t === '' },
+      { id: 'gp_diff', order: 2, titleZh: '难度模式与视角规则', titleEn: 'Difficulty & Views', _matchTop: (t) => t.startsWith('difficulty') },
+      { id: 'gp_tracer', order: 3, titleZh: '曳光弹与视觉特效', titleEn: 'Tracers & Visual FX', _matchTop: (t) => t.startsWith('tracer') || t.includes('rain') || t.includes('effect') || t.includes('exhaust') || t.includes('smoke') || t.includes('water') || t.includes('envi') },
+      { id: 'gp_dm', order: 4, titleZh: '毁伤、内构与夜视', titleEn: 'DM, Parts & Night Vision', _matchTop: (t) => t.includes('armor') || t.includes('damage') || t.includes('nightvision') || t.includes('aimnodes') || t.includes('dead') || t.includes('repair') || t.includes('buildobjects') },
+      { id: 'gp_other', order: 99, titleZh: '其他全局配置块', titleEn: 'Other Global Blocks', _matchTop: () => true },
+    ];
+  }
+  if (fp.endsWith('damagemodel.blk')) {
+    return [
+      { id: 'gd_root', order: 1, titleZh: '基础毁伤总控参数', titleEn: 'Core DM Params', _matchTop: (t) => t === '' || t === 'splash' || t === 'fire' || t === 'shatter' || t === 'tracestrategy' || t.includes('ricochet') || t.includes('penetration') || t.includes('kinetic') },
+      { id: 'gd_repair', order: 2, titleZh: '战地维修与部件规则', titleEn: 'Repair & Part Rules', _matchTop: (t) => t.startsWith('repair') || t.includes('node') || t.includes('track') || t.includes('xray') },
+      { id: 'gd_bullet', order: 3, titleZh: '弹种模型与弹孔贴图', titleEn: 'Bullet Types & Decals', _matchTop: (t) => t.startsWith('bullet') || t.startsWith('explpatch') || t.startsWith('decor') },
+      { id: 'gd_other', order: 99, titleZh: '其他毁伤配置块', titleEn: 'Other DM Blocks', _matchTop: () => true },
+    ];
+  }
+  if (fp.endsWith('car_params.blk')) {
+    return [
+      { id: 'gc_gear', order: 1, titleZh: '变速箱与传动预设', titleEn: 'Gearboxes & Engines', _matchTop: (t) => t === 'gearboxes' || t === 'engines' || t === 'tires' },
+      { id: 'gc_veh', order: 2, titleZh: '车辆底盘配置表', titleEn: 'Car Chassis Configs', _matchTop: () => true },
+    ];
+  }
+  if (fp.endsWith('gameplay.blk')) {
+    return [
+      { id: 'gg_root', order: 1, titleZh: '基础玩法参数', titleEn: 'Core Gameplay Params', _matchTop: (t) => t === '' },
+      { id: 'gg_ks', order: 2, titleZh: '连杀支援与空中支援', titleEn: 'Kill Streaks & Air Support', _matchTop: (t) => t.includes('killstreak') || t.includes('missionsupport') },
+      { id: 'gg_bomb', order: 3, titleZh: '投弹、飞控与自动驾驶', titleEn: 'Bombing & Autopilot', _matchTop: (t) => t.includes('bomb') || t.includes('autopilot') || t.includes('fmconstants') || t.includes('orbit') },
+      { id: 'gg_other', order: 99, titleZh: '其他玩法配置块', titleEn: 'Other Gameplay Blocks', _matchTop: () => true },
+    ];
+  }
+  return [
+    { id: 'gm_root', order: 1, titleZh: '基础全局参数', titleEn: 'Root Global Params', _matchTop: (t) => t === '' },
+    { id: 'gm_blocks', order: 2, titleZh: '全部配置子块', titleEn: 'All Config Blocks', _matchTop: () => true },
+  ];
+}
+
+function classifyGlobalParamSection(p, effectiveRules) {
+  const rawTop = Array.isArray(p.path) && p.path.length > 0 ? p.path[0].replace(/\[\d+\]$/, '') : '';
+  const topLow = rawTop.toLowerCase();
+  for (const r of effectiveRules) {
+    if (r._isRootRule && topLow === '') return r;
+    if (typeof r._matchTop === 'function' && r._matchTop(topLow)) return r;
+    if (r.topBlocks && r.topBlocks.includes(topLow)) return r;
+  }
+  return effectiveRules[effectiveRules.length - 1];
+}
+
 function renderGroupedBlkExplorer(opts) {
   const {
     inspected, stockBaseline, overridesMap, rules, domain, sectionFilter, setSectionFilter,
@@ -2287,21 +2500,24 @@ function renderGroupedBlkExplorer(opts) {
 
   // Cache pre-described/classified params & block summary map per (inspected, rules, domain) for snappy search/filter/paging
   if (!inspected._cache || inspected._cache.rules !== rules || inspected._cache.domain !== domain || inspected._cache.lang !== lang) {
+    const effectiveRules = domain === 'global' ? buildGlobalSectionRules(inspected) : rules;
     inspected._cache = {
       rules,
+      effectiveRules,
       domain,
       lang,
       baseCombined: inspected.params.map((p) => {
         const desc = describeParam(p, domain);
-        const sec = classifyParamSection(p, rules);
+        const sec = domain === 'global' ? classifyGlobalParamSection(p, effectiveRules) : classifyParamSection(p, effectiveRules);
         const nl = p.name.toLowerCase();
-        const isPriority = PRIORITY_SET.has(nl) && (domain === 'wpcost' || !WPCOST_ONLY_KEYS.has(nl));
+        const isPriority = domain !== 'global' && PRIORITY_SET.has(nl) && (domain === 'wpcost' || !WPCOST_ONLY_KEYS.has(nl));
         return { ...p, zh: desc.zh, effect: desc.effect, sec, isPriority };
       }),
       existingKeys: new Set(inspected.params.map((p) => paramKey(p.pathStr, p.name))),
       blockSummaryMap: buildBlockSummaryMap(inspected.params),
     };
   }
+  const effectiveRules = inspected._cache.effectiveRules || rules;
   const combined = [...inspected._cache.baseCombined];
   const existingKeys = inspected._cache.existingKeys;
   for (const [k, op] of overridesMap.entries()) {
@@ -2313,8 +2529,9 @@ function renderGroupedBlkExplorer(opts) {
       };
       const desc = describeParam(p, domain);
       const nl = p.name.toLowerCase();
-      const isPriority = PRIORITY_SET.has(nl) && (domain === 'wpcost' || !WPCOST_ONLY_KEYS.has(nl));
-      combined.push({ ...p, zh: desc.zh, effect: desc.effect, sec: classifyParamSection(p, rules), isPriority });
+      const isPriority = domain !== 'global' && PRIORITY_SET.has(nl) && (domain === 'wpcost' || !WPCOST_ONLY_KEYS.has(nl));
+      const sec = domain === 'global' ? classifyGlobalParamSection(p, effectiveRules) : classifyParamSection(p, effectiveRules);
+      combined.push({ ...p, zh: desc.zh, effect: desc.effect, sec, isPriority });
     }
   }
 
@@ -2351,7 +2568,7 @@ function renderGroupedBlkExplorer(opts) {
     secCounts.set(p.sec.id, (secCounts.get(p.sec.id) || 0) + 1);
   }
   let chipsHtml = '<span class="chip' + (sectionFilter === '' ? ' active' : '') + '" data-sec="">' + esc(t('allSections')) + ' (' + baseFiltered.length + ')</span>';
-  for (const rule of rules) {
+  for (const rule of effectiveRules) {
     const cnt = secCounts.get(rule.id) || 0;
     if (cnt === 0 && sectionFilter !== rule.id) continue;
     chipsHtml += '<span class="chip' + (sectionFilter === rule.id ? ' active' : '') + '" data-sec="' + rule.id + '">' + esc(lang === 'zh' ? rule.titleZh : rule.titleEn) + ' (' + cnt + ')</span>';

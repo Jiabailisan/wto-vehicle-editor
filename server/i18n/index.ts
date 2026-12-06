@@ -23,13 +23,13 @@ import { GLOBAL_CONTEXT_RULES, GLOBAL_PARAM_META, GLOBAL_SECTION_RULES } from ".
 
 /** Combined L1 context-sensitive rules: domain-specific context rules first, then shared context rules. */
 export const CONTEXT_PARAM_META: readonly ContextParamRule[] = [
+  ...GLOBAL_CONTEXT_RULES,
   ...GROUND_CONTEXT_RULES,
   ...AIRCRAFT_CONTEXT_RULES,
   ...HELICOPTER_CONTEXT_RULES,
   ...NAVAL_CONTEXT_RULES,
   ...WEAPON_CONTEXT_RULES,
   ...SENSOR_CONTEXT_RULES,
-  ...GLOBAL_CONTEXT_RULES,
   ...SHARED_CONTEXT_RULES,
 ];
 
