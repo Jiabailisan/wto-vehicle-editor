@@ -1,10 +1,10 @@
 # WT-Offline 载具参数修改器 / Vehicle Parameter Editor
 
 - Mod ID: `jiabailisan.vehicle-editor`
-- Version: `1.5.5`
+- Version: `1.6.1`
 - Author: `Jiabailisan`
 - Target: `WT-Offline` (`format: 1`, `api_version: "0.1-experimental"`, `2.61.0.*`)
-- License: [AGPL-3.0](LICENSE)（`server/lib/vromfs` 与 `server/lib/blk` 复用自 [WT-Offline](https://github.com/N0VAN0M4LY/WT-Offline)）
+- License: [AGPL-3.0](LICENSE)（`server/lib/vromfs` 与 `server/lib/blk` 复用自 [WT-Offline](https://git.wto-project.net/Sh3ll_in_Sh3ll/WT-Offline)）
 
 ---
 
@@ -13,7 +13,7 @@
 ### 入口、筛选与多方案管理
 - **双游戏内入口 + 外部浏览器直达**：在「模式选择」底栏点击 **「载具参数修改器」**（与 `official.map-selector` 任意加载顺序兼容），或在车库槽位/科技树中 **右键任意载具 ›「载具参数修改」** 直达并自动选中；顶栏提供 **「通过外部浏览器打开」**，点击自动复制直达链接到剪贴板（兼容游戏内置 CEF 浏览器与 Chrome/Edge）。
 - **多维筛选与排序**：支持按关键词（ID/中英文名）、国家、兵种、科技树等级（Rank I–X）、**BR 权重区间（最小/最大）** 与修改状态筛选，支持默认 / 权重升序 / 权重降序 / 已修改置顶排序；完整 `EN / 中文` 双语切换。
-- **多配置方案管理（`🗂 方案`）**：支持新建、克隆、切换、重命名与删除多套独立调参方案，切换后自动重建服务端覆写与客户端补丁。
+- **多配置方案管理（`🗂 方案`）与全局参数页（`🌐 全局参数`）**：支持新建、克隆、切换、重命名与删除多套独立调参方案；顶栏独立提供 **「🌐 全局参数」** 工作区，收录 `aces.vromfs.bin` / `char.vromfs.bin` 共 **212 个全游全局文件**（4 大分类：`explosive.blk`、`armor_classes.blk`、`secondary_shatter_presets.blk`、`ricochet*.blk`、`slope_effect.blk`、`gameparams.blk`、`crew_skills.blk`、`warpoints.blk`、`modifications.blk`、`rank.blk` 与全部 179 个 `projectile_types/*.blk` 弹种预设，并支持打开任意自定义全局路径）。
 - **同型载具一键复制（`📋 复制给其他载具`）与单车分享（`📤 分享本车`）**：可将当前载具的 `wpcost` 与 `aces` 修改一键复制到另一辆载具（自动智能重映射车体与气动 `fm/` BLK 路径），也支持单车精简 JSON 分享码导出与自动识别导入。
 
 ### 五大编辑视图（由浅入深）
@@ -22,15 +22,15 @@
    - **固定翼与直升机**：推力/功率/空重/内油（含油耗反比例补偿、独立油耗倍率与分油箱同步）、VNE/MNE/过载 G 值/襟翼起落架限速、发动机温控、`WeaponSlots` 机炮与热诱/箔条干扰物、导弹/火箭调校。
    - **海战**：前进/倒船极速（同步 `speedToTime` 加速曲线）、马力/船舵、损管效率/堵漏速率/最小破口口径/抗横倾/沉没时间、同款舰炮自动合并。
    - **通用武器与航电**：**炮弹/弹药调校**（炮口初速、穿深倍率、装药、引信）与 **雷达/传感器调校**（探测距离倍率、发射功率、目标 RCS 基准、扫描速率与关闭地面杂波）。
-2. **常用载具参数修改**：按陆/空/直/海四大领域精选高频实效参数（自动过滤非机炮武器混入），支持**页内实时搜索**、**数值相对数学运算**（`*2`、`/1.5`、`+100`、`-=10`，同时保护普通负数），并内置 **「武器挂载与跨车替换」** 分组，支持直接 **「🔄 换武器」**（全游 4,600+ 款武器双语搜索与一键替换）与 **「✎」** 一键跳转微调。
+2. **常用载具参数修改**：按陆/空/直/海四大领域精选高频实效参数（自动过滤非机炮武器混入），支持**页内实时搜索**、**数值相对数学运算**（`*2`、`/1.5`、`+100`、`-=10`，同时保护普通负数），并内置 **「武器挂载与跨车替换」**（4,600+ 款武器 `🔄 换武器`）与 **「雷达 / 传感器挂载与替换」**（626 款传感器 `📡 换传感器`、`+ 加装新传感器` 与固定翼/直升机一键 `+ 添加干扰物对抗系统`）。
 3. **常用经济分房参数修改**：修改科技树等级、街机/历史/全真/陆战对地分房权重（`mrank ↔ BR` 自动换算）、研发点、银狮/金鹰价格、收益倍率、维修费与免费维修次数，提供 4 个顶部经济快捷预设，保存后服务端收益实时生效。
-4. **完整载具参数修改**：读取并编辑 `aces.vromfs.bin`（车体、气动 FM、武器/导弹/航弹、挂架容器、雷达/传感器）全部参数，支持自定义新增字段、按块折叠与单键还原。
-5. **完整经济分房参数修改**：直接浏览并编辑 `char.vromfs.bin -> config/wpcost.blk` 下该载具的完整原始参数。
+4. **完整载具参数修改**：读取并编辑 `aces.vromfs.bin`（车体、气动 FM、武器/导弹/航弹、挂架容器、雷达/传感器）全部参数，支持自定义新增字段（含 `多值列表` `repeated: true` 与全 BLK 类型）、自然数字逐段排序、**「以原始格式编辑」**（不格式化原文，切回表格实时同步高亮预览并支持叠加微调）与单键还原。
+5. **完整经济分房参数修改**：直接浏览并编辑 `char.vromfs.bin -> config/wpcost.blk` 下该载具的完整参数，同样支持 **「以原始格式编辑」** 与表格实时联动。
 
 ### 安全隔离、本地化与工具链
-- **AI 原版副本隔离（`AI 原版隔离`）**：默认开启。自动为修改了物理/武器/传感器 BLK 的载具克隆未修改的原版副本（`<id>__wto_ai` 车体/气动/本地化名称，不写入科技树与商店），对局匹配时将 AI 重定向至原版副本——**哪怕全系大改，AI 依然满编保持原版性能与完整载具多样性**（重启游戏生效）。
+- **AI 原版副本与分房权重双隔离（`AI 原版隔离`）**：默认开启。修改物理/武器/传感器 BLK（含原始格式编辑）自动克隆原版 `<id>__wto_ai` 副本（不写入科技树与商店）；修改分房权重（`economicRank*`）时自动按原版权重窗口过滤 AI 匹配池——**无论大改性能还是调整权重，AI 均保持原版性能与正确分房**（重启游戏生效）。
 - **私有武器自动克隆（含 2 级容器）**：默认开启。修改共享武器或 `containers/` 挂架容器时自动克隆为当前载具专属私有文件（保留原武器本地化名、自动同步 `_default` 导弹），不污染其他载具与 AI，还原/关闭时自动清理零残留。
-- **7 域模块化中英双语词典**：独立拆分经济、陆战、固定翼、直升机、舰艇、武器、传感器 7 大词典，按载具领域与父级块动态消歧，真实客户端 6 域精确覆盖率达 **98.15%–99.44%**，无同义词混用。
+- **8 域模块化中英双语词典**：独立拆分经济、陆战、固定翼、直升机、舰艇、武器、传感器、全局 8 大词典，按载具领域与父级块动态消歧（明确区分 APFSDS 穿甲弹芯与脱落弹托外壳），真实客户端 6 域精确覆盖率达 **98.15%–99.44%**，无同义词混用。
 - **修改总览与补丁预览（`📋 改动清单`）**：汇总全部跨文件修改并展示真实原版对比（`原值 → 改值`），支持切换预览实际下发给客户端的 `.patch.jsonc` 补丁 JSON 与单项还原；切换载具或关闭页面时提供未保存防误丢拦截。
 - **批量操作与工程保障**：支持按筛选条件（含 BR 区间）批量调整经济/分房预设与实战性能倍率、`Ctrl+S` 快捷保存、原版基线读取防存档污染、本地写接口 CSRF 校验、原子写入与内置零依赖 `node scripts/self-check.mjs` 自动化自检套件。
 
@@ -48,20 +48,20 @@
 ### Entry Points, Filtering & Multi-Profile Management
 - **Dual In-Game Entry + External Browser**: click **Vehicle Editor** in Mode Selection (load-order-independent with `official.map-selector`), or right-click any vehicle in slotbar/tech tree › **Vehicle Parameter Editor**; header button **Open in External Browser** copies the direct URL to clipboard automatically (with CEF fallback).
 - **Multi-Dimensional Filtering & Sorting**: filter by keyword, country, class, rank (Rank I–X), **BR range (min/max)**, and modified status; sort by default, BR ascending/descending, or modified first; full `EN / 中文` bilingual UI.
-- **Multi-Profile Presets (`🗂 Profile`)**: create, clone, switch, rename, and delete independent parameter profiles with automatic server override and client patch resync.
+- **Multi-Profile Presets (`🗂 Profile`) & Global Parameters (`🌐 Global BLKs`)**: create, clone, switch, rename, and delete independent profiles; top-bar **Global BLKs** workspace exposes **212 game-wide BLK files** across `aces.vromfs.bin` and `char.vromfs.bin` (4 categories: `explosive.blk`, `armor_classes.blk`, `secondary_shatter_presets.blk`, `ricochet*.blk`, `slope_effect.blk`, `gameparams.blk`, `crew_skills.blk`, `warpoints.blk`, `modifications.blk`, `rank.blk`, plus all 179 `projectile_types/*.blk` presets and custom paths).
 - **Copy Vehicle Config & Single-Vehicle Share**: copy `wpcost` + `aces` edits to another vehicle with automatic unit/FM BLK path remapping, or export/import compact single-vehicle share JSON.
 
 ### Five Editor Tabs (From Simple to Raw)
 1. **Quick Tuning** (default): 13 target-value tuning cards across **Ground, Fixed-Wing, Helicopter, Naval**, plus **Shell/Ammo** and **Radar/Sensor** cards, with Apply-All and multi-card editing.
-2. **Common Vehicle Params**: curated high-impact parameters per domain (non-cannon weapons filtered out), featuring **in-tab search**, **relative math expressions** (`*2`, `/1.5`, `+100`, `-=10`, preserving negative literals), and built-in **Weapon Mounts & Replacement** (`🔄 Swap` across 4,600+ weapons + `✎` jump-to-edit).
+2. **Common Vehicle Params**: curated high-impact parameters per domain (non-cannon weapons filtered out), featuring **in-tab search**, **relative math expressions** (`*2`, `/1.5`, `+100`, `-=10`), **Weapon Replacement** (`🔄 Swap` across 4,600+ weapons), and **Radar/Sensor Mounts & Replacement** (`📡 Swap Sensor` across 626 sensors, `+ Add Sensor`, and 1-click `+ Add Countermeasure System` for aircraft/helicopters).
 3. **Common Economy & BR**: edit rank, AB/RB/SB/Ground-RB BR (`mrank ↔ BR`), RP/SL/GE costs, reward multipliers, repair costs, and free repairs with 4 quick presets and live server sync.
-4. **Full Vehicle BLK**: inspect and edit all `aces.vromfs.bin` files (unit, FM, weapons, containers, sensors) with custom field addition and per-field revert.
-5. **Full `wpcost.blk`**: inspect and edit all raw `wpcost.blk` parameters for the selected vehicle.
+4. **Full Vehicle BLK**: inspect and edit all `aces.vromfs.bin` files (unit, FM, weapons, containers, sensors) with custom fields (including `repeated` multi-value lists), natural segment sorting, **Edit Raw BLK** mode (verbatim without reformatting, live-synced back to table preview with stacked editing), and per-field revert.
+5. **Full `wpcost.blk`**: inspect and edit all `wpcost.blk` parameters for the selected vehicle, also supporting **Edit Raw BLK** mode with live table preview.
 
 ### Isolation, Localization & Reliability
-- **AI Stock-Clone Isolation (`AI Stock Clone`)**: enabled by default. Automatically clones untouched stock `<id>__wto_ai` units (unit + FM + localized names, hidden from tech tree/shop) for vehicles with modified `aces` parameters and redirects AI bots during matchmaking — **preserving 100% AI lineup diversity with stock performance even when an entire nation is heavily modified** (takes effect on restart).
+- **AI Stock-Clone & BR Isolation (`AI Stock Clone`)**: enabled by default. Automatically clones untouched stock `<id>__wto_ai` units for vehicles with modified `aces` parameters (table or raw) and filters AI bot pools by stock BR when `economicRank*` is modified — **preserving stock AI performance and accurate matchmaking BRs** (takes effect on restart).
 - **Private Weapon Cloning (with 2-Level Container Support)**: enabled by default. Editing shared weapons or `containers/` clones them to vehicle-private paths (preserving localized names and syncing `_default` missile siblings) with automatic orphan cleanup.
-- **7-Domain Modular Bilingual Dictionaries**: isolated dictionaries for Economy, Ground, Aircraft, Helicopter, Naval, Weapon, and Sensor with context-aware disambiguation (**98.15%–99.44%** exact coverage on real client files).
+- **8-Domain Modular Bilingual Dictionaries**: isolated dictionaries for Economy, Ground, Aircraft, Helicopter, Naval, Weapon, Sensor, and Global with context-aware disambiguation (**98.15%–99.44%** exact coverage on real client files).
 - **Changes Summary & Patch JSON Preview**: view real stock-to-modified diffs (`stock → modified`), toggle `.patch.jsonc` preview, revert individual edits, and guard against unsaved changes.
 - **Batch Operations & Self-Check**: batch economy/BR presets & combat multipliers over filtered results (including BR range), `Ctrl+S` save, stock baseline protection, CSRF write guard, atomic file writes, and zero-dependency `node scripts/self-check.mjs`.
 

@@ -911,25 +911,25 @@ function classifyParamSection(p, rules) {
       if (envRule) return envRule;
     }
 
-    // Exact topBlock match (handles DamageParts, DamageEffects, unitFx, modifications, ammoStowages, Autopilot, etc.)
+    // Exact topBlock match (case-insensitive)
     for (const rule of rules) {
-      if (rule.topBlocks && rule.topBlocks.includes(topBlock)) return rule;
+      if (rule.topBlocks && rule.topBlocks.some((tb) => tb.toLowerCase() === topBlock)) return rule;
     }
   }
 
-  // Stage 2: Specific pathKeywords match (e.g. vehiclephys/engine, shipphys/mass, enginetype, etc.)
+  // Stage 2: Specific pathKeywords match (case-insensitive)
   for (const rule of rules) {
     if (!rule.pathKeywords || rule.pathKeywords.length === 0) continue;
     for (const pk of rule.pathKeywords) {
-      if (pathLower.includes(pk)) return rule;
+      if (pathLower.includes(pk.toLowerCase())) return rule;
     }
   }
 
-  // Stage 3: Parameter nameKeywords match (mainly for root-level params)
+  // Stage 3: Parameter nameKeywords match (case-insensitive)
   for (const rule of rules) {
     if (!rule.nameKeywords || rule.nameKeywords.length === 0) continue;
     for (const nk of rule.nameKeywords) {
-      if (nameLower.includes(nk)) return rule;
+      if (nameLower.includes(nk.toLowerCase())) return rule;
     }
   }
 
@@ -2426,13 +2426,26 @@ function renderGroupedBlkExplorer(opts) {
       + '</tr></thead><tbody>';
 
     let lastSubPath = null;
+    let curSbId = '';
+    const subCounts = new Map();
+    for (const { p } of rows) {
+      const lbl = p.pathStr || '(root 根级)';
+      subCounts.set(lbl, (subCounts.get(lbl) || 0) + 1);
+    }
+    let sbSeq = 0;
     for (const { p, idx } of rows) {
       const subLabel = p.pathStr || '(root 根级)';
       if (subLabel !== lastSubPath) {
         lastSubPath = subLabel;
+        curSbId = rule.id + '_' + (++sbSeq);
         const summary = blockSummaryMap.get(p.pathStr || '');
         const summaryHtml = summary ? (' <span class="badge info" style="font-size:11px;margin-left:6px">' + esc(summary) + '</span>') : '';
-        html += '<tr class="subblock-row"><td colspan="4"><span class="mono">▸ ' + esc(subLabel) + '</span>' + summaryHtml + '</td></tr>';
+        const cnt = subCounts.get(subLabel) || 0;
+        html += '<tr class="subblock-row" data-sb-toggle="' + esc(curSbId) + '" title="' + (lang === 'zh' ? '点击折叠 / 展开此子块' : 'Click to collapse / expand sub-block') + '"><td colspan="4">'
+          + '<span class="subblock-arrow">▾</span> <span class="mono">' + esc(subLabel) + '</span>'
+          + summaryHtml
+          + ' <span style="color:var(--muted);font-weight:400;margin-left:6px">(' + cnt + (lang === 'zh' ? ' 项)' : ')') + '</span>'
+          + '</td></tr>';
       }
       const k = paramKey(p.pathStr, p.name);
       const ov = overridesMap.get(k);
@@ -2481,7 +2494,7 @@ function renderGroupedBlkExplorer(opts) {
           inputHtml = '<input class="mono" type="' + inputType + '"' + stepAttr + ' data-bi="' + idx + '" value="' + esc(displayVal) + '">';
         }
       }
-      html += '<tr class="' + (changed || isRawAdded || isRawChanged ? 'changed' : '') + '">'
+      html += '<tr data-sb-parent="' + esc(curSbId) + '" class="' + (changed || isRawAdded || isRawChanged ? 'changed' : '') + '">'
         + '<td><div class="param-zh">'
         + (p.isCustom ? '<span class="badge ok" style="font-size:10px;padding:1px 5px">' + (lang === 'zh' ? '自定义' : 'Custom') + '</span>' : '')
         + (isRawAdded ? '<span class="badge info" style="font-size:10px;padding:1px 5px">' + (lang === 'zh' ? '原始新增' : 'Raw +') + '</span>' : '')
@@ -2501,6 +2514,18 @@ function renderGroupedBlkExplorer(opts) {
   }
 
   container.innerHTML = html;
+
+  for (const sbRow of container.querySelectorAll('tr.subblock-row[data-sb-toggle]')) {
+    sbRow.addEventListener('click', () => {
+      const id = sbRow.getAttribute('data-sb-toggle');
+      const collapsed = sbRow.classList.toggle('sb-collapsed');
+      const tbody = sbRow.parentElement;
+      if (!tbody) return;
+      for (const childRow of tbody.querySelectorAll('tr[data-sb-parent="' + id + '"]')) {
+        childRow.classList.toggle('sb-hidden', collapsed);
+      }
+    });
+  }
 
   for (const el of container.querySelectorAll('[data-bi]')) {
     const idx = Number(el.getAttribute('data-bi'));
@@ -4420,8 +4445,8 @@ async function toggleGlobalWorkspace(open) {
     if (choice === 'save') await saveCurrentGlobalFile();
   }
   globalPageOpen = open;
-  document.getElementById('vehicleWorkspace').style.display = open ? 'none' : 'flex';
-  document.getElementById('globalWorkspace').style.display = open ? 'flex' : 'none';
+  document.getElementById('vehicleWorkspace').style.display = open ? 'none' : '';
+  document.getElementById('globalWorkspace').style.display = open ? '' : 'none';
   updateGlobalPageButtonLabel();
   if (open) {
     await loadGlobalCatalog();

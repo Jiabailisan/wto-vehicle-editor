@@ -142,7 +142,7 @@
 
   .blk-section {
     background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
-    margin-bottom: 10px; overflow: hidden;
+    margin-bottom: 10px; overflow: hidden; width: 100%; display: block;
   }
   .blk-section > summary {
     list-style: none; cursor: pointer; padding: 9px 13px; background: #141c26;
@@ -163,10 +163,15 @@
   }
   .blk-table tr:last-child td { border-bottom: none; }
   .blk-table th { background: #121821; font-size: 11px; color: var(--muted); font-weight: 600; }
+  .blk-table tr.subblock-row { cursor: pointer; user-select: none; }
+  .blk-table tr.subblock-row:hover td { background: #192433; }
   .blk-table tr.subblock-row td {
-    background: #121a24; color: #9db4ce; font-size: 11px; font-weight: 600; padding: 4px 10px;
+    background: #121a24; color: #9db4ce; font-size: 11px; font-weight: 600; padding: 5px 10px;
     border-top: 1px solid rgba(42,54,71,0.9); border-bottom: 1px solid rgba(42,54,71,0.8);
   }
+  .subblock-arrow { display: inline-block; width: 12px; color: var(--accent); transition: transform 0.12s; }
+  .blk-table tr.subblock-row.sb-collapsed .subblock-arrow { transform: rotate(-90deg); }
+  .blk-table tr.sb-hidden { display: none; }
   .blk-table tr.changed { background: rgba(224,168,59,0.09); }
   .blk-table tr.changed td:first-child { border-left: 3px solid var(--accent); }
   .blk-table input, .blk-table select { width: 100%; padding: 4px 6px; font-size: 12px; }
