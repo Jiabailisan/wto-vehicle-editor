@@ -1889,7 +1889,7 @@ function renderCommonPhysView() {
     if (matched.length === 0 && !(isSensorSwapGroup && primaryUnitFile && !commonQ)) continue;
 
     matched.sort((a, b) => (a.isWeaponFile === b.isWeaponFile ? 0 : a.isWeaponFile ? -1 : 1));
-    const capped = (isWeaponSwapGroup || isSensorSwapGroup) ? matched : matched.slice(0, 60);
+    const capped = (isSwapGroup || isSensorSwapGroup) ? matched : matched.slice(0, 60);
     totalShown += capped.length;
 
     let modInGrp = 0;
