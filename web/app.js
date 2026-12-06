@@ -334,6 +334,9 @@ function describeParam(p, domain) {
     if (pathLower.includes('respawn_points') && /^(us|ussr|germ|uk|jp|cn|it|fr|sw|il)_/i.test(name)) {
       return { zh: '载具专属重生点系数 (' + name + ')', effect: '针对具体载具 ' + name + ' 单独设定的出击重生点消耗倍率。' };
     }
+    if (pathLower.startsWith('tires/')) {
+      return { zh: 'Pacejka 轮胎力学系数 (' + name + ')', effect: 'Pacejka 魔术公式轮胎抓地力、侧滑刚度与回正力矩标定系数（' + name + '）。' };
+    }
   }
 
   // L3. Neutral global dictionary (wpcost-only keys already isolated in server/i18n/wpcost.ts, double-guarded here)
