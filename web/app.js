@@ -337,6 +337,23 @@ function describeParam(p, domain) {
     if (pathLower.startsWith('tires/')) {
       return { zh: 'Pacejka 轮胎力学系数 (' + name + ')', effect: 'Pacejka 魔术公式轮胎抓地力、侧滑刚度与回正力矩标定系数（' + name + '）。' };
     }
+    if (pathLower.startsWith('fmconstants')) {
+      const sub = lower.includes('oil') ? '机油泄漏/温控' : (lower.includes('water') ? '冷却液泄漏/温控' : (lower.includes('wing') || lower.includes('flap') ? '翼面气动' : '全局气动/飞控'));
+      return { zh: sub + '常量 (' + name + ')', effect: '全游航空器共享的气动与飞行模型全局常量（' + name + '）。' };
+    }
+    if (pathLower.startsWith('sensorsconstants')) {
+      const sub = lower.includes('afterburner') ? '加力红外特征' : (lower.includes('infrared') ? '红外辐射特征' : (lower.includes('optic') ? '光学可见度特征' : '传感器物理'));
+      return { zh: sub + '全局常量 (' + name + ')', effect: '全游导弹导引头与光电传感器计算目标辐射/锁定距离的全局常量（' + name + '）。' };
+    }
+    if (pathLower.startsWith('autopilot')) {
+      return { zh: '自动驾驶飞控参数 (' + name + ')', effect: '控制 AI 或自动平飞/定高/盘旋模式飞控环路的全局参数（' + name + '）。' };
+    }
+    if (pathLower.startsWith('mouseaim')) {
+      return { zh: '鼠标瞄准求解器参数 (' + name + ')', effect: '控制空战鼠标瞄准模式下舵面预测与收敛响应的全局参数（' + name + '）。' };
+    }
+    if (pathLower.startsWith('instructor')) {
+      return { zh: '飞控教官保护参数 (' + name + ')', effect: '控制空战飞控教官防失速、迎角限制与过载保护的全局参数（' + name + '）。' };
+    }
   }
 
   // L3. Neutral global dictionary (wpcost-only keys already isolated in server/i18n/wpcost.ts, double-guarded here)
