@@ -106,10 +106,10 @@ check('New UI feature controls & relative math parser (parseSingleVal) work safe
   for (const id of ['btnProfilesModal', 'profilesModal', 'copyVehModal', 'commonSearchInput', 'minBrInput', 'maxBrInput', 'sortSelect', 'btnTogglePatchPreview', 'diffPatchPreview']) {
     assert.ok(html.includes(`id="${id}"`), `Missing new UI DOM ID: ${id}`);
   }
-  const fnStart = appJs.indexOf('function parseSingleVal(');
-  const fnEnd = appJs.indexOf('function isValidParsedBlkValue(', fnStart);
-  assert.ok(fnStart > 0 && fnEnd > fnStart, 'Could not locate parseSingleVal()');
-  const parseSingleVal = new Function(appJs.slice(fnStart, fnEnd) + '\nreturn parseSingleVal;')();
+  const fnStart = appJs.indexOf('function parseInputToBlkValue(');
+  const fnEnd = appJs.indexOf('const TRIGGER_ZH =', fnStart);
+  assert.ok(fnStart > 0 && fnEnd > fnStart, 'Could not locate parseInputToBlkValue/parseSingleVal');
+  const { parseInputToBlkValue, parseSingleVal, isValidParsedBlkValue } = new Function(appJs.slice(fnStart, fnEnd) + '\nreturn { parseInputToBlkValue, parseSingleVal, isValidParsedBlkValue };')();
   assert.equal(parseSingleVal('*2', 'real', 100), 200);
   assert.equal(parseSingleVal('/2', 'int', 10), 5);
   assert.equal(parseSingleVal('+50', 'int', 100), 150);
@@ -117,6 +117,12 @@ check('New UI feature controls & relative math parser (parseSingleVal) work safe
   // Negative literals must NEVER be misinterpreted as relative subtraction!
   assert.equal(parseSingleVal('-12', 'real', -8), -12);
   assert.equal(parseSingleVal('-5', 'int', 10), -5);
+  // Repeated vector & bracketed point4 parsing + dimension validation
+  assert.deepEqual(parseSingleVal('[0, 2, 3, 10]', 'point4'), [0, 2, 3, 10]);
+  assert.equal(isValidParsedBlkValue(parseSingleVal('[0, 2]', 'point3'), 'point3', false), false);
+  assert.deepEqual(parseInputToBlkValue('[100, 0], [120, 0.05]', 'point2', true), [[100, 0], [120, 0.05]]);
+  assert.equal(isValidParsedBlkValue([[100, 0], [120, 0.05]], 'point2', true), true);
+  assert.deepEqual(parseInputToBlkValue('f-86f-25, f-86f-30_china', 'string', true), ['f-86f-25', 'f-86f-30_china']);
   // Regression guard: renderGroupedBlkExplorer must NOT reference renderCommonPhysView-local vars
   const gStart = appJs.indexOf('function renderGroupedBlkExplorer(');
   const gEnd = appJs.indexOf('function renderAcesBlkView(', gStart);
@@ -207,6 +213,30 @@ check('Server helpers: createBlocks, int64 bounds, color uint32 packing, and CSR
   assert.deepEqual(prepOps[0].path, ['sensors']);
   assert.equal(prepOps[0].name, 'sensor');
   assert.equal(prepOps.length, 3); // 1 addBlock + 2 setParam; sensor[5] without createBlocks safely skipped!
+
+  // Raw BLK block -> JSON-safe blueprint conversion (including int64 bigint & nested child blocks)
+  const sampleRawBlock = {
+    name: 'cn_vt5',
+    params: [
+      { name: 'economicRankHistorical', value: { type: 'int', value: 30 } },
+      { name: 'bigId', value: { type: 'int64', value: 9007199254740993n } },
+    ],
+    blocks: [
+      { name: 'weapons', params: [{ name: 'blk', value: { type: 'string', value: 'a.blk' } }], blocks: [] },
+    ],
+  };
+  const bp = indexMod.blkBlockToBlueprint(sampleRawBlock);
+  assert.equal(bp.name, undefined);
+  assert.equal(bp.params.length, 2);
+  assert.equal(bp.params[1].value.value, '9007199254740993');
+  assert.equal(bp.blocks[0].name, 'weapons');
+  assert.doesNotThrow(() => JSON.stringify(bp));
+
+  // Verify raw-mode controls exist in both full-data tabs
+  const htmlText = fs.readFileSync(path.join(rootDir, 'web/panel.html'), 'utf8');
+  for (const id of ['btnAcesRawMode', 'acesRawTextarea', 'btnWpRawMode', 'wpRawTextarea']) {
+    assert.ok(htmlText.includes(`id="${id}"`), `Missing raw-mode element #${id} in web/panel.html`);
+  }
 });
 
 // 3. i18n integrity, domain isolation & tone

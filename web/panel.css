@@ -231,3 +231,25 @@
     display: inline-block; padding: 1px 5px; border-radius: 4px; font-size: 10px; margin-left: 4px;
     background: rgba(88,166,255,0.12); border: 1px solid rgba(88,166,255,0.35); color: #8cc4ff; cursor: help;
   }
+  .raw-override-banner {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 8px 12px; margin-bottom: 8px; border-radius: 8px;
+    background: rgba(224,168,59,0.12); border: 1px solid rgba(224,168,59,0.45);
+    color: var(--accent); font-size: 12px;
+  }
+  .raw-editor-box {
+    display: flex; flex-direction: column; gap: 8px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
+  }
+  .raw-editor-bar {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+  }
+  .raw-editor-hint {
+    font-size: 11px; color: var(--muted); line-height: 1.45;
+  }
+  .raw-blk-textarea {
+    width: 100%; min-height: 480px; height: 60vh; resize: vertical;
+    background: #0b1017; color: #dbe6f2; border: 1px solid var(--border); border-radius: 6px;
+    padding: 10px 12px; font-size: 12px; line-height: 1.5; tab-size: 2; white-space: pre; overflow: auto;
+  }
+  .raw-blk-textarea:focus { outline: none; border-color: var(--accent); }

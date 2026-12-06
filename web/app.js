@@ -1183,12 +1183,17 @@ let activeTab = 'tuning';
 let draftWpcost = {};
 let draftAcesByFile = new Map();
 let draftWpcostRaw = new Map();
+let draftAcesRawTexts = new Map();
+let draftWpcostRawText = null;
 
 let acesCurrentBlkPath = '';
 let acesInspected = null;
 let acesPage = 0;
 let acesSectionFilter = '';
 let acesAllOpen = true;
+let acesRawMode = false;
+let acesRawBaselineText = '';
+let acesRawPreviewInspected = null;
 
 let commonBundle = null;
 let commonAllOpen = true;
@@ -1197,6 +1202,9 @@ let wpInspected = null;
 let wpPage = 0;
 let wpSectionFilter = '';
 let wpAllOpen = true;
+let wpRawMode = false;
+let wpRawBaselineText = '';
+let wpRawPreviewInspected = null;
 const blkPageSize = 150;
 
 function mrankToBr(mrank) {
@@ -1235,7 +1243,16 @@ function formatBlkVal(val, type, repeated) {
 
 function parseInputToBlkValue(rawStr, type, repeated, baseVal) {
   if (repeated) {
-    const items = String(rawStr).split(/[,\n]+/).map((s) => s.trim()).filter(Boolean);
+    const str = String(rawStr ?? '').trim();
+    const isVecType = type.startsWith('point') || type.startsWith('ipoint') || type === 'color' || type === 'matrix';
+    if (isVecType) {
+      const bracketed = str.match(/\[[^\]]+\]/g);
+      const items = bracketed && bracketed.length > 0
+        ? bracketed
+        : str.split(/[;\n]+/).map((s) => s.trim()).filter(Boolean);
+      return items.map((s) => parseSingleVal(s, type));
+    }
+    const items = str.split(/[,\n]+/).map((s) => s.trim()).filter(Boolean);
     return items.map((s) => parseSingleVal(s, type));
   }
   return parseSingleVal(rawStr, type, baseVal);
@@ -1263,23 +1280,47 @@ function parseSingleVal(rawStr, type, baseVal) {
     return s === 'true' || s === '1' || s === 'yes';
   }
   if (type === 'string' || type === 'int64') return String(rawStr);
+  const cleaned = String(rawStr ?? '').replace(/[\[\]()]/g, ' ').trim();
   if (type === 'color') {
-    const parts = String(rawStr).split(/[,\s]+/).filter(Boolean).map((x) => Number(x));
+    const parts = cleaned.split(/[,\s]+/).filter(Boolean).map((x) => Number(x));
     if (parts.length === 4 && parts.every((n) => Number.isFinite(n))) {
       return parts.map((n) => Math.max(0, Math.min(255, Math.trunc(n))));
     }
-    const n = Number(rawStr);
+    const n = Number(cleaned);
     return Number.isFinite(n) ? (Math.trunc(n) >>> 0) : NaN;
   }
-  const nums = String(rawStr).split(/[,\s]+/).filter(Boolean).map((x) => Number(x));
+  const nums = cleaned.split(/[,\s]+/).filter(Boolean).map((x) => Number(x));
   return type.startsWith('ipoint') ? nums.map((n) => Math.trunc(n)) : nums;
 }
 
-function isValidParsedBlkValue(val) {
+function isValidSingleBlkValue(val, type) {
   if (val === undefined) return false;
+  if (type === 'int' || type === 'real') return typeof val === 'number' && Number.isFinite(val);
+  if (type === 'bool') return typeof val === 'boolean';
+  if (type === 'string') return typeof val === 'string';
+  if (type === 'int64') return /^-?\d+$/.test(String(val).trim());
+  if (type === 'color') {
+    if (typeof val === 'number') return Number.isFinite(val);
+    return Array.isArray(val) && val.length === 4 && val.every((x) => typeof x === 'number' && Number.isFinite(x));
+  }
+  const vecLen = type === 'point2' || type === 'ipoint2' ? 2
+    : type === 'point3' || type === 'ipoint3' ? 3
+    : type === 'point4' || type === 'ipoint4' ? 4
+    : type === 'matrix' ? 12 : 0;
+  if (vecLen > 0) {
+    return Array.isArray(val) && val.length === vecLen && val.every((x) => typeof x === 'number' && Number.isFinite(x));
+  }
   if (typeof val === 'number') return Number.isFinite(val);
-  if (Array.isArray(val)) return val.length > 0 && val.every((x) => (typeof x === 'number' ? Number.isFinite(x) : true));
+  if (Array.isArray(val)) return val.length > 0 && val.every((x) => isValidSingleBlkValue(x));
   return true;
+}
+
+function isValidParsedBlkValue(val, type, repeated) {
+  if (val === undefined) return false;
+  if (repeated) {
+    return Array.isArray(val) && val.length > 0 && val.every((item) => isValidSingleBlkValue(item, type));
+  }
+  return isValidSingleBlkValue(val, type);
 }
 
 const TRIGGER_ZH = {
@@ -1525,6 +1566,22 @@ async function selectVehicle(id, skipDirtyCheck) {
     draftWpcostRaw.set(paramKey((op.path || []).join('/'), op.name), op);
   }
 
+  draftAcesRawTexts = new Map();
+  if (currentDetail.acesRawTexts && typeof currentDetail.acesRawTexts === 'object') {
+    for (const [k, v] of Object.entries(currentDetail.acesRawTexts)) {
+      if (typeof v === 'string' && v.length > 0) draftAcesRawTexts.set(k.toLowerCase(), v);
+    }
+  }
+  draftWpcostRawText = (typeof currentDetail.wpcostRawText === 'string' && currentDetail.wpcostRawText.length > 0)
+    ? currentDetail.wpcostRawText
+    : null;
+  acesRawMode = false;
+  wpRawMode = false;
+  acesRawBaselineText = '';
+  wpRawBaselineText = '';
+  acesRawPreviewInspected = null;
+  wpRawPreviewInspected = null;
+
   acesInspected = null;
   commonBundle = null;
   tuneState.clear();
@@ -1536,6 +1593,8 @@ async function selectVehicle(id, skipDirtyCheck) {
   wpPage = 0;
 
   renderEditor();
+  syncAcesRawModeUi();
+  syncWpRawModeUi();
   if (activeTab === 'commonPhys' || activeTab === 'tuning') await loadCommonPhysBundle();
   if (activeTab === 'aces') await loadAcesBlk(acesCurrentBlkPath);
   if (activeTab === 'wpcostRaw') await loadWpcostRawBlk();
@@ -1545,6 +1604,8 @@ function updateModSummaryBadges() {
   if (!currentDetail) return;
   let acesCount = 0;
   for (const m of draftAcesByFile.values()) acesCount += m.size;
+  const acesRawFileCount = draftAcesRawTexts.size;
+  const wpRawTextCount = draftWpcostRawText ? 1 : 0;
   let wpCount = 0;
   for (const [k, v] of Object.entries(draftWpcost)) {
     const bv = currentDetail.base[k];
@@ -1554,8 +1615,10 @@ function updateModSummaryBadges() {
   const badges = [];
   if (wpCount > 0) badges.push('<span class="badge accent">' + (lang === 'zh' ? '经济改动 ' : 'Eco ') + wpCount + '</span>');
   if (acesCount > 0) badges.push('<span class="badge accent">' + (lang === 'zh' ? '物理BLK改动 ' : 'BLK ') + acesCount + '</span>');
-  if (draftWpcostRaw.size > 0) badges.push('<span class="badge accent">' + (lang === 'zh' ? 'wpcost原始改动 ' : 'wpcost ') + draftWpcostRaw.size + '</span>');
-  if (wpCount + acesCount + draftWpcostRaw.size > 0) {
+  if (acesRawFileCount > 0) badges.push('<span class="badge accent">' + (lang === 'zh' ? '原始BLK文件 ' : 'Raw BLK ') + acesRawFileCount + '</span>');
+  if (draftWpcostRaw.size > 0) badges.push('<span class="badge accent">' + (lang === 'zh' ? 'wpcost字段改动 ' : 'wpcost ') + draftWpcostRaw.size + '</span>');
+  if (wpRawTextCount > 0) badges.push('<span class="badge accent">' + (lang === 'zh' ? 'wpcost原始块' : 'Raw wpcost') + '</span>');
+  if (wpCount + acesCount + acesRawFileCount + draftWpcostRaw.size + wpRawTextCount > 0) {
     badges.push('<button class="small" id="btnOpenDiff" title="' + (lang === 'zh' ? '查看本车全部已修改项并支持单项还原' : 'View all overrides for this vehicle with per-item revert') + '">📋 ' + (lang === 'zh' ? '改动清单' : 'Changes') + '</button>');
     badges.push('<button class="small" id="btnCopyVehicle" title="' + (lang === 'zh' ? '将当前载具已保存的配置复制到另一辆载具' : 'Copy saved config from this vehicle to another vehicle') + '">📑 ' + (lang === 'zh' ? '复制到他车' : 'Copy To...') + '</button>');
     badges.push('<button class="small" id="btnShareVehicle" title="' + (lang === 'zh' ? '导出当前载具的独立配置 JSON 方便分享给其他玩家' : 'Export single-vehicle shareable JSON config') + '">📤 ' + (lang === 'zh' ? '分享本车' : 'Share Vehicle') + '</button>');
@@ -1907,7 +1970,10 @@ function renderCommonPhysView() {
     el.addEventListener('change', () => {
       const ovMap = getOrCreateAcesFileMap(blkPath);
       const parsed = parseInputToBlkValue(el.value, p.type, p.repeated, p.value);
-      if (!isValidParsedBlkValue(parsed)) return;
+      if (!isValidParsedBlkValue(parsed, p.type, p.repeated)) {
+        showToast(lang === 'zh' ? '参数值格式不正确（请检查数值或向量维数）' : 'Invalid parameter value format', 'err');
+        return;
+      }
       for (const target of [p, ...mirrors]) {
         const k = paramKey(target.pathStr, target.name);
         if (!target.isCustom && valuesEqual(parsed, target.value)) ovMap.delete(k);
@@ -2106,7 +2172,13 @@ async function loadAcesBlk(blkPath) {
     } else {
       document.getElementById('acesSourceBadge').textContent = (lang === 'zh' ? '未找到: ' : 'Not found: ') + (res.error || 'unknown');
     }
+    acesRawPreviewInspected = null;
+    if (res.ok && draftAcesRawTexts.has(res.blkPath.toLowerCase())) {
+      await refreshAcesRawPreview();
+    }
     renderAcesBlkView();
+    syncAcesRawModeUi();
+    if (acesRawMode) await loadAcesRawText();
   } catch (err) {
     document.getElementById('acesSectionsContainer').innerHTML = '<div class="section" style="text-align:center;color:#ffb4ae;padding:20px">加载/渲染 BLK 失败：' + esc(err && err.message ? err.message : String(err)) + '</div>';
   }
@@ -2129,7 +2201,13 @@ async function loadWpcostRawBlk() {
     } else {
       document.getElementById('wpSourceBadge').textContent = (lang === 'zh' ? '读取失败: ' : 'Load failed: ') + (res.error || 'unknown');
     }
+    wpRawPreviewInspected = null;
+    if (res.ok && draftWpcostRawText) {
+      await refreshWpRawPreview();
+    }
     renderWpcostRawView();
+    syncWpRawModeUi();
+    if (wpRawMode) await loadWpRawText();
   } catch (err) {
     document.getElementById('wpSectionsContainer').innerHTML = '<div class="section" style="text-align:center;color:#ffb4ae;padding:20px">加载/渲染 wpcost.blk 失败：' + esc(err && err.message ? err.message : String(err)) + '</div>';
   }
@@ -2137,7 +2215,7 @@ async function loadWpcostRawBlk() {
 
 function renderGroupedBlkExplorer(opts) {
   const {
-    inspected, overridesMap, rules, domain, sectionFilter, setSectionFilter,
+    inspected, stockBaseline, overridesMap, rules, domain, sectionFilter, setSectionFilter,
     searchText, blockFilter, onlyMod, pinMod, pageNum, allOpen,
     chipsId, containerId, statsId, pageLabelId, prevBtnId, nextBtnId, onMutate,
   } = opts;
@@ -2186,10 +2264,25 @@ function renderGroupedBlkExplorer(opts) {
     }
   }
 
+  let stockValMap = null;
+  if (stockBaseline && stockBaseline.ok && Array.isArray(stockBaseline.params)) {
+    if (!stockBaseline._paramMap) {
+      const m = new Map();
+      for (const sp of stockBaseline.params) m.set(paramKey(sp.pathStr, sp.name), sp);
+      stockBaseline._paramMap = m;
+    }
+    stockValMap = stockBaseline._paramMap;
+  }
+  const isRowRawDiff = (p) => {
+    if (!stockValMap || p.isCustom) return false;
+    const sp = stockValMap.get(paramKey(p.pathStr, p.name));
+    return !sp || !valuesEqual(p.value, sp.value);
+  };
+
   const q = searchText.trim().toLowerCase();
   const baseFiltered = combined.filter((p) => {
     const k = paramKey(p.pathStr, p.name);
-    if (onlyMod && !overridesMap.has(k)) return false;
+    if (onlyMod && !overridesMap.has(k) && !isRowRawDiff(p)) return false;
     if (blockFilter !== '' && p.pathStr !== blockFilter) return false;
     if (q) {
       const ov = overridesMap.get(k);
@@ -2219,8 +2312,8 @@ function renderGroupedBlkExplorer(opts) {
   // Fine-grained sorting: (Optional Modified first) -> Section order -> Priority ★ first -> Sub-block path -> Name
   filtered.sort((a, b) => {
     if (pinMod) {
-      const aMod = overridesMap.has(paramKey(a.pathStr, a.name)) ? 0 : 1;
-      const bMod = overridesMap.has(paramKey(b.pathStr, b.name)) ? 0 : 1;
+      const aMod = (overridesMap.has(paramKey(a.pathStr, a.name)) || isRowRawDiff(a)) ? 0 : 1;
+      const bMod = (overridesMap.has(paramKey(b.pathStr, b.name)) || isRowRawDiff(b)) ? 0 : 1;
       if (aMod !== bMod) return aMod - bMod;
     }
     if (a.sec.order !== b.sec.order) return a.sec.order - b.sec.order;
@@ -2306,7 +2399,16 @@ function renderGroupedBlkExplorer(opts) {
       const ov = overridesMap.get(k);
       const changed = Boolean(ov);
       const curVal = changed ? ov.value : p.value;
-      const stockStr = p.isCustom ? '(新增字段)' : (formatBlkVal(p.value, p.type, p.repeated) + formatReadableHint(p.name, p.value));
+      const stockP = stockValMap ? stockValMap.get(k) : null;
+      const isRawAdded = Boolean(stockValMap && !stockP && !p.isCustom);
+      const isRawChanged = Boolean(stockValMap && stockP && !valuesEqual(p.value, stockP.value));
+      const stockStr = p.isCustom
+        ? '(新增字段)'
+        : isRawAdded
+          ? (lang === 'zh' ? '(原始文本新增)' : '(Added in raw)')
+          : isRawChanged
+            ? (formatBlkVal(stockP.value, stockP.type, stockP.repeated) + formatReadableHint(stockP.name, stockP.value))
+            : (formatBlkVal(p.value, p.type, p.repeated) + formatReadableHint(p.name, p.value));
       let inputHtml = '';
       if (p.type === 'bool' && !p.repeated) {
         inputHtml = '<select data-bi="' + idx + '">'
@@ -2340,9 +2442,11 @@ function renderGroupedBlkExplorer(opts) {
           inputHtml = '<input class="mono" type="' + inputType + '"' + stepAttr + ' data-bi="' + idx + '" value="' + esc(displayVal) + '">';
         }
       }
-      html += '<tr class="' + (changed ? 'changed' : '') + '">'
+      html += '<tr class="' + (changed || isRawAdded || isRawChanged ? 'changed' : '') + '">'
         + '<td><div class="param-zh">'
         + (p.isCustom ? '<span class="badge ok" style="font-size:10px;padding:1px 5px">' + (lang === 'zh' ? '自定义' : 'Custom') + '</span>' : '')
+        + (isRawAdded ? '<span class="badge info" style="font-size:10px;padding:1px 5px">' + (lang === 'zh' ? '原始新增' : 'Raw +') + '</span>' : '')
+        + (isRawChanged ? '<span class="badge info" style="font-size:10px;padding:1px 5px">' + (lang === 'zh' ? '原始修改' : 'Raw') + '</span>' : '')
         + (p.isPriority ? '<span class="star-tag">★ 常用</span>' : '')
         + '<span>' + esc(p.zh) + '</span></div>'
         + '<div class="param-key mono">' + esc(p.name)
@@ -2365,7 +2469,10 @@ function renderGroupedBlkExplorer(opts) {
     el.addEventListener('change', () => {
       const k = paramKey(p.pathStr, p.name);
       const parsed = parseInputToBlkValue(el.value, p.type, p.repeated, p.value);
-      if (!isValidParsedBlkValue(parsed)) return;
+      if (!isValidParsedBlkValue(parsed, p.type, p.repeated)) {
+        showToast(lang === 'zh' ? '参数值格式不正确（请检查数值或向量维数）' : 'Invalid parameter value format', 'err');
+        return;
+      }
       if (!p.isCustom && valuesEqual(parsed, p.value)) {
         overridesMap.delete(k);
       } else {
@@ -2425,8 +2532,10 @@ function renderAcesBlkView() {
   const ovMap = acesCurrentBlkPath ? getOrCreateAcesFileMap(acesCurrentBlkPath) : new Map();
   const domain = currentDetail ? detectVehicleDomain(currentDetail.unitClass, acesCurrentBlkPath) : 'ground';
   const rules = DOMAIN_SECTION_RULES[domain] || DOMAIN_SECTION_RULES.ground;
+  const activeInspected = (acesRawPreviewInspected && acesRawPreviewInspected.ok) ? acesRawPreviewInspected : acesInspected;
   renderGroupedBlkExplorer({
-    inspected: acesInspected,
+    inspected: activeInspected,
+    stockBaseline: (acesRawPreviewInspected && acesRawPreviewInspected.ok) ? acesInspected : null,
     overridesMap: ovMap,
     rules,
     domain,
@@ -2449,8 +2558,10 @@ function renderAcesBlkView() {
 }
 
 function renderWpcostRawView() {
+  const activeInspected = (wpRawPreviewInspected && wpRawPreviewInspected.ok) ? wpRawPreviewInspected : wpInspected;
   renderGroupedBlkExplorer({
-    inspected: wpInspected,
+    inspected: activeInspected,
+    stockBaseline: (wpRawPreviewInspected && wpRawPreviewInspected.ok) ? wpInspected : null,
     overridesMap: draftWpcostRaw,
     rules: WPCOST_SECTION_RULES,
     domain: 'wpcost',
@@ -2478,22 +2589,32 @@ async function saveCurrentVehicle() {
   for (const [blkPath, opMap] of draftAcesByFile.entries()) {
     if (opMap.size > 0) acesPatches.push({ targetBlk: blkPath, ops: [...opMap.values()] });
   }
+  const acesRawTexts = {};
+  for (const [blkPath, rawText] of draftAcesRawTexts.entries()) {
+    if (typeof rawText === 'string' && rawText.length > 0) acesRawTexts[blkPath] = rawText;
+  }
   const res = await apiPost('/vehicle', {
     id: currentDetail.id,
     overrides: draftWpcost,
     wpcostRawOps: [...draftWpcostRaw.values()],
+    wpcostRawText: draftWpcostRawText,
     acesPatches,
+    acesRawTexts,
   });
   if (!res.ok) { showToast('保存失败：' + (res.error || 'unknown'), 'err'); return; }
   currentDetail.base = res.base;
   currentDetail.effective = res.effective;
   currentDetail.overrides = res.overrides;
   currentDetail.wpcostRawOps = res.wpcostRawOps || [];
+  currentDetail.wpcostRawText = res.wpcostRawText || null;
   currentDetail.acesPatches = res.acesPatches || [];
+  currentDetail.acesRawTexts = res.acesRawTexts || {};
   draftWpcost = { ...res.effective };
   setDirty(false);
   renderWpcostFields();
   updateModSummaryBadges();
+  syncAcesRawModeUi();
+  syncWpRawModeUi();
   tuneState.clear();
   if (activeTab === 'tuning') renderTuningView();
   if (activeTab === 'commonPhys') renderCommonPhysView();
@@ -2584,17 +2705,23 @@ document.getElementById('btnAcesToggleAll').addEventListener('click', () => { ac
 
 document.getElementById('btnAddCustomAces').addEventListener('click', () => {
   if (!acesCurrentBlkPath) return;
-  const p = document.getElementById('customAcesPath').value.trim();
+  const p = document.getElementById('customAcesPath').value.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
   const n = document.getElementById('customAcesName').value.trim();
   const t = document.getElementById('customAcesType').value;
   const v = document.getElementById('customAcesVal').value.trim();
+  const isRep = Boolean(document.getElementById('customAcesRepeated') && document.getElementById('customAcesRepeated').checked);
   if (!n || !v) { showToast('请填写参数名与数值', 'err'); return; }
+  if (!/^[A-Za-z0-9_.-]+$/.test(n)) { showToast('参数名只能包含字母、数字、下划线、点或连字符', 'err'); return; }
   const pathArr = p ? p.split('/').map((s) => s.trim()).filter(Boolean) : [];
-  const parsed = parseSingleVal(v, t);
-  if (!isValidParsedBlkValue(parsed)) { showToast('数值格式无效，请检查后重试', 'err'); return; }
+  const parsed = isRep ? parseInputToBlkValue(v, t, true) : parseSingleVal(v, t);
+  if (!isValidParsedBlkValue(parsed, t, isRep)) { showToast('数值格式或维度与所选类型不匹配，请检查后重试', 'err'); return; }
   const ovMap = getOrCreateAcesFileMap(acesCurrentBlkPath);
   const fullPathStr = pathArr.join('/');
-  ovMap.set(paramKey(fullPathStr, n), { path: pathArr, name: n, type: t, value: parsed, ...(pathArr.length > 0 ? { createBlocks: true } : {}) });
+  ovMap.set(paramKey(fullPathStr, n), {
+    path: pathArr, name: n, type: t, value: parsed,
+    ...(isRep ? { repeated: true } : {}),
+    ...(pathArr.length > 0 ? { createBlocks: true } : {}),
+  });
   document.getElementById('customAcesName').value = '';
   document.getElementById('customAcesVal').value = '';
   // Clear filters that could hide the newly added custom parameter and surface it immediately
@@ -3214,7 +3341,17 @@ function openDiffModal() {
       }
     }
   }
-  // 2. wpcost raw ops
+  // 2. wpcost raw ops & raw block text
+  if (draftWpcostRawText) {
+    rows.push({
+      kind: 'wpcostRawText',
+      group: 'char.vromfs.bin · config/wpcost.blk',
+      key: '__raw__',
+      label: lang === 'zh' ? '原始 BLK 数据块覆盖（不格式化）' : 'Raw BLK Block Override (Verbatim)',
+      from: lang === 'zh' ? '原版 wpcost 块' : 'Stock wpcost block',
+      to: draftWpcostRawText.split('\n').length + (lang === 'zh' ? ' 行原始文本' : ' lines raw text'),
+    });
+  }
   for (const [k, op] of draftWpcostRaw.entries()) {
     rows.push({
       kind: 'wpcostRaw',
@@ -3225,7 +3362,18 @@ function openDiffModal() {
       to: formatBlkVal(op.value, op.type, op.repeated),
     });
   }
-  // 3. aces BLK ops
+  // 3. aces raw BLK files & aces BLK ops
+  for (const [blkPath, rawText] of draftAcesRawTexts.entries()) {
+    rows.push({
+      kind: 'acesRawText',
+      blkPath,
+      group: blkPath,
+      key: '__raw__',
+      label: lang === 'zh' ? '原始 BLK 全文覆盖（不格式化）' : 'Raw BLK File Override (Verbatim)',
+      from: lang === 'zh' ? '原版 BLK 文件' : 'Stock BLK file',
+      to: rawText.split('\n').length + (lang === 'zh' ? ' 行原始文本' : ' lines raw text'),
+    });
+  }
   for (const [blkPath, opMap] of draftAcesByFile.entries()) {
     for (const [k, op] of opMap.entries()) {
       rows.push({
@@ -3269,9 +3417,21 @@ function openDiffModal() {
           if (currentDetail.base[r.key] === undefined) delete draftWpcost[r.key];
           else draftWpcost[r.key] = currentDetail.base[r.key];
           renderWpcostFields();
+        } else if (r.kind === 'wpcostRawText') {
+          draftWpcostRawText = null;
+          wpRawPreviewInspected = null;
+          syncWpRawModeUi();
+          if (activeTab === 'wpcostRaw') renderWpcostRawView();
         } else if (r.kind === 'wpcostRaw') {
           draftWpcostRaw.delete(r.key);
           if (activeTab === 'wpcostRaw') renderWpcostRawView();
+        } else if (r.kind === 'acesRawText') {
+          draftAcesRawTexts.delete(r.blkPath);
+          if ((acesCurrentBlkPath || '').trim().toLowerCase() === r.blkPath) {
+            acesRawPreviewInspected = null;
+            syncAcesRawModeUi();
+            if (activeTab === 'aces') renderAcesBlkView();
+          }
         } else if (r.kind === 'aces') {
           const m = draftAcesByFile.get(r.blkPath);
           if (m) m.delete(r.key);
@@ -3517,6 +3677,320 @@ document.getElementById('btnBatchPowerMul').addEventListener('click', () => {
   runBatchAction('powerMul', '发动机马力/推力 ×' + f, 'Engine Power / Thrust x' + f);
 });
 document.getElementById('btnBatchResetFiltered').addEventListener('click', () => runBatchAction('resetFiltered', '还原当前筛选范围内的已修改载具', 'Reset Filtered Vehicles'));
+
+// Raw BLK text editing helpers (zero reformatting of user-edited raw text)
+function updateRawTextStats(elId, text) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  const lines = text ? text.split('\n').length : 0;
+  el.textContent = (lang === 'zh' ? '行数: ' : 'Lines: ') + lines + ' · ' + text.length + (lang === 'zh' ? ' 字符' : ' chars');
+}
+
+function bindRawTextareaTabKey(textarea) {
+  textarea.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Tab') {
+      ev.preventDefault();
+      const start = textarea.selectionStart;
+      const end = textarea.selectionEnd;
+      const val = textarea.value;
+      textarea.value = val.slice(0, start) + '  ' + val.slice(end);
+      textarea.selectionStart = textarea.selectionEnd = start + 2;
+      textarea.dispatchEvent(new Event('input'));
+    }
+  });
+}
+
+function syncAcesRawModeUi() {
+  const blkKey = (acesCurrentBlkPath || '').trim().toLowerCase();
+  const hasRaw = Boolean(blkKey && draftAcesRawTexts.has(blkKey));
+  const btn = document.getElementById('btnAcesRawMode');
+  const box = document.getElementById('acesRawEditorBox');
+  const banner = document.getElementById('acesRawOverrideBanner');
+  const filterRow = document.getElementById('acesTableFilterRow');
+  const chips = document.getElementById('acesSectionChips');
+  const sections = document.getElementById('acesSectionsContainer');
+  const pager = document.getElementById('acesPagerBar');
+  const customBox = document.getElementById('acesCustomParamBox');
+  const badge = document.getElementById('acesRawStatusBadge');
+  if (btn) {
+    btn.textContent = acesRawMode
+      ? (lang === 'zh' ? '返回参数表格' : 'Back to Table')
+      : (hasRaw ? (lang === 'zh' ? '以原始格式编辑 (已改)' : 'Raw BLK (Edited)') : (lang === 'zh' ? '以原始格式编辑' : 'Edit Raw BLK'));
+    btn.classList.toggle('primary', acesRawMode || hasRaw);
+  }
+  if (box) box.style.display = acesRawMode ? 'flex' : 'none';
+  if (banner) banner.style.display = (!acesRawMode && hasRaw) ? 'flex' : 'none';
+  if (filterRow) filterRow.style.display = acesRawMode ? 'none' : '';
+  if (chips) chips.style.display = acesRawMode ? 'none' : '';
+  if (sections) sections.style.display = acesRawMode ? 'none' : '';
+  if (pager) pager.style.display = acesRawMode ? 'none' : '';
+  if (customBox) customBox.style.display = acesRawMode ? 'none' : '';
+  if (badge) {
+    badge.textContent = hasRaw
+      ? (lang === 'zh' ? '已启用原始文本覆盖（原样保存，不格式化）' : 'Raw override active (verbatim)')
+      : (lang === 'zh' ? '原版 BLK 原始文本（编辑后将原样保存）' : 'Stock BLK raw text');
+    badge.className = 'badge ' + (hasRaw ? 'accent' : 'info');
+  }
+}
+
+async function loadAcesRawText() {
+  if (!currentDetail || !acesCurrentBlkPath) return;
+  const reqVehId = currentDetail.id;
+  const blkKey = acesCurrentBlkPath.trim().toLowerCase();
+  const ta = document.getElementById('acesRawTextarea');
+  if (draftAcesRawTexts.has(blkKey)) {
+    const saved = draftAcesRawTexts.get(blkKey);
+    acesRawBaselineText = saved;
+    ta.value = saved;
+    updateRawTextStats('acesRawStats', saved);
+    syncAcesRawModeUi();
+    return;
+  }
+  ta.value = lang === 'zh' ? '// 正在读取原始 BLK 文本...' : '// Loading raw BLK text...';
+  try {
+    const q = new URLSearchParams({ id: reqVehId, path: acesCurrentBlkPath });
+    const res = await apiGet('/blk/aces-raw?' + q.toString());
+    if (selectedId !== reqVehId) return;
+    if (!res.ok) {
+      ta.value = '';
+      showToast((lang === 'zh' ? '读取原始 BLK 失败：' : 'Failed to load raw BLK: ') + (res.error || 'unknown'), 'err');
+      return;
+    }
+    acesRawBaselineText = res.text;
+    ta.value = res.text;
+    updateRawTextStats('acesRawStats', res.text);
+    syncAcesRawModeUi();
+  } catch (err) {
+    showToast((lang === 'zh' ? '读取原始 BLK 失败：' : 'Failed to load raw BLK: ') + (err && err.message ? err.message : String(err)), 'err');
+  }
+}
+
+function syncWpRawModeUi() {
+  const hasRaw = draftWpcostRawText !== null && draftWpcostRawText.length > 0;
+  const btn = document.getElementById('btnWpRawMode');
+  const box = document.getElementById('wpRawEditorBox');
+  const banner = document.getElementById('wpRawOverrideBanner');
+  const chips = document.getElementById('wpSectionChips');
+  const sections = document.getElementById('wpSectionsContainer');
+  const pager = document.getElementById('wpPagerBar');
+  const badge = document.getElementById('wpRawStatusBadge');
+  if (btn) {
+    btn.textContent = wpRawMode
+      ? (lang === 'zh' ? '返回参数表格' : 'Back to Table')
+      : (hasRaw ? (lang === 'zh' ? '以原始格式编辑 (已改)' : 'Raw BLK (Edited)') : (lang === 'zh' ? '以原始格式编辑' : 'Edit Raw BLK'));
+    btn.classList.toggle('primary', wpRawMode || hasRaw);
+  }
+  if (box) box.style.display = wpRawMode ? 'flex' : 'none';
+  if (banner) banner.style.display = (!wpRawMode && hasRaw) ? 'flex' : 'none';
+  if (chips) chips.style.display = wpRawMode ? 'none' : '';
+  if (sections) sections.style.display = wpRawMode ? 'none' : '';
+  if (pager) pager.style.display = wpRawMode ? 'none' : '';
+  if (badge) {
+    badge.textContent = hasRaw
+      ? (lang === 'zh' ? '已启用 wpcost 原始块覆盖（原样保存，不格式化）' : 'Raw wpcost override active (verbatim)')
+      : (lang === 'zh' ? '原版 wpcost 数据块（编辑后将原样保存）' : 'Stock wpcost block');
+    badge.className = 'badge ' + (hasRaw ? 'accent' : 'info');
+  }
+}
+
+async function loadWpRawText() {
+  if (!currentDetail) return;
+  const reqVehId = currentDetail.id;
+  const ta = document.getElementById('wpRawTextarea');
+  if (draftWpcostRawText !== null && draftWpcostRawText.length > 0) {
+    wpRawBaselineText = draftWpcostRawText;
+    ta.value = draftWpcostRawText;
+    updateRawTextStats('wpRawStats', draftWpcostRawText);
+    syncWpRawModeUi();
+    return;
+  }
+  ta.value = lang === 'zh' ? '// 正在读取 wpcost 原始块...' : '// Loading wpcost raw block...';
+  try {
+    const res = await apiGet('/blk/wpcost-raw?id=' + encodeURIComponent(reqVehId));
+    if (selectedId !== reqVehId) return;
+    if (!res.ok) {
+      ta.value = '';
+      showToast((lang === 'zh' ? '读取 wpcost 原始块失败：' : 'Failed to load wpcost raw block: ') + (res.error || 'unknown'), 'err');
+      return;
+    }
+    wpRawBaselineText = res.text;
+    ta.value = res.text;
+    updateRawTextStats('wpRawStats', res.text);
+    syncWpRawModeUi();
+  } catch (err) {
+    showToast((lang === 'zh' ? '读取 wpcost 原始块失败：' : 'Failed to load wpcost raw block: ') + (err && err.message ? err.message : String(err)), 'err');
+  }
+}
+
+async function validateRawBlkText(text) {
+  const res = await apiPost('/blk/validate', { text });
+  if (res.ok) {
+    showToast(
+      lang === 'zh'
+        ? ('BLK 语法正确（根级 ' + res.paramsCount + ' 项参数，' + res.blocksCount + ' 个子块）')
+        : ('Valid BLK syntax (' + res.paramsCount + ' params, ' + res.blocksCount + ' blocks)'),
+      'ok',
+    );
+  } else {
+    showToast((lang === 'zh' ? 'BLK 语法错误：' : 'BLK syntax error: ') + (res.error || 'unknown'), 'err');
+  }
+}
+
+async function copyRawBlkText(text) {
+  let ok = false;
+  if (window.isSecureContext && navigator.clipboard && navigator.clipboard.writeText) {
+    try { await navigator.clipboard.writeText(text); ok = true; } catch { /* fallback */ }
+  }
+  if (!ok) ok = copyTextFallback(text);
+  showToast(ok ? (lang === 'zh' ? '已复制原始 BLK 全文到剪贴板' : 'Copied raw BLK text to clipboard') : (lang === 'zh' ? '复制失败，请手动全选复制' : 'Copy failed'), ok ? 'ok' : 'err');
+}
+
+async function refreshAcesRawPreview() {
+  const blkKey = (acesCurrentBlkPath || '').trim().toLowerCase();
+  const rawText = blkKey ? draftAcesRawTexts.get(blkKey) : undefined;
+  if (!rawText) {
+    acesRawPreviewInspected = null;
+    if (acesInspected && acesInspected.ok) {
+      const bSel = document.getElementById('acesBlockSelect');
+      const prevVal = bSel.value;
+      bSel.innerHTML = '<option value="">' + (lang === 'zh' ? '全部数据块' : 'All Blocks') + ' (' + acesInspected.blockPaths.length + ')</option>'
+        + acesInspected.blockPaths.map((bp) => '<option value="' + esc(bp) + '">' + esc(bp || (lang === 'zh' ? '(root 根级)' : '(root)')) + '</option>').join('');
+      bSel.value = prevVal;
+    }
+    return true;
+  }
+  const res = await apiPost('/blk/parse-preview', { text: rawText });
+  if (!res.ok) {
+    acesRawPreviewInspected = null;
+    showToast((lang === 'zh' ? '原始 BLK 存在语法错误，表格预览暂回退为原版：' : 'Raw BLK syntax error, table preview using stock: ') + (res.error || 'unknown'), 'err');
+    return false;
+  }
+  acesRawPreviewInspected = { ok: true, blkPath: acesCurrentBlkPath, source: 'raw-preview', blockPaths: res.blockPaths, params: res.params };
+  const bSel = document.getElementById('acesBlockSelect');
+  const prevVal = bSel.value;
+  bSel.innerHTML = '<option value="">' + (lang === 'zh' ? '全部数据块' : 'All Blocks') + ' (' + res.blockPaths.length + ')</option>'
+    + res.blockPaths.map((bp) => '<option value="' + esc(bp) + '">' + esc(bp || (lang === 'zh' ? '(root 根级)' : '(root)')) + '</option>').join('');
+  bSel.value = prevVal;
+  return true;
+}
+
+async function refreshWpRawPreview() {
+  if (!draftWpcostRawText) {
+    wpRawPreviewInspected = null;
+    if (wpInspected && wpInspected.ok) {
+      const bSel = document.getElementById('wpBlockSelect');
+      const prevVal = bSel.value;
+      bSel.innerHTML = '<option value="">' + (lang === 'zh' ? '全部数据块' : 'All Blocks') + ' (' + wpInspected.blockPaths.length + ')</option>'
+        + wpInspected.blockPaths.map((bp) => '<option value="' + esc(bp) + '">' + esc(bp || (lang === 'zh' ? '(root 根级)' : '(root)')) + '</option>').join('');
+      bSel.value = prevVal;
+    }
+    return true;
+  }
+  const res = await apiPost('/blk/parse-preview', { text: draftWpcostRawText });
+  if (!res.ok) {
+    wpRawPreviewInspected = null;
+    showToast((lang === 'zh' ? 'wpcost 原始块存在语法错误，表格预览暂回退为原版：' : 'wpcost raw syntax error, table preview using stock: ') + (res.error || 'unknown'), 'err');
+    return false;
+  }
+  wpRawPreviewInspected = { ok: true, blkPath: 'config/wpcost.blk', source: 'raw-preview', blockPaths: res.blockPaths, params: res.params };
+  const bSel = document.getElementById('wpBlockSelect');
+  const prevVal = bSel.value;
+  bSel.innerHTML = '<option value="">' + (lang === 'zh' ? '全部数据块' : 'All Blocks') + ' (' + res.blockPaths.length + ')</option>'
+    + res.blockPaths.map((bp) => '<option value="' + esc(bp) + '">' + esc(bp || (lang === 'zh' ? '(root 根级)' : '(root)')) + '</option>').join('');
+  bSel.value = prevVal;
+  return true;
+}
+
+document.getElementById('btnAcesRawMode').addEventListener('click', async () => {
+  if (!currentDetail || !acesCurrentBlkPath) return;
+  acesRawMode = !acesRawMode;
+  syncAcesRawModeUi();
+  if (acesRawMode) {
+    await loadAcesRawText();
+  } else {
+    await refreshAcesRawPreview();
+    renderAcesBlkView();
+  }
+});
+document.getElementById('btnAcesBannerOpenRaw').addEventListener('click', async () => {
+  acesRawMode = true;
+  syncAcesRawModeUi();
+  await loadAcesRawText();
+});
+const clearAcesRawOverride = async () => {
+  const blkKey = (acesCurrentBlkPath || '').trim().toLowerCase();
+  if (blkKey && draftAcesRawTexts.has(blkKey)) {
+    draftAcesRawTexts.delete(blkKey);
+    setDirty(true);
+    updateModSummaryBadges();
+  }
+  await refreshAcesRawPreview();
+  syncAcesRawModeUi();
+  if (acesRawMode) await loadAcesRawText();
+  else renderAcesBlkView();
+  showToast(lang === 'zh' ? '已清除当前 BLK 的原始覆盖（请点击保存生效）' : 'Cleared raw BLK override (save to apply)', 'ok');
+};
+document.getElementById('btnAcesRawClear').addEventListener('click', clearAcesRawOverride);
+document.getElementById('btnAcesBannerClearRaw').addEventListener('click', clearAcesRawOverride);
+document.getElementById('btnAcesRawValidate').addEventListener('click', () => validateRawBlkText(document.getElementById('acesRawTextarea').value));
+document.getElementById('btnAcesRawCopy').addEventListener('click', () => copyRawBlkText(document.getElementById('acesRawTextarea').value));
+const acesRawTa = document.getElementById('acesRawTextarea');
+bindRawTextareaTabKey(acesRawTa);
+acesRawTa.addEventListener('input', () => {
+  const blkKey = (acesCurrentBlkPath || '').trim().toLowerCase();
+  if (!blkKey) return;
+  const val = acesRawTa.value;
+  updateRawTextStats('acesRawStats', val);
+  if (val === acesRawBaselineText && !draftAcesRawTexts.has(blkKey)) return;
+  draftAcesRawTexts.set(blkKey, val);
+  setDirty(true);
+  updateModSummaryBadges();
+  syncAcesRawModeUi();
+});
+
+document.getElementById('btnWpRawMode').addEventListener('click', async () => {
+  if (!currentDetail) return;
+  wpRawMode = !wpRawMode;
+  syncWpRawModeUi();
+  if (wpRawMode) {
+    await loadWpRawText();
+  } else {
+    await refreshWpRawPreview();
+    renderWpcostRawView();
+  }
+});
+document.getElementById('btnWpBannerOpenRaw').addEventListener('click', async () => {
+  wpRawMode = true;
+  syncWpRawModeUi();
+  await loadWpRawText();
+});
+const clearWpRawOverride = async () => {
+  if (draftWpcostRawText !== null) {
+    draftWpcostRawText = null;
+    setDirty(true);
+    updateModSummaryBadges();
+  }
+  await refreshWpRawPreview();
+  syncWpRawModeUi();
+  if (wpRawMode) await loadWpRawText();
+  else renderWpcostRawView();
+  showToast(lang === 'zh' ? '已清除 wpcost 原始块覆盖（请点击保存生效）' : 'Cleared wpcost raw override (save to apply)', 'ok');
+};
+document.getElementById('btnWpRawClear').addEventListener('click', clearWpRawOverride);
+document.getElementById('btnWpBannerClearRaw').addEventListener('click', clearWpRawOverride);
+document.getElementById('btnWpRawValidate').addEventListener('click', () => validateRawBlkText(document.getElementById('wpRawTextarea').value));
+document.getElementById('btnWpRawCopy').addEventListener('click', () => copyRawBlkText(document.getElementById('wpRawTextarea').value));
+const wpRawTa = document.getElementById('wpRawTextarea');
+bindRawTextareaTabKey(wpRawTa);
+wpRawTa.addEventListener('input', () => {
+  const val = wpRawTa.value;
+  updateRawTextStats('wpRawStats', val);
+  if (val === wpRawBaselineText && draftWpcostRawText === null) return;
+  draftWpcostRawText = val;
+  setDirty(true);
+  updateModSummaryBadges();
+  syncWpRawModeUi();
+});
 
 // Ctrl+S / Cmd+S quick save shortcut
 window.addEventListener('keydown', (ev) => {

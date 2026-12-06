@@ -131,9 +131,10 @@
               <select id="acesFileSelect" style="min-width:250px;max-width:400px" class="mono"></select>
               <input id="acesManualPath" type="text" class="mono" placeholder="自定义路径，如 gamedata/units/tankmodels/jp_type_10.blk">
               <button class="small" id="btnLoadAcesPath">读取 BLK</button>
+              <button class="small" id="btnAcesRawMode" title="直接以原始 BLK 文本格式编辑当前文件，保存时原样保留，不进行任何格式化">以原始格式编辑</button>
               <span class="badge info" id="acesSourceBadge">-</span>
             </div>
-            <div class="blk-row">
+            <div class="blk-row" id="acesTableFilterRow">
               <input id="acesSearchInput" type="text" placeholder="搜索中文含义 / 英文参数名 / 块路径（如 马力、齿比、装填、推力、马赫、horsePowers）...">
               <select id="acesBlockSelect" style="max-width:240px"><option value="">全部数据块</option></select>
               <label class="check-label"><input type="checkbox" id="acesOnlyModCheck"> <span id="t_acesOnlyMod">仅看已修改</span></label>
@@ -143,9 +144,33 @@
             <div class="blk-chips" id="acesSectionChips"></div>
           </div>
 
+          <div class="raw-override-banner" id="acesRawOverrideBanner" style="display:none">
+            <span>当前 BLK 已启用「原始格式编辑」（原样保存不格式化）；下方表格已实时同步预览原始文本内容，并支持在表格中继续叠加微调。</span>
+            <div style="display:flex;gap:6px">
+              <button class="small primary" id="btnAcesBannerOpenRaw">进入原始编辑</button>
+              <button class="small danger" id="btnAcesBannerClearRaw">清除原始覆盖</button>
+            </div>
+          </div>
+
+          <div id="acesRawEditorBox" class="raw-editor-box" style="display:none">
+            <div class="raw-editor-bar">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <span class="badge info" id="acesRawStatusBadge">原始 BLK 文本</span>
+                <span class="mono" style="font-size:11px;color:var(--muted)" id="acesRawStats">-</span>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button class="small" id="btnAcesRawValidate">语法检查</button>
+                <button class="small" id="btnAcesRawCopy">复制全文</button>
+                <button class="small danger" id="btnAcesRawClear">清除原始覆盖</button>
+              </div>
+            </div>
+            <div class="raw-editor-hint">直接编辑原始 BLK 文本（Tab 键插入两空格）。保存时将原样写入，不对你的内容进行任何格式化；如需放弃原始覆盖，请点击「清除原始覆盖」。</div>
+            <textarea id="acesRawTextarea" class="raw-blk-textarea mono" spellcheck="false" placeholder="正在读取 BLK 原始文本..."></textarea>
+          </div>
+
           <div id="acesSectionsContainer"></div>
 
-          <div class="blk-pager">
+          <div class="blk-pager" id="acesPagerBar">
             <span id="acesParamStats">请选择载具...</span>
             <div style="display:flex;gap:6px;align-items:center">
               <button class="small" id="acesPrevBtn">上一页</button>
@@ -154,17 +179,21 @@
             </div>
           </div>
 
-          <details style="margin-top:10px" class="section">
+          <details style="margin-top:10px" class="section" id="acesCustomParamBox">
             <summary style="cursor:pointer;color:var(--accent);font-weight:600">+ 手动添加自定义参数（原版 BLK 中不存在的新字段）</summary>
             <div class="blk-row" style="margin-top:8px">
               <input id="customAcesPath" type="text" class="mono" placeholder="块路径（可留空，如 VehiclePhys/engine）">
               <input id="customAcesName" type="text" class="mono" placeholder="参数名（如 horsePowers）">
-              <select id="customAcesType" style="width:100px">
+              <select id="customAcesType" style="width:105px">
                 <option value="real">real</option><option value="int">int</option>
                 <option value="bool">bool</option><option value="string">string</option>
                 <option value="point2">point2</option><option value="point3">point3</option>
+                <option value="point4">point4</option><option value="ipoint2">ipoint2</option>
+                <option value="ipoint3">ipoint3</option><option value="color">color</option>
+                <option value="int64">int64</option>
               </select>
-              <input id="customAcesVal" type="text" class="mono" placeholder="数值">
+              <input id="customAcesVal" type="text" class="mono" placeholder="数值（勾选多值列表时用逗号分隔）">
+              <label class="check-label" title="勾选后将数值按逗号拆分为多条同名重复字段（repeated: true，如 targetType / threatFlag / ratio）"><input type="checkbox" id="customAcesRepeated"> <span id="t_customRepeated">多值列表</span></label>
               <button class="small primary" id="btnAddCustomAces">添加</button>
             </div>
           </details>
@@ -179,14 +208,39 @@
               <label class="check-label"><input type="checkbox" id="wpOnlyModCheck"> <span id="t_wpOnlyMod">仅看已修改</span></label>
               <label class="check-label"><input type="checkbox" id="wpPinModCheck"> <span id="t_wpPinMod">已修改置顶</span></label>
               <button class="small" id="btnWpToggleAll">折叠/展开全部</button>
+              <button class="small" id="btnWpRawMode" title="直接以原始 BLK 文本格式编辑当前载具的 wpcost 数据块，保存时原样保留，不进行任何格式化">以原始格式编辑</button>
               <span class="badge info" id="wpSourceBadge">-</span>
             </div>
             <div class="blk-chips" id="wpSectionChips"></div>
           </div>
 
+          <div class="raw-override-banner" id="wpRawOverrideBanner" style="display:none">
+            <span>当前载具已启用 wpcost「原始格式编辑」（原样保存不格式化）；下方表格已实时同步预览原始块内容，并支持在表格中继续叠加微调。</span>
+            <div style="display:flex;gap:6px">
+              <button class="small primary" id="btnWpBannerOpenRaw">进入原始编辑</button>
+              <button class="small danger" id="btnWpBannerClearRaw">清除原始覆盖</button>
+            </div>
+          </div>
+
+          <div id="wpRawEditorBox" class="raw-editor-box" style="display:none">
+            <div class="raw-editor-bar">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <span class="badge info" id="wpRawStatusBadge">wpcost 原始 BLK 块</span>
+                <span class="mono" style="font-size:11px;color:var(--muted)" id="wpRawStats">-</span>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button class="small" id="btnWpRawValidate">语法检查</button>
+                <button class="small" id="btnWpRawCopy">复制全文</button>
+                <button class="small danger" id="btnWpRawClear">清除原始覆盖</button>
+              </div>
+            </div>
+            <div class="raw-editor-hint">直接编辑当前载具在 config/wpcost.blk 中的原始数据块（Tab 键插入两空格）。保存时将原样保留你的文本，不进行任何格式化。</div>
+            <textarea id="wpRawTextarea" class="raw-blk-textarea mono" spellcheck="false" placeholder="正在读取 wpcost 原始文本..."></textarea>
+          </div>
+
           <div id="wpSectionsContainer"></div>
 
-          <div class="blk-pager">
+          <div class="blk-pager" id="wpPagerBar">
             <span id="wpParamStats">加载中...</span>
             <div style="display:flex;gap:6px;align-items:center">
               <button class="small" id="wpPrevBtn">上一页</button>

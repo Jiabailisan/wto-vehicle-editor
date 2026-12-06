@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import {
   cloneBlock,
   decodeBlk,
+  formatBlkText,
   isBinaryBlk,
   parseBlkText,
   parseSharedNameMap,
@@ -80,7 +81,7 @@ function toJsonSafeValue(v: BlkValue): unknown {
   return v.value;
 }
 
-function flattenBlkBlock(root: BlkBlock): {
+export function flattenBlkBlock(root: BlkBlock): {
   readonly params: InspectedBlkParam[];
   readonly blockPaths: string[];
 } {
@@ -663,6 +664,51 @@ export class VehicleBlkInspector {
         params: [],
         error: error instanceof Error ? error.message : String(error),
       };
+    }
+  }
+
+  /**
+   * Read an `aces.vromfs.bin` BLK file as raw text. If the archive entry is already plain text,
+   * returns the original UTF-8 text verbatim without reformatting; if binary BLK, decodes and formats once.
+   */
+  readStockAcesBlkRawText(
+    blkPath: string,
+  ): { ok: true; blkPath: string; source: 'stock' | 'active'; text: string; isOriginalText: boolean } | { ok: false; error: string } {
+    const pack = this.#getPack('aces.vromfs.bin');
+    if (!pack) return { ok: false, error: 'ACES_PACK_NOT_FOUND' };
+    const normalized = blkPath.trim().replaceAll('\\', '/').replace(/^\/+/, '');
+    const actual = pack.lowerToActual.get(normalized.toLowerCase());
+    if (!actual) return { ok: false, error: 'BLK_NOT_FOUND' };
+    try {
+      const raw = getFile(pack.archive, actual);
+      if (!isBinaryBlk(raw)) {
+        return { ok: true, blkPath: actual, source: pack.source, text: Buffer.from(raw).toString('utf8'), isOriginalText: true };
+      }
+      const root = decodeBlk(raw, pack.shared);
+      return { ok: true, blkPath: actual, source: pack.source, text: formatBlkText(root), isOriginalText: false };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  /**
+   * Read a vehicle's block from `char.vromfs.bin -> config/wpcost.blk` as Dagor BLK text.
+   */
+  readStockWpcostVehicleRawText(
+    vehicleId: string,
+  ): { ok: true; source: 'stock' | 'active'; text: string } | { ok: false; error: string } {
+    const pack = this.#getPack('char.vromfs.bin');
+    if (!pack) return { ok: false, error: 'CHAR_PACK_NOT_FOUND' };
+    try {
+      if (this.#wpcostRoot === undefined) {
+        this.#wpcostRoot = this.#readBlkFromPack(pack, 'config/wpcost.blk') ?? null;
+      }
+      if (!this.#wpcostRoot) return { ok: false, error: 'WPCOST_NOT_FOUND' };
+      const vehBlock = this.#wpcostRoot.blocks.find((b) => b.name === vehicleId);
+      if (!vehBlock) return { ok: false, error: 'VEHICLE_BLOCK_NOT_FOUND' };
+      return { ok: true, source: pack.source, text: formatBlkText(vehBlock) };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
   }
 }
