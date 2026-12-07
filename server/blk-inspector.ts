@@ -60,19 +60,23 @@ function openPackFromDisk(gameFolder: string, packName: 'aces.vromfs.bin' | 'cha
   if (!chosenPath) return undefined;
 
   const source: 'stock' | 'active' = chosenPath === stockPath ? 'stock' : 'active';
-  const archive = readArchive(readFileSync(chosenPath));
-  const dictionary = findDictionary(archive);
-  const names = archive.files.has(NAME_MAP_PATH)
-    ? parseSharedNameMap(getFile(archive, NAME_MAP_PATH), dictionary).names
-    : [];
-  const lowerToActual = new Map<string, string>();
-  const allPaths: string[] = [];
-  for (const key of archive.files.keys()) {
-    lowerToActual.set(key.toLowerCase(), key);
-    allPaths.push(key);
+  try {
+    const archive = readArchive(readFileSync(chosenPath));
+    const dictionary = findDictionary(archive);
+    const names = archive.files.has(NAME_MAP_PATH)
+      ? parseSharedNameMap(getFile(archive, NAME_MAP_PATH), dictionary).names
+      : [];
+    const lowerToActual = new Map<string, string>();
+    const allPaths: string[] = [];
+    for (const key of archive.files.keys()) {
+      lowerToActual.set(key.toLowerCase(), key);
+      allPaths.push(key);
+    }
+    allPaths.sort();
+    return { archive, shared: { names, dictionary }, source, lowerToActual, allPaths };
+  } catch {
+    return undefined;
   }
-  allPaths.sort();
-  return { archive, shared: { names, dictionary }, source, lowerToActual, allPaths };
 }
 
 function toJsonSafeValue(v: BlkValue): unknown {
@@ -140,6 +144,8 @@ export class VehicleBlkInspector {
   #acesPack: OpenedPack | null | undefined;
   #charPack: OpenedPack | null | undefined;
   #wpcostRoot: BlkBlock | null | undefined;
+  #wpcostByName: Map<string, BlkBlock> | undefined;
+  #unittagsNames: Set<string> | null | undefined;
   #weaponCatalogCache: ReadonlyArray<{ readonly path: string; readonly name: string; readonly category: string }> | undefined;
   #sensorCatalogCache: ReadonlyArray<{ readonly path: string; readonly name: string; readonly category: string }> | undefined;
   readonly #vehicleBlksCache = new Map<string, readonly string[]>();
@@ -164,12 +170,60 @@ export class VehicleBlkInspector {
   }
 
   #readBlkFromPack(pack: OpenedPack, blkPath: string): BlkBlock | undefined {
-    const actual = pack.lowerToActual.get(blkPath.toLowerCase());
+    const normalized = blkPath.trim().replaceAll('\\', '/').replace(/^\/+/, '').toLowerCase();
+    const actual = pack.lowerToActual.get(normalized);
     if (!actual) return undefined;
     const raw = getFile(pack.archive, actual);
     return isBinaryBlk(raw)
       ? decodeBlk(raw, pack.shared)
       : parseBlkText(Buffer.from(raw).toString('utf8'));
+  }
+
+  #ensureWpcostIndex(pack: OpenedPack): Map<string, BlkBlock> | undefined {
+    if (this.#wpcostRoot === undefined) {
+      this.#wpcostRoot = this.#readBlkFromPack(pack, 'config/wpcost.blk') ?? null;
+      if (this.#wpcostRoot) {
+        const byName = new Map<string, BlkBlock>();
+        for (const b of this.#wpcostRoot.blocks) {
+          if (!byName.has(b.name)) byName.set(b.name, b);
+        }
+        this.#wpcostByName = byName;
+      }
+    }
+    return this.#wpcostByName;
+  }
+
+  /**
+   * Check whether a vehicle block exists in `char.vromfs.bin -> config/wpcost.blk`.
+   * Returns `undefined` when `char.vromfs.bin` itself cannot be opened.
+   */
+  hasWpcostBlock(vehicleId: string): boolean | undefined {
+    const pack = this.#getPack('char.vromfs.bin');
+    if (!pack) return undefined;
+    try {
+      const idx = this.#ensureWpcostIndex(pack);
+      return idx ? idx.has(vehicleId) : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * Check whether a vehicle block exists in `char.vromfs.bin -> config/unittags.blk`.
+   * Returns `undefined` when `char.vromfs.bin` itself cannot be opened.
+   */
+  hasUnittagsBlock(vehicleId: string): boolean | undefined {
+    const pack = this.#getPack('char.vromfs.bin');
+    if (!pack) return undefined;
+    try {
+      if (this.#unittagsNames === undefined) {
+        const root = this.#readBlkFromPack(pack, 'config/unittags.blk');
+        this.#unittagsNames = root ? new Set(root.blocks.map((b) => b.name)) : null;
+      }
+      return this.#unittagsNames ? this.#unittagsNames.has(vehicleId) : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   /**
@@ -325,8 +379,9 @@ export class VehicleBlkInspector {
           for (const param of blk.params) {
             if (param.name.toLowerCase() !== 'blk' || param.value.type !== 'string' || !param.value.value) continue;
             const norm = param.value.value.replaceAll('\\', '/').replace(/^\/+/, '');
-            if (!norm.toLowerCase().endsWith('.blk')) continue;
-            const actual = pack.lowerToActual.get(norm.toLowerCase());
+            const normLow = norm.toLowerCase();
+            if (!normLow.startsWith('gamedata/weapons/') || !normLow.endsWith('.blk') || normLow.endsWith('/dummy_weapon.blk')) continue;
+            const actual = pack.lowerToActual.get(normLow);
             if (actual && !seen.has(actual.toLowerCase())) {
               seen.add(actual.toLowerCase());
               discoveredWeapons.push(actual);
@@ -387,7 +442,8 @@ export class VehicleBlkInspector {
   }
 
   inspectAcesBlk(blkPath: string): InspectedBlkResult {
-    const cacheKey = blkPath.trim().replaceAll('\\', '/').toLowerCase();
+    const normalized = blkPath.trim().replaceAll('\\', '/').replace(/^\/+/, '');
+    const cacheKey = normalized.toLowerCase();
     const cached = this.#acesInspectCache.get(cacheKey);
     if (cached) {
       // Refresh LRU order
@@ -400,7 +456,7 @@ export class VehicleBlkInspector {
       return {
         ok: false,
         pack: 'aces.vromfs.bin',
-        blkPath,
+        blkPath: normalized,
         source: 'active',
         blockPaths: [],
         params: [],
@@ -408,12 +464,12 @@ export class VehicleBlkInspector {
       };
     }
     try {
-      const root = this.#readBlkFromPack(pack, blkPath);
+      const root = this.#readBlkFromPack(pack, normalized);
       if (!root) {
         return {
           ok: false,
           pack: 'aces.vromfs.bin',
-          blkPath,
+          blkPath: normalized,
           source: pack.source,
           blockPaths: [],
           params: [],
@@ -424,7 +480,7 @@ export class VehicleBlkInspector {
       const result: InspectedBlkResult = {
         ok: true,
         pack: 'aces.vromfs.bin',
-        blkPath: pack.lowerToActual.get(cacheKey) ?? blkPath,
+        blkPath: pack.lowerToActual.get(cacheKey) ?? normalized,
         source: pack.source,
         blockPaths,
         params,
@@ -603,11 +659,9 @@ export class VehicleBlkInspector {
     const pack = this.#getPack('char.vromfs.bin');
     if (!pack || pack.source !== 'stock') return undefined;
     try {
-      if (this.#wpcostRoot === undefined) {
-        this.#wpcostRoot = this.#readBlkFromPack(pack, 'config/wpcost.blk') ?? null;
-      }
-      if (!this.#wpcostRoot) return undefined;
-      const vehBlock = this.#wpcostRoot.blocks.find((b) => b.name === vehicleId);
+      const byName = this.#ensureWpcostIndex(pack);
+      if (!byName) return undefined;
+      const vehBlock = byName.get(vehicleId);
       if (!vehBlock) return undefined;
       const out: Record<string, number> = {};
       for (const param of vehBlock.params) {
@@ -636,10 +690,8 @@ export class VehicleBlkInspector {
       };
     }
     try {
-      if (this.#wpcostRoot === undefined) {
-        this.#wpcostRoot = this.#readBlkFromPack(pack, 'config/wpcost.blk') ?? null;
-      }
-      if (!this.#wpcostRoot) {
+      const byName = this.#ensureWpcostIndex(pack);
+      if (!byName) {
         return {
           ok: false,
           pack: 'char.vromfs.bin',
@@ -650,7 +702,7 @@ export class VehicleBlkInspector {
           error: 'WPCOST_NOT_FOUND',
         };
       }
-      const vehBlock = this.#wpcostRoot.blocks.find((b) => b.name === vehicleId);
+      const vehBlock = byName.get(vehicleId);
       if (!vehBlock) {
         return {
           ok: false,
@@ -775,11 +827,9 @@ export class VehicleBlkInspector {
     const pack = this.#getPack('char.vromfs.bin');
     if (!pack) return { ok: false, error: 'CHAR_PACK_NOT_FOUND' };
     try {
-      if (this.#wpcostRoot === undefined) {
-        this.#wpcostRoot = this.#readBlkFromPack(pack, 'config/wpcost.blk') ?? null;
-      }
-      if (!this.#wpcostRoot) return { ok: false, error: 'WPCOST_NOT_FOUND' };
-      const vehBlock = this.#wpcostRoot.blocks.find((b) => b.name === vehicleId);
+      const byName = this.#ensureWpcostIndex(pack);
+      if (!byName) return { ok: false, error: 'WPCOST_NOT_FOUND' };
+      const vehBlock = byName.get(vehicleId);
       if (!vehBlock) return { ok: false, error: 'VEHICLE_BLOCK_NOT_FOUND' };
       return { ok: true, source: pack.source, text: formatBlkText(vehBlock) };
     } catch (error) {

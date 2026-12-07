@@ -647,9 +647,17 @@ export function coerceSingleBlkValue(type: AnyBlkType, rawVal: unknown): { ok: t
   }
   if (type === 'color') {
     if (Array.isArray(rawVal) && rawVal.length === 4) {
-      const nums = rawVal.map((x) => Math.max(0, Math.min(255, Math.trunc(Number(x)))));
+      const nums = rawVal.map((x) => Number(x));
       if (nums.some((n) => !Number.isFinite(n))) return { ok: false };
-      return { ok: true, value: nums };
+      return { ok: true, value: nums.map((n) => Math.max(0, Math.min(255, Math.trunc(n)))) };
+    }
+    if (typeof rawVal === 'string') {
+      const parts = rawVal.trim().split(/[,\s]+/).filter(Boolean);
+      if (parts.length === 4) {
+        const nums = parts.map((x) => Number(x));
+        if (nums.some((n) => !Number.isFinite(n))) return { ok: false };
+        return { ok: true, value: nums.map((n) => Math.max(0, Math.min(255, Math.trunc(n)))) };
+      }
     }
     const n = Number(rawVal);
     if (!Number.isFinite(n)) return { ok: false };
@@ -998,10 +1006,14 @@ export function toRuntimeBlkValue(type: AnyBlkType, raw: unknown): BlkValue {
       return { type: 'color', value: Math.trunc(raw) >>> 0 };
     }
     if (Array.isArray(raw) && raw.length >= 4) {
-      const r = Math.max(0, Math.min(255, Math.trunc(Number(raw[0]) || 0)));
-      const g = Math.max(0, Math.min(255, Math.trunc(Number(raw[1]) || 0)));
-      const b = Math.max(0, Math.min(255, Math.trunc(Number(raw[2]) || 0)));
-      const a = Math.max(0, Math.min(255, Math.trunc(Number(raw[3]) ?? 255)));
+      const clampChan = (v: unknown, fallback: number): number => {
+        const n = Number(v);
+        return Number.isFinite(n) ? Math.max(0, Math.min(255, Math.trunc(n))) : fallback;
+      };
+      const r = clampChan(raw[0], 0);
+      const g = clampChan(raw[1], 0);
+      const b = clampChan(raw[2], 0);
+      const a = clampChan(raw[3], 255);
       return { type: 'color', value: (((a & 0xff) << 24) | ((r & 0xff) << 16) | ((g & 0xff) << 8) | (b & 0xff)) >>> 0 };
     }
     return { type: 'color', value: 0xff000000 >>> 0 };
@@ -1753,20 +1765,31 @@ function syncClientBlkPatches(
   }
 
   // Prepend stock wpcost cloneBlock ops BEFORE player wpcost edits so AI clones inherit untouched stock wpcost!
-  const aiCloneOps: SerializedBlkOp[] = aiClonedVehicleIds.map((vehId) => ({
-    op: 'cloneBlock',
-    from: [vehId],
-    toParent: [],
-    newName: toAiCloneId(vehId),
-    replaceExisting: true,
-  }));
-  const finalWpcostOps: SerializedBlkOp[] = [...aiCloneOps, ...wpcostOps];
+  const aiWpcostCloneOps: SerializedBlkOp[] = aiClonedVehicleIds
+    .filter((vehId) => inspector.hasWpcostBlock(vehId) !== false)
+    .map((vehId) => ({
+      op: 'cloneBlock',
+      from: [vehId],
+      toParent: [],
+      newName: toAiCloneId(vehId),
+      replaceExisting: true,
+    }));
+  const finalWpcostOps: SerializedBlkOp[] = [...aiWpcostCloneOps, ...wpcostOps];
   writeFileAtomicIfChanged(wpcostPatchPath, `${JSON.stringify({ ops: finalWpcostOps }, null, 2)}\n`);
 
   // Write unittags.blk.patch.jsonc for AI stock clones (never touch shop.blk!)
+  const aiUnittagsCloneOps: SerializedBlkOp[] = aiClonedVehicleIds
+    .filter((vehId) => inspector.hasUnittagsBlock(vehId) !== false)
+    .map((vehId) => ({
+      op: 'cloneBlock',
+      from: [vehId],
+      toParent: [],
+      newName: toAiCloneId(vehId),
+      replaceExisting: true,
+    }));
   const unittagsPatchPath = join(modDir, 'client', 'packs', 'char.vromfs.bin', 'config', 'unittags.blk.patch.jsonc');
-  if (aiCloneOps.length > 0) {
-    writeFileAtomicIfChanged(unittagsPatchPath, `${JSON.stringify({ ops: aiCloneOps }, null, 2)}\n`);
+  if (aiUnittagsCloneOps.length > 0) {
+    writeFileAtomicIfChanged(unittagsPatchPath, `${JSON.stringify({ ops: aiUnittagsCloneOps }, null, 2)}\n`);
   } else if (existsSync(unittagsPatchPath)) {
     try { rmSync(unittagsPatchPath, { force: true }); } catch { /* ignore */ }
   }
@@ -1887,7 +1910,7 @@ function syncClientBlkPatches(
   // 4. Global char.vromfs.bin overrides (verbatim .blk and/or .patch.jsonc, strictly preserving wpcost/unittags)
   const charRoot = join(modDir, 'client', 'packs', 'char.vromfs.bin');
   const desiredCharPatches = new Set<string>(['config/wpcost.blk.patch.jsonc']);
-  if (aiCloneOps.length > 0) desiredCharPatches.add('config/unittags.blk.patch.jsonc');
+  if (aiUnittagsCloneOps.length > 0) desiredCharPatches.add('config/unittags.blk.patch.jsonc');
   const desiredCharRawBlks = new Set<string>();
   let globalCharFiles = 0;
 
@@ -2029,8 +2052,10 @@ function jsonResponse(body: unknown, status = 200): ModHttpResponseView {
   };
 }
 
+const MAX_JSON_BODY_BYTES = 16 * 1024 * 1024;
+
 function parseJsonBody(body: Buffer): Record<string, unknown> | undefined {
-  if (!body || body.length === 0) return undefined;
+  if (!body || body.length === 0 || body.length > MAX_JSON_BODY_BYTES) return undefined;
   try {
     const parsed: unknown = JSON.parse(body.toString('utf8'));
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
@@ -2461,7 +2486,8 @@ export default {
 
     ctx.routes.http.register('/assets/*', (req) => {
       const assetPath = req.path.replace(/^\/mods\/[^/]+\/assets/, '');
-      const asset = getAssets()[assetPath];
+      const assets = getAssets();
+      const asset = Object.hasOwn(assets, assetPath) ? assets[assetPath] : undefined;
       if (!asset) {
         return {
           status: 404,
@@ -2478,12 +2504,33 @@ export default {
       };
     });
 
-    ctx.routes.http.register('/api/*', async (req) => {
-      const apiPath = req.path.replace(/^\/mods\/[^/]+\/api/, '');
-
-      if (req.method === 'POST' && !isAllowedWriteRequest(req.headers, ctx.port)) {
-        return jsonResponse({ ok: false, error: 'FORBIDDEN_CROSS_ORIGIN' }, 403);
+    // Serialize all mutating POST handlers so async /api/batch yields cannot race with
+    // concurrent saves, resets, profile switches, or disk patch cleanup.
+    let writeLockChain: Promise<void> = Promise.resolve();
+    const withWriteLock = async <T>(fn: () => T | Promise<T>): Promise<T> => {
+      const prev = writeLockChain;
+      let release!: () => void;
+      writeLockChain = new Promise<void>((resolve) => { release = resolve; });
+      await prev;
+      try {
+        return await fn();
+      } finally {
+        release();
       }
+    };
+
+    const VALID_BATCH_ACTIONS = new Set([
+      'resetFiltered',
+      'freeRepair',
+      'cheapBuy',
+      'rewardMul',
+      'turretSpeedMul',
+      'fireRateMul',
+      'bulletsMul',
+      'powerMul',
+    ]);
+
+    const handleApiRequest = async (req: ModHttpRequestView, apiPath: string): Promise<ModHttpResponseView> => {
 
       // GET /api/vehicles
       if (req.method === 'GET' && apiPath === '/vehicles') {
@@ -2871,17 +2918,15 @@ export default {
         if (payload.all === true) {
           for (const vehId of Object.keys(store.vehicles)) {
             const item = indexedById.get(vehId);
-            const baseline = store.baselines[vehId];
-            if (item && baseline) {
-              applyOverridesToCatalogueEntry(item.catalogueRef, baseline);
-              applyOverridesToLiveEconomy(economyVehicles, vehId, baseline);
-            }
+            if (!item) continue;
+            const baseline = getBaselineValues(item);
+            applyOverridesToCatalogueEntry(item.catalogueRef, baseline);
+            applyOverridesToLiveEconomy(economyVehicles, vehId, baseline);
           }
-          const preservedSettings = { ...store.settings };
-          store = createEmptyStore();
-          store.settings = preservedSettings;
+          // Reset ONLY the active profile's vehicle overrides; preserve saved profiles, global overrides, baselines, and settings.
+          store.vehicles = {};
           const stats = persistAndSync();
-          ctx.logger.info('reset all vehicle parameter overrides to default');
+          ctx.logger.info(`reset all vehicle parameter overrides for active profile "${store.activeProfile}" to default`);
           return jsonResponse({ ok: true, resetAll: true, patchStats: stats });
         }
 
@@ -2975,7 +3020,12 @@ export default {
         if (!src) return jsonResponse({ ok: false, error: 'NO_OVERRIDES_TO_COPY' }, 400);
 
         const existingDest = store.vehicles[toId] ?? { wpcost: {}, wpcostRaw: [], aces: [] };
-        const nextWpcost = includeWpcost ? { ...existingDest.wpcost, ...src.wpcost } : { ...existingDest.wpcost };
+        const srcWpcostFromRawText = includeWpcost && src.wpcostRawText
+          ? extractWpcostFieldsFromRawText(src.wpcostRawText)
+          : {};
+        const nextWpcost = includeWpcost
+          ? { ...existingDest.wpcost, ...srcWpcostFromRawText, ...src.wpcost }
+          : { ...existingDest.wpcost };
         const nextWpcostRaw = includeWpcost
           ? sanitizeGenericBlkOps([...existingDest.wpcostRaw, ...src.wpcostRaw])
           : existingDest.wpcostRaw;
@@ -3016,8 +3066,10 @@ export default {
         for (const [k, v] of Object.entries(sanitizeWpcostOverrides(nextWpcost))) {
           if (toBase[k] === undefined || Math.abs(toBase[k]! - v) > 1e-6) cleanedWpcost[k] = v;
         }
-        // Carry raw BLK overrides: wpcost raw block is vehicle-local; aces raw files only for shared weapon/sensor BLKs
-        const nextWpcostRawText = includeWpcost && src.wpcostRawText ? src.wpcostRawText : existingDest.wpcostRawText;
+        // Never overwrite destination vehicle's whole wpcostRawText with another vehicle's block
+        // (its portable numeric summary fields were already merged into nextWpcost above);
+        // aces raw files are only carried for shared weapon/sensor BLKs.
+        const nextWpcostRawText = existingDest.wpcostRawText;
         let nextAcesRawTexts: Record<string, string> | undefined = existingDest.acesRawTexts ? { ...existingDest.acesRawTexts } : undefined;
         if (includeAces && src.acesRawTexts) {
           for (const [k, v] of Object.entries(src.acesRawTexts)) {
@@ -3172,7 +3224,9 @@ export default {
         let singleVehicleId: string | undefined;
         if (payload.scope === 'single-vehicle' && typeof payload.vehicleId === 'string' && payload.data && typeof payload.data === 'object' && !Array.isArray(payload.data)) {
           singleVehicleId = payload.vehicleId.trim();
-          vehiclesMap = { [singleVehicleId]: payload.data };
+          const mapObj = Object.create(null) as Record<string, unknown>;
+          mapObj[singleVehicleId] = payload.data;
+          vehiclesMap = mapObj;
         } else if (payload.vehicles && typeof payload.vehicles === 'object' && !Array.isArray(payload.vehicles)) {
           vehiclesMap = payload.vehicles as Record<string, unknown>;
         }
@@ -3259,6 +3313,9 @@ export default {
           return jsonResponse({ ok: false, error: 'INVALID_BATCH_PAYLOAD' }, 400);
         }
         const action = payload.action;
+        if (!VALID_BATCH_ACTIONS.has(action)) {
+          return jsonResponse({ ok: false, error: 'UNKNOWN_BATCH_ACTION' }, 400);
+        }
         const filterObj = (payload.filter && typeof payload.filter === 'object' && !Array.isArray(payload.filter))
           ? (payload.filter as Record<string, unknown>)
           : {};
@@ -3464,7 +3521,7 @@ export default {
           affectedCount += 1;
         }
 
-        const stats = persistAndSync();
+        const stats = affectedCount > 0 ? persistAndSync() : lastPatchStats;
         ctx.logger.info(`batch action "${action}" applied to ${affectedCount} vehicles`);
         return jsonResponse({ ok: true, action, affectedCount, patchStats: stats });
       }
@@ -3699,6 +3756,18 @@ export default {
       }
 
       return jsonResponse({ ok: false, error: 'NOT_FOUND' }, 404);
+    };
+
+    const READ_ONLY_POST_PATHS = new Set(['/blk/validate', '/blk/parse-preview']);
+    ctx.routes.http.register('/api/*', async (req) => {
+      const apiPath = req.path.replace(/^\/mods\/[^/]+\/api/, '');
+      if (req.method === 'POST' && !isAllowedWriteRequest(req.headers, ctx.port)) {
+        return jsonResponse({ ok: false, error: 'FORBIDDEN_CROSS_ORIGIN' }, 403);
+      }
+      if (req.method === 'POST' && !READ_ONLY_POST_PATHS.has(apiPath)) {
+        return withWriteLock(() => handleApiRequest(req, apiPath));
+      }
+      return handleApiRequest(req, apiPath);
     });
   },
 };
