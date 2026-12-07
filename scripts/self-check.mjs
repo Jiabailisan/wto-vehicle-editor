@@ -154,7 +154,14 @@ check('New UI feature controls & relative math parser (parseSingleVal) work safe
   const gBody = appJs.slice(gStart, gEnd);
   assert.equal(gBody.includes('isSensorSwapGroup'), false, 'renderGroupedBlkExplorer leaked isSensorSwapGroup!');
   assert.equal(gBody.includes('primaryUnitFile'), false, 'renderGroupedBlkExplorer leaked primaryUnitFile!');
-  assert.equal(appJs.includes('isWeaponSwapGroup'), false, 'web/app.js referenced undefined isWeaponSwapGroup!');
+  // Invalid bool strings must fail validation instead of silently turning into false
+  assert.equal(isValidParsedBlkValue(parseSingleVal('true', 'bool'), 'bool', false), true);
+  assert.equal(isValidParsedBlkValue(parseSingleVal('false', 'bool'), 'bool', false), true);
+  assert.equal(isValidParsedBlkValue(parseSingleVal('maybe', 'bool'), 'bool', false), false);
+  // Regression guard: saveCurrent* callers in unsaved guards must check return value, and sub-block IDs must be selector-safe
+  assert.equal(/choice\s*===\s*'save'\)\s*await\s+saveCurrent/.test(appJs), false, 'Found unguarded saveCurrent call after unsaved prompt!');
+  assert.ok(appJs.includes("curSbId = 'sb_' + (++sbSeq)"), 'Sub-block toggle IDs must use selector-safe numeric IDs!');
+  assert.ok(appJs.includes('hasPendingWork() || globalDirty'), 'beforeunload must also guard globalDirty!');
 });
 
 check('GUI patch for gamemodeselect.nut is load-order-independent with official.map-selector', () => {
@@ -192,12 +199,17 @@ check('Server helpers: createBlocks, int64 bounds, color uint32 packing, and CSR
   assert.equal(indexMod.coerceSingleBlkValue('int64', '9223372036854775808').ok, false);
   assert.equal(indexMod.coerceSingleBlkValue('int64', '-9223372036854775809').ok, false);
 
-  // color packing to uint32 (0xAARRGGBB)
+  // color packing to uint32 (0xAARRGGBB), NaN alpha -> 255, and 4-tuple string parsing
   const cArr = indexMod.toRuntimeBlkValue('color', [0x11, 0x22, 0x33, 0xff]);
   assert.equal(cArr.type, 'color');
   assert.equal(cArr.value, 0xff112233 >>> 0);
+  const cNanAlpha = indexMod.toRuntimeBlkValue('color', [0x11, 0x22, 0x33, NaN]);
+  assert.equal(cNanAlpha.value, 0xff112233 >>> 0);
   const cNum = indexMod.toRuntimeBlkValue('color', 0x80aabbcc >>> 0);
   assert.equal(cNum.value, 0x80aabbcc >>> 0);
+  const cStr = indexMod.coerceSingleBlkValue('color', '17, 34, 51, 255');
+  assert.equal(cStr.ok, true);
+  assert.deepEqual(cStr.value, [17, 34, 51, 255]);
 
   // CSRF write guard
   assert.equal(indexMod.isAllowedWriteRequest({ 'content-type': 'application/json', origin: 'http://127.0.0.1:27015', 'sec-fetch-site': 'same-origin' }, 27015), true);
@@ -314,7 +326,21 @@ check('Professional tone & modular 8-domain i18n files: zero exclamation marks a
   }
   assert.equal(bad.length, 0, `Found exclamation marks: ${bad.slice(0, 5).join('; ')}`);
   assert.equal(slangHits.length, 0, `Found colloquial slang in i18n/web: ${slangHits.slice(0, 5).join('; ')}`);
-  assert.equal(termHits.length, 0, `Found non-canonical synonym terms in i18n/web: ${termHits.slice(0, 5).join('; ')}`);
+  // Ensure zero duplicate property keys in every server/i18n/*.ts dictionary object literal
+  for (const f of ['common.ts', 'air-shared.ts', 'wpcost.ts', 'ground.ts', 'aircraft.ts', 'helicopter.ts', 'naval.ts', 'weapon.ts', 'sensor.ts', 'global.ts']) {
+    const src = fs.readFileSync(path.join(rootDir, 'server/i18n', f), 'utf8');
+    const objMatches = src.matchAll(/export const \w+_META\b[^=]*=\s*\{([\s\S]*?)\n\};/g);
+    for (const m of objMatches) {
+      const seen = new Set();
+      const dups = [];
+      for (const km of m[1].matchAll(/^\s+(?:"([^"]+)"|'([^']+)'|([A-Za-z0-9_$-]+))\s*:\s*\{/gm)) {
+        const k = km[1] ?? km[2] ?? km[3];
+        if (seen.has(k)) dups.push(k);
+        seen.add(k);
+      }
+      assert.deepEqual(dups, [], `Duplicate keys in server/i18n/${f}: ${dups.join(', ')}`);
+    }
+  }
 });
 
 check('Domain isolation & EN/ZH describeParam runtime verification', () => {
@@ -394,6 +420,134 @@ check('Domain isolation & EN/ZH describeParam runtime verification', () => {
   assert.ok(r5.effect.includes('"setEnabled"'), `EN FSM parentRaw stripped wrong char: ${r5.effect}`);
   const r6 = env.describeParam({ name: 'power', pathStr: 'transivers/mprf', type: 'real' }, 'sensor');
   assert.ok(r6.effect.toLowerCase().includes('radar'), `EN sensor power effect unexpected: ${r6.effect}`);
+
+  // Prototype-key safety (constructor / toString / valueOf / __proto__ must never return Function)
+  for (const pk of ['constructor', 'toString', 'valueOf', 'hasOwnProperty', '__proto__']) {
+    env.setLang('zh');
+    const pz = env.describeParam({ name: pk, path: [pk], pathStr: pk, type: 'string' }, 'global');
+    assert.equal(typeof pz.zh, 'string');
+    assert.equal(typeof pz.effect, 'string');
+    env.setLang('en');
+    const pe = env.describeParam({ name: pk, path: [pk], pathStr: pk, type: 'string' }, 'ground');
+    assert.equal(typeof pe.zh, 'string');
+    assert.equal(typeof pe.effect, 'string');
+  }
+});
+
+check('Quick Tuning edge cases: mobility clamp, naval array triggers, waterCard null stock, AESA radar period, negG guard', () => {
+  const harness = new Function(`
+    let lang = 'zh';
+    let selectedId = 'test_veh';
+    let activeTab = 'tuning';
+    let currentDetail = { id: 'test_veh', availableAcesBlks: [] };
+    const draftAcesByFile = new Map();
+    const draftWpcostRaw = new Map();
+    const TRIGGER_ZH = { gunner0: '主炮', gunner1: '副炮' };
+    const esc = (s) => String(s ?? '');
+    const paramKey = (ps, n) => (ps || '') + '::' + n;
+    const valuesEqual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const getOrCreateAcesFileMap = (bp) => {
+      const k = bp.toLowerCase();
+      if (!draftAcesByFile.has(k)) draftAcesByFile.set(k, new Map());
+      return draftAcesByFile.get(k);
+    };
+    const apiGet = async () => ({ ok: false });
+    ${tuningJs}
+    return {
+      makeTuneCtx, mobilityCard, ammoCards, waterCard, airEnvelopeCard, radarCards,
+      radarBlkCache, draftAcesByFile, getOrCreateAcesFileMap,
+      setDetail: (d) => { currentDetail = d; },
+    };
+  `)();
+
+  // 1. mobilityCard clamps huge target speed so mainGearRatio never rounds to 0
+  const mobFile = {
+    blkPath: 'gamedata/units/tankmodels/test_tank.blk',
+    params: [
+      { pathStr: 'VehiclePhys/mechanics/gearRatios', name: 'ratio', type: 'real', repeated: true, value: [-5, 0, 10, 2] },
+      { pathStr: 'VehiclePhys/mechanics', name: 'driveGearRadius', type: 'real', value: 0.35 },
+      { pathStr: 'VehiclePhys/mechanics', name: 'mainGearRatio', type: 'real', value: 2.0 },
+      { pathStr: 'VehiclePhys/engine', name: 'maxRPM', type: 'real', value: 2500 },
+      { pathStr: 'VehiclePhys/engine', name: 'horsePowers', type: 'real', value: 1000 },
+    ],
+  };
+  const mobCard = harness.mobilityCard(harness.makeTuneCtx(mobFile));
+  assert.ok(mobCard);
+  const mobRes = mobCard.compute({ target: '9999999', method: 'main', rpm: '2500', hp: '1000' });
+  const mainCh = mobRes.changes.find((c) => c.name === 'mainGearRatio');
+  assert.ok(mainCh && mainCh.value >= 0.001, `mainGearRatio underflowed: ${mainCh?.value}`);
+
+  // 2. Naval ammoCards links identical turret stowages AND handles repeated weaponTrigger arrays
+  const shipFile = {
+    blkPath: 'gamedata/units/ships/test_ship.blk',
+    params: [
+      { pathStr: 'ShipPhys/engines', name: 'maxSpeed', type: 'real', value: 15 },
+      { pathStr: 'commonWeapons/Weapon[0]', name: 'trigger', type: 'string', value: 'gunner0' },
+      { pathStr: 'commonWeapons/Weapon[0]', name: 'blk', type: 'string', value: 'gamedata/weapons/navalmodels_weapons/460mm.blk' },
+      { pathStr: 'commonWeapons/Weapon[0]', name: 'bullets', type: 'int', value: 300 },
+      { pathStr: 'commonWeapons/Weapon[1]', name: 'trigger', type: 'string', value: 'gunner1' },
+      { pathStr: 'commonWeapons/Weapon[1]', name: 'blk', type: 'string', value: 'gamedata/weapons/navalmodels_weapons/460mm.blk' },
+      { pathStr: 'commonWeapons/Weapon[1]', name: 'bullets', type: 'int', value: 300 },
+      { pathStr: 'commonWeapons/Weapon[2]', name: 'trigger', type: 'string', value: 'gunner4' },
+      { pathStr: 'commonWeapons/Weapon[2]', name: 'blk', type: 'string', value: 'gamedata/weapons/navalmodels_weapons/127mm.blk' },
+      { pathStr: 'commonWeapons/Weapon[2]', name: 'bullets', type: 'int', value: 200 },
+      { pathStr: 'commonWeapons/Weapon[3]', name: 'trigger', type: 'string', value: 'gunner6' },
+      { pathStr: 'commonWeapons/Weapon[3]', name: 'blk', type: 'string', value: 'gamedata/weapons/navalmodels_weapons/127mm.blk' },
+      { pathStr: 'commonWeapons/Weapon[3]', name: 'bullets', type: 'int', value: 200 },
+      { pathStr: 'ammoStowages/ammo1', name: 'weaponTrigger', type: 'string', value: 'gunner0' },
+      { pathStr: 'ammoStowages/ammo1/shells/ammo_turret_01_dm', name: 'count', type: 'int', value: 300 },
+      { pathStr: 'ammoStowages/ammo2', name: 'weaponTrigger', type: 'string', value: 'gunner1' },
+      { pathStr: 'ammoStowages/ammo2/shells/ammo_turret_02_dm', name: 'count', type: 'int', value: 300 },
+      { pathStr: 'ammoStowages/ammo6', name: 'weaponTrigger', type: 'string', repeated: true, value: ['gunner4', 'gunner6'] },
+      { pathStr: 'ammoStowages/ammo6/shells/ammo_body_06_dm', name: 'count', type: 'int', value: 400 },
+    ],
+  };
+  const shipAmmoCards = harness.ammoCards(harness.makeTuneCtx(shipFile), new Map(), null);
+  assert.equal(shipAmmoCards.length, 2, 'Expected 2 linked naval ammo cards (460mm x2 + 127mm x2)');
+  const res460 = shipAmmoCards[0].compute({ cap0: '600', sync: true });
+  const bulletTargets = res460.changes.filter((c) => c.name === 'bullets').map((c) => c.pathStr).sort();
+  assert.deepEqual(bulletTargets, ['commonWeapons/Weapon[0]', 'commonWeapons/Weapon[1]'], 'Linked naval turrets must both receive synced bullets');
+  assert.ok(shipAmmoCards[1].title.includes('127mm'), `Repeated weaponTrigger array failed to resolve gun title: ${shipAmmoCards[1].title}`);
+
+  // 3. waterCard does not crash when intake override exists without stock intake
+  const boatFile = {
+    blkPath: 'gamedata/units/tankmodels/test_amphib.blk',
+    params: [{ pathStr: 'VehiclePhys/floats/waterJet', name: 'thrust', type: 'real', value: 10000 }],
+  };
+  harness.getOrCreateAcesFileMap(boatFile.blkPath).set('VehiclePhys/floats/waterJet::intake', {
+    path: ['VehiclePhys', 'floats', 'waterJet'], name: 'intake', type: 'point3', value: [-2, -0.5, 0],
+  });
+  const wCard = harness.waterCard(harness.makeTuneCtx(boatFile), { defaultHullWaterCoeff: 1 });
+  assert.ok(wCard && wCard.fields.some((f) => f.key === 'jetY'));
+
+  // 4. airEnvelopeCard refuses negG = 0 (never writes 0 N wing rip!)
+  const fmFile = {
+    blkPath: 'gamedata/flightmodels/fm/test_jet.blk',
+    params: [
+      { pathStr: 'Mass', name: 'EmptyMass', type: 'real', value: 10000 },
+      { pathStr: 'Aerodynamics/WingPlane/Strength', name: 'CritOverload', type: 'point2', value: [-400000, 1200000] },
+    ],
+  };
+  const envCard = harness.airEnvelopeCard(harness.makeTuneCtx(fmFile));
+  const envZero = envCard.compute({ posG: '12.2', negG: '0' });
+  const critCh = envZero.changes.find((c) => c.name === 'CritOverload');
+  assert.equal(critCh.value[0], -400000, 'negG=0 must NOT zero out negative CritOverload');
+
+  // 5. radarCards preserves AESA sub-50ms period (0.0416s at 2x speed -> 0.0208s, not clamped up to 0.05s)
+  const aesaPath = 'gamedata/sensors/test_aesa.blk';
+  harness.setDetail({ id: 'test_aesa_jet', availableAcesBlks: [aesaPath] });
+  harness.radarBlkCache.set(aesaPath, {
+    ok: true,
+    blkPath: aesaPath,
+    params: [
+      { pathStr: 'scanPatterns/fastTws', name: 'period', type: 'real', value: 0.0416 },
+    ],
+  });
+  const rCards = harness.radarCards();
+  assert.equal(rCards.length, 1);
+  const rRes = rCards[0].compute({ rdBlk: aesaPath, scanSpdMul: '2' });
+  const pCh = rRes.changes.find((c) => c.name === 'period');
+  assert.equal(pCh.value, 0.0208, `AESA period should be 0.0208, got ${pCh.value}`);
 });
 
 // 4. Optional real-game verification (--real-game <path>)

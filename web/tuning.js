@@ -82,6 +82,7 @@ const TUNE_TEXT = {
     airCmHint: '改动会同步写入本机所有挂载预设中的同款干扰物发射器，一键增配热诱/箔条备弹。',
     airGunTitle: '机载火炮 · ', airGunHint: '改动同步写入 WeaponSlots 中所有同款机炮槽位，射速与备弹仅对本机生效。',
     ordTitle: '导弹 / 火箭 · 快速调校', ordSelect: '选择挂载导弹 / 火箭', ordMaxDist: '最大射程', ordMaxG: '最大过载', ordEndSpd: '末端极速', ordExpl: '装药当量', ordProx: '近炸引信半径', ordSeeker: '导引头锁定距离',
+    ordNoParams: '未能读取该导弹/火箭的可调校参数，请在上方下拉框切换其他挂载，或前往「完整载具参数修改」修改。',
     ordHint: '下拉列表包含本机全部挂载导弹/火箭（含跨车新替换的武器）；开启「私有武器克隆」后保存时会自动克隆为本机专属武器，不污染其他载具与 AI。',
     // Shell / Ammunition & Radar / Sensor
     shTitle: '炮弹 / 弹药 · 穿深、初速与装药', shSelectGun: '选择火炮 / 机炮', shSelectShell: '选择弹种 / 弹链', shDefaultBelt: '默认弹药 (bullet)',
@@ -174,6 +175,7 @@ const TUNE_TEXT = {
     airCmHint: 'Edits are written to every matching countermeasure dispenser slot across all presets of this aircraft.',
     airGunTitle: 'Air Cannon · ', airGunHint: 'Edits are synced across all matching WeaponSlots cannon entries of this aircraft only.',
     ordTitle: 'Missile / Rocket · Quick Tuning', ordSelect: 'Select missile / rocket', ordMaxDist: 'Max range', ordMaxG: 'Max G-load', ordEndSpd: 'Max speed', ordExpl: 'Explosive mass', ordProx: 'Proxy fuse radius', ordSeeker: 'Seeker lock range',
+    ordNoParams: 'Could not load tunable parameters for this missile/rocket. Switch to another ordnance above or use Full Vehicle BLK.',
     ordHint: 'Dropdown lists ALL missiles/rockets on this vehicle (including newly swapped ones). With Private Weapon Cloning ON, edits are isolated to this vehicle without affecting AI.',
     // Shell / Ammunition & Radar / Sensor
     shTitle: 'Shell / Ammo · Penetration, Velocity & Filler', shSelectGun: 'Select gun / cannon', shSelectShell: 'Select shell / belt', shDefaultBelt: 'Default (bullet)',
@@ -189,8 +191,21 @@ const TUNE_TEXT = {
   },
 };
 
+function tOwn(obj, key) {
+  return obj && Object.prototype.hasOwnProperty.call(obj, key) ? obj[key] : undefined;
+}
+function tuneCacheSet(map, key, val, maxSize) {
+  const cap = maxSize || 60;
+  if (map.has(key)) map.delete(key);
+  map.set(key, val);
+  if (map.size > cap) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+}
 function tt(key, vars) {
-  let s = (TUNE_TEXT[lang] && TUNE_TEXT[lang][key]) || TUNE_TEXT.zh[key] || key;
+  const dict = tOwn(TUNE_TEXT, lang) || TUNE_TEXT.zh;
+  let s = tOwn(dict, key) || tOwn(TUNE_TEXT.zh, key) || key;
   if (vars) for (const k of Object.keys(vars)) s = s.split('{' + k + '}').join(String(vars[k]));
   return s;
 }
@@ -322,7 +337,7 @@ function vehicleMassKg(ctx) {
 }
 function weaponLabel(w) {
   const trig = String(w.trigger || '');
-  const name = (lang === 'zh' && TRIGGER_ZH[trig.toLowerCase()]) || trig;
+  const name = (lang === 'zh' && tOwn(TRIGGER_ZH, trig.toLowerCase())) || trig;
   const blk = w.blk ? w.blk.split('/').pop().replace(/\.blk$/i, '') : '';
   return [name, blk].filter(Boolean).join(' · ');
 }
@@ -426,7 +441,9 @@ function mobilityCard(ctx) {
   const stockFwd = ratiosOf(tStock(ctx, G, 'ratio')).filter((g) => g > 0).sort((a, b) => a - b);
   const stockMain = hasMain ? tNum(tStock(ctx, M, 'mainGearRatio')) : 1;
   const stockSide = tStock(ctx, M, 'sideGearRatio') === undefined ? 1 : tNum(tStock(ctx, M, 'sideGearRatio'));
-  const stockTop = tNum(tStock(ctx, E, 'maxRPM')) * 2 * Math.PI * tNum(tStock(ctx, M, 'driveGearRadius')) * 0.06 / (stockMain * stockSide * stockFwd[0]);
+  const stockTop = (stockFwd.length > 0 && stockMain > 0 && stockSide > 0)
+    ? (tNum(tStock(ctx, E, 'maxRPM')) * 2 * Math.PI * tNum(tStock(ctx, M, 'driveGearRadius')) * 0.06 / (stockMain * stockSide * stockFwd[0]))
+    : NaN;
   const hp = tNum(tCur(ctx, E, 'horsePowers'));
   const massT = vehicleMassKg(ctx) / 1000;
 
@@ -469,7 +486,7 @@ function mobilityCard(ctx) {
           const calcRpm = roundTo(rpm * target / topF, 1);
           newRpm = minRpm > 0 ? Math.max(minRpm + 50, calcRpm) : Math.max(100, calcRpm);
         } else {
-          newMain = roundTo(main * topAt / target, 4);
+          newMain = Math.max(0.001, roundTo(main * topAt / target, 4));
         }
       }
       if (newRpm !== rpm) changes.push({ ctx, pathStr: E, name: 'maxRPM', type: 'real', value: newRpm, label: tt('lblRpm') + ' maxRPM' });
@@ -582,22 +599,18 @@ function ammoCards(ctx, weaponCtxByBlk, wpctx) {
 
   const cards = [];
   const isNaval = isNavalUnitCtx(ctx);
-  const seenNavalAmmoSig = new Set();
+  const stowEntries = [];
   for (const [S, groupMap] of stows) {
     const groups = [...groupMap.values()].sort((a, b) => a.index - b.index);
-    const trigger = String(tCur(ctx, S, 'weaponTrigger') || '');
-    const mains = ctx.weapons.mains.filter((w) => trigger && w.trigger.toLowerCase() === trigger.toLowerCase());
-    // On naval vessels with 10+ identical turret stowages (ammo1..ammo15), avoid flooding with duplicate uneditable stowage cards
-    if (isNaval) {
-      const nSig = (mains[0]?.blk || trigger.replace(/\d+$/, '')) + '|' + groups.map((g) => g.slots.length).join(',');
-      if (seenNavalAmmoSig.has(nSig)) continue;
-      seenNavalAmmoSig.add(nSig);
-    }
-    // Identical guns on one rack (Gepard x2, ZSU-23-4 x4): the rack holds the sum of their ammo, split evenly
+    const trigRaw = tCur(ctx, S, 'weaponTrigger');
+    const triggers = (Array.isArray(trigRaw) ? trigRaw : [trigRaw])
+      .map((x) => String(x ?? '').trim())
+      .filter(Boolean);
+    const trigSet = new Set(triggers.map((x) => x.toLowerCase()));
+    const mains = ctx.weapons.mains.filter((w) => trigSet.has(w.trigger.toLowerCase()));
     const sameGuns = mains.length > 1 && mains.every((m) => m.blk === mains[0].blk
       && tStock(ctx, m.pathStr, 'bullets') === tStock(ctx, mains[0].pathStr, 'bullets'));
     const guns = (mains.length === 1 || sameGuns) && tStock(ctx, mains[0].pathStr, 'bullets') !== undefined ? mains : [];
-    const weapon = guns[0] || null;
     let rackNo = 0;
     for (const g of groups) {
       g.auto = tCur(ctx, g.path, 'autoLoad') === true;
@@ -608,14 +621,38 @@ function ammoCards(ctx, weaponCtxByBlk, wpctx) {
       g.stock = g.slots.reduce((acc, s) => acc + (tNum(tStock(ctx, s.pathStr, 'count')) || 0), 0);
       g.label = g.auto ? tt('autoLoader') : g.first ? tt('ready') : tt('rack') + ' ' + (++rackNo);
     }
+    stowEntries.push({ S, groups, triggers, mains, sameGuns, guns });
+  }
+
+  // On naval vessels, group identical turret stowages (ammo1/ammo2/ammo3) so one card edits all identical racks & turrets together!
+  const groupedStows = [];
+  if (isNaval) {
+    const bySig = new Map();
+    for (const ent of stowEntries) {
+      const nSig = (ent.mains[0]?.blk || ent.triggers.map((x) => x.replace(/\d+$/, '')).join(','))
+        + '|' + ent.groups.map((g) => g.slots.length + ':' + g.stock + ':' + (g.ready ? 1 : 0)).join(',');
+      let bucket = bySig.get(nSig);
+      if (!bucket) { bucket = []; bySig.set(nSig, bucket); groupedStows.push(bucket); }
+      bucket.push(ent);
+    }
+  } else {
+    for (const ent of stowEntries) groupedStows.push([ent]);
+  }
+
+  for (const members of groupedStows) {
+    const primary = members[0];
+    const { S, groups, triggers, mains, sameGuns, guns } = primary;
+    const allGuns = [];
+    for (const m of members) for (const g of m.guns) allGuns.push(g);
+    const weapon = guns[0] || null;
     const hasReady = groups.some((g) => g.ready);
     const readyNow = groups.filter((g) => g.ready).reduce((acc, g) => acc + g.cur, 0);
     const capNow = groups.reduce((acc, g) => acc + g.cur, 0);
     const perGunNow = weapon ? tNum(tCur(ctx, weapon.pathStr, 'bullets')) : NaN;
-    const bulletsNow = weapon ? guns.reduce((acc, g) => acc + tNum(tCur(ctx, g.pathStr, 'bullets')), 0) : NaN;
+    const bulletsNow = weapon ? guns.reduce((acc, g) => acc + (tNum(tCur(ctx, g.pathStr, 'bullets')) || 0), 0) : NaN;
     const perGunStock = weapon ? tNum(tStock(ctx, weapon.pathStr, 'bullets')) : NaN;
     const limits = weapon ? bulletLimitInfo(ctx, wpctx, weapon, weapon.blk ? weaponCtxByBlk.get(weapon.blk) : null) : null;
-    const splitTotal = (total) => guns.map((_, i) => Math.floor(total / guns.length) + (i < total % guns.length ? 1 : 0));
+    const splitFor = (gunList, total) => gunList.map((_, i) => Math.floor(total / gunList.length) + (i < total % gunList.length ? 1 : 0));
 
     const fields = groups.map((g, i) => ({
       key: 'cap' + i,
@@ -634,24 +671,27 @@ function ammoCards(ctx, weaponCtxByBlk, wpctx) {
     }
 
     const keys = [];
-    for (const g of groups) for (const s of g.slots) keys.push({ ctx, pathStr: s.pathStr, name: 'count' });
-    if (weapon) keys.push(...changeKeys(linkedChanges(ctx, guns, '', 'bullets', 'int', 0, '')));
-    for (const [n] of replNames) keys.push({ ctx, pathStr: S, name: n });
+    for (const m of members) {
+      for (const g of m.groups) for (const s of g.slots) keys.push({ ctx, pathStr: s.pathStr, name: 'count' });
+      for (const [n] of replNames) if (tStock(ctx, m.S, n) !== undefined) keys.push({ ctx, pathStr: m.S, name: n });
+    }
+    if (allGuns.length > 0) keys.push(...changeKeys(linkedChanges(ctx, allGuns, '', 'bullets', 'int', 0, '')));
     keys.push(...bulletLimitKeys(limits));
 
     const stats = [];
     if (hasReady) stats.push([tt('readyStat'), String(readyNow), '']);
-    stats.push([tt('capStat'), String(capNow), '']);
+    stats.push([tt('capStat'), String(capNow), members.length > 1 ? members.length + ' × ' + capNow : '']);
     if (weapon) stats.push([tt('bulletsStat'), fmt(bulletsNow, 0), guns.length > 1 ? guns.length + ' × ' + fmt(perGunNow, 0) : '']);
 
+    const trigTitle = triggers.length > 2 ? (triggers[0] + '… (' + triggers.length + ')') : triggers.join(', ');
     cards.push({
       id: 'ammo:' + S,
-      title: tt('ammoTitle') + (weapon ? weaponLabel(weapon) + (guns.length > 1 ? tt('twinTag', { n: guns.length }) : '') : trigger || S.split('/').pop()),
-      sub: S,
+      title: tt('ammoTitle') + (weapon ? weaponLabel(weapon) + (allGuns.length > 1 ? tt('twinTag', { n: allGuns.length }) : '') : trigTitle || S.split('/').pop()),
+      sub: members.length > 1 ? members.map((m) => m.S.split('/').pop()).join(' + ') : S,
       stats,
       fields,
       keys,
-      twinCount: guns.length - 1,
+      twinCount: Math.max(0, allGuns.length - 1, members.length - 1),
       hint: tt('ammoHint')
         + (mains.length > 1 && !sameGuns ? ' ' + tt('multiWeapon') : '')
         + (guns.length > 1 ? ' ' + tt('twinAmmo', { n: guns.length, each: fmt(perGunNow, 0) }) : '')
@@ -671,19 +711,27 @@ function ammoCards(ctx, weaponCtxByBlk, wpctx) {
           const n = g.slots.length;
           const base = Math.floor(target / n);
           const extra = target % n;
-          g.slots.forEach((s, j) => {
-            changes.push({ ctx, pathStr: s.pathStr, name: 'count', type: s.type, value: base + (j < extra ? 1 : 0), silent: true });
+          members.forEach((m, mi) => {
+            const mg = m.groups[i];
+            if (!mg) return;
+            mg.slots.forEach((s, j) => {
+              changes.push({ ctx, pathStr: s.pathStr, name: 'count', type: s.type, value: base + (j < extra ? 1 : 0), silent: true, ...(mi > 0 ? { twin: true } : {}) });
+            });
           });
           lines.push(g.label + ' ' + g.step + ': ' + g.cur + ' → ' + target + '  (' + n + ' × ' + base + (extra ? '~' + (base + 1) : '') + ')');
         });
         // Only follow the capacity when the player actually changed it, so opening the card never proposes writes
         if (weapon && st.sync && total !== capNow) {
-          const each = splitTotal(total);
-          const label = (guns.length > 1 ? tt('bulletsEach') : tt('lblBullets')) + ' bullets';
-          guns.forEach((g, i) => {
-            for (const c of syncedChanges(ctx, g.pathStr, 'bullets', 'int', each[i], label)) changes.push(i > 0 ? { ...c, twin: true } : c);
+          const label = (allGuns.length > 1 ? tt('bulletsEach') : tt('lblBullets')) + ' bullets';
+          members.forEach((m, mi) => {
+            if (m.guns.length === 0) return;
+            const each = splitFor(m.guns, total);
+            m.guns.forEach((g, gi) => {
+              const isTwin = mi > 0 || gi > 0;
+              for (const c of syncedChanges(ctx, g.pathStr, 'bullets', 'int', each[gi], label)) changes.push(isTwin ? { ...c, twin: true } : c);
+            });
+            if (mi === 0) finalBullets = each[0];
           });
-          finalBullets = each[0];
         } else if (weapon && Number.isFinite(bulletsNow) && bulletsNow !== capNow) {
           notes.push(tt('bulletsMismatch', { b: bulletsNow, c: capNow }));
         }
@@ -698,7 +746,13 @@ function ammoCards(ctx, weaponCtxByBlk, wpctx) {
         const edited = editedFn(fields, st);
         for (const [n, , lblKey] of replNames) {
           const v = tNum(st[n]);
-          if (edited(n) && v >= 0) changes.push({ ctx, pathStr: S, name: n, type: 'real', value: v, label: tt(lblKey) + ' ' + n });
+          if (edited(n) && v >= 0) {
+            members.forEach((m, mi) => {
+              if (tStock(ctx, m.S, n) !== undefined) {
+                changes.push({ ctx, pathStr: m.S, name: n, type: 'real', value: v, label: tt(lblKey) + ' ' + n, ...(mi > 0 ? { twin: true } : {}) });
+              }
+            });
+          }
         }
         return { changes, lines, notes };
       },
@@ -724,7 +778,7 @@ function weaponCards(ctx, weaponCtxByBlk, stowageTriggers, wpctx) {
     if (!fixed && has(P, 'speedYaw')) fields.push({ key: 'speedYaw', label: tt('speedYaw'), unit: '°/s', value: fmt(tNum(tCur(ctx, P, 'speedYaw')), 2), stock: fmt(tNum(tStock(ctx, P, 'speedYaw')), 2), step: 1, min: 0 });
     if (!fixed && has(P, 'speedPitch')) fields.push({ key: 'speedPitch', label: tt('speedPitch'), unit: '°/s', value: fmt(tNum(tCur(ctx, P, 'speedPitch')), 2), stock: fmt(tNum(tStock(ctx, P, 'speedPitch')), 2), step: 1, min: 0 });
     const pitchCur = tCur(ctx, P + '/limits', 'pitch');
-    const hasPitch = !fixed && Array.isArray(pitchCur) && pitchCur.length === 2;
+    const hasPitch = !fixed && Array.isArray(pitchCur) && pitchCur.length === 2 && Array.isArray(pitchStock) && pitchStock.length === 2;
     if (hasPitch) {
       fields.push({ key: 'pitchMin', label: tt('pitchMin'), unit: '°', value: fmt(Number(pitchCur[0]), 2), stock: fmt(Number(pitchStock[0]), 2), step: 1 });
       fields.push({ key: 'pitchMax', label: tt('pitchMax'), unit: '°', value: fmt(Number(pitchCur[1]), 2), stock: fmt(Number(pitchStock[1]), 2), step: 1 });
@@ -751,7 +805,7 @@ function weaponCards(ctx, weaponCtxByBlk, stowageTriggers, wpctx) {
         ? (magazine ? (isLauncher ? tt('salvoRate') : tt('magInterval')) : tt('reload'))
         : (magazine ? tt('magRate') : tt('fireRate'));
       fire.push(asInterval
-        ? { key: 'rate', name: 'shotFreq', type: 'real', label, unit: 's', d: 3, show: (f) => 1 / f, toBlk: (v) => roundTo(1 / v, 6), step: 0.1, min: 0.01 }
+        ? { key: 'rate', name: 'shotFreq', type: 'real', label, unit: 's', d: 3, show: (f) => (f > 0 ? 1 / f : NaN), toBlk: (v) => roundTo(1 / v, 6), step: 0.1, min: 0.01 }
         : { key: 'rate', name: 'shotFreq', type: 'real', label, unit: tt('rpmUnit'), d: 1, show: (f) => f * 60, toBlk: (v) => roundTo(v / 60, 4), step: 10, min: 1 });
     }
     if (magazine) {
@@ -792,7 +846,8 @@ function weaponCards(ctx, weaponCtxByBlk, stowageTriggers, wpctx) {
           changes.push(...syncedChanges(ctx, m.pathStr + '/limits', 'pitch', 'point2', [lo, hi], tt('pitchMin') + '/' + tt('pitchMax') + ' limits/pitch').map(tag));
           const LT = m.pathStr + '/limitsTable';
           for (const row of ltRowsOf(m)) {
-            const cur = (tCur(ctx, LT, row.name) || row.value).map(Number);
+            const rawRow = tCur(ctx, LT, row.name);
+            const cur = (Array.isArray(rawRow) && rawRow.length === 4 ? rawRow : row.value).map(Number);
             const next = [cur[0], cur[1],
               Number(row.value[2]) === Number(pitchStock[0]) ? lo : cur[2],
               Number(row.value[3]) === Number(pitchStock[1]) ? hi : cur[3]];
@@ -870,8 +925,8 @@ function waterCard(ctx, gameDefaults) {
   const jets = ctx.file.params.filter((p) => p.name === 'thrust' && /^VehiclePhys\/floats\/waterJet(?:\[\d+\])?$/.test(p.pathStr));
   if (jets.length === 0) return null;
   const thrusts = jets.map((j) => tNum(tCur(ctx, j.pathStr, 'thrust')));
-  const total = thrusts.reduce((a, b) => a + b, 0);
-  const stockTotal = jets.reduce((a, j) => a + tNum(tStock(ctx, j.pathStr, 'thrust')), 0);
+  const total = thrusts.reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0);
+  const stockTotal = jets.reduce((a, j) => a + (tNum(tStock(ctx, j.pathStr, 'thrust')) || 0), 0);
   // Water drag terms the 2.61 client reads from the floats block:
   // - float volumes: 500 * floatVolumesCd * cross-section * v^2 per sphere, Cd defaults to 0.47 (hard-coded sphere Cd)
   // - hull: 500 * hullWaterCoeff * draft * v^2, default defaultHullWaterCoeff from config/gameparams.blk
@@ -904,7 +959,7 @@ function waterCard(ctx, gameDefaults) {
   const intakeOf = (j, cur) => { const v = cur ? tCur(ctx, j.pathStr, 'intake') : tStock(ctx, j.pathStr, 'intake'); return Array.isArray(v) && v.length === 3 ? v.map(Number) : null; };
   const hasIntake = jets.every((j) => intakeOf(j, true));
   // Water drag grows roughly with speed squared: speed ∝ sqrt(thrust / drag)
-  const speedFactor = (t, ratio) => (stockTotal > 0 && ratio > 0 ? Math.sqrt(t / stockTotal / ratio) : NaN);
+  const speedFactor = (t, ratio) => (stockTotal > 0 && ratio > 0 && t >= 0 ? Math.sqrt(t / stockTotal / ratio) : NaN);
   const curRatio = dragRatio(coeffs.map((c) => c.cur));
   const keys = coeffs.map((c) => ({ ctx, pathStr: F, name: c.name }));
   for (const j of jets) for (const n of ['thrust', 'intake', 'exhaust', 'exhaustDir']) keys.push({ ctx, pathStr: j.pathStr, name: n });
@@ -916,9 +971,10 @@ function waterCard(ctx, gameDefaults) {
     fields.push({ key: 'coef' + i, label: tt(c.labelKey) + ' ' + c.name, unit: '', value: Number.isFinite(c.cur) ? fmt(c.cur, 4) : '', stock: c.stockText, step: 0.05, min: 0 });
   });
   if (hasIntake) {
+    const stockIn0 = intakeOf(jets[0], false);
     fields.push({
       key: 'jetY', label: tt('jetY'), unit: 'm', value: fmt(intakeOf(jets[0], true)[1], 3), step: 0.1,
-      stock: fmt(intakeOf(jets[0], false)[1], 3) + (Number.isFinite(cogY) ? ' · ' + tt('cogY') + ' ' + fmt(cogY, 3) : ''),
+      stock: (stockIn0 ? fmt(stockIn0[1], 3) : tt('none')) + (Number.isFinite(cogY) ? ' · ' + tt('cogY') + ' ' + fmt(cogY, 3) : ''),
     });
   }
   return {
@@ -1213,7 +1269,7 @@ function airEnvelopeCard(fmCtx) {
   const critCur = critPath !== null ? tCur(fmCtx, critPath, critName) : undefined;
   const critStock = critPath !== null ? tStock(fmCtx, critPath, critName) : undefined;
   const emptyMass = tNum(tCur(fmCtx, 'Mass', 'EmptyMass')) || tNum(tCur(fmCtx, 'Mass', 'Takeoff'));
-  const hasCrit = critPath !== null && Array.isArray(critCur) && critCur.length === 2 && emptyMass > 0;
+  const hasCrit = critPath !== null && Array.isArray(critCur) && critCur.length === 2 && Array.isArray(critStock) && critStock.length === 2 && emptyMass > 0;
   const gearParam = fmCtx.file.params.find((p) => p.name === 'GearDestructionIndSpeed');
   const flapParams = fmCtx.file.params
     .filter((p) => /^FlapsDestructionIndSpeedP\d+$/i.test(p.name) && Array.isArray(p.value) && p.value.length === 2)
@@ -1259,7 +1315,7 @@ function airEnvelopeCard(fmCtx) {
     const f0 = flapParams[0];
     const fCur = tCur(fmCtx, f0.pathStr, f0.name);
     const fStk = tStock(fmCtx, f0.pathStr, f0.name);
-    if (Array.isArray(fCur) && fCur.length === 2) {
+    if (Array.isArray(fCur) && fCur.length === 2 && Array.isArray(fStk) && fStk.length === 2) {
       fields.push({ key: 'flaps', label: tt('airFlapsSpd'), unit: 'km/h', value: fmt(Number(fCur[1]), 0), stock: fmt(Number(fStk[1]), 0), step: 50, min: 50 });
       for (const fp of flapParams) keys.push({ ctx: fmCtx, pathStr: fp.pathStr, name: fp.name });
     }
@@ -1287,7 +1343,8 @@ function airEnvelopeCard(fmCtx) {
       }
       if (hasCrit && (edited('posG') || edited('negG'))) {
         const posN = edited('posG') && tNum(st.posG) > 0 ? Math.round(tNum(st.posG) * nPerG) : Number(critCur[1]);
-        const negN = edited('negG') && Number.isFinite(tNum(st.negG)) ? Math.round(-Math.abs(tNum(st.negG)) * nPerG) : Number(critCur[0]);
+        const negIn = tNum(st.negG);
+        const negN = edited('negG') && Number.isFinite(negIn) && Math.abs(negIn) >= 0.5 ? (Math.round(-Math.abs(negIn) * nPerG) || 0) : Number(critCur[0]);
         changes.push({ ctx: fmCtx, pathStr: critPath, name: critName, type: 'point2', value: [negN, posN], label: critName });
       }
       if (gearParam && edited('gear') && tNum(st.gear) > 0) {
@@ -1321,10 +1378,12 @@ function airThermalCard(fmCtx) {
   const oilBoil = boilParams.find((p) => p.name === 'OilBoilingTemperature');
   const refTempParam = waterBoil || oilBoil || loadTempParams[0];
   const curScale = refTempParam && tNum(refTempParam.value) > 0 ? tNum(tCur(fmCtx, refTempParam.pathStr, refTempParam.name)) / tNum(refTempParam.value) : 1;
-  const minWork = workParams.length ? Math.min(...workParams.map((p) => tNum(tCur(fmCtx, p.pathStr, p.name)))) : NaN;
-  const stockMinWork = workParams.length ? Math.min(...workParams.map((p) => tNum(p.value))) : NaN;
-  const maxRec = recParams.length ? Math.max(...recParams.map((p) => tNum(tCur(fmCtx, p.pathStr, p.name)))) : NaN;
-  const stockMaxRec = recParams.length ? Math.max(...recParams.map((p) => tNum(p.value))) : NaN;
+  const finMin = (arr) => { const f = arr.filter(Number.isFinite); return f.length ? Math.min(...f) : NaN; };
+  const finMax = (arr) => { const f = arr.filter(Number.isFinite); return f.length ? Math.max(...f) : NaN; };
+  const minWork = finMin(workParams.map((p) => tNum(tCur(fmCtx, p.pathStr, p.name))));
+  const stockMinWork = finMin(workParams.map((p) => tNum(p.value)));
+  const maxRec = finMax(recParams.map((p) => tNum(tCur(fmCtx, p.pathStr, p.name))));
+  const stockMaxRec = finMax(recParams.map((p) => tNum(p.value)));
 
   const fields = [];
   if (refTempParam) fields.push({ key: 'tScale', label: tt('airTempScale'), unit: '×', value: fmt(curScale, 2), stock: '1', step: 0.25, min: 0.5 });
@@ -1351,20 +1410,26 @@ function airThermalCard(fmCtx) {
       const edited = editedFn(fields, st);
       if (refTempParam && edited('tScale') && tNum(st.tScale) > 0) {
         const sc = tNum(st.tScale);
+        let scaledTempCnt = 0;
         for (const p of [...boilParams, ...loadTempParams]) {
-          changes.push({ ctx: fmCtx, pathStr: p.pathStr, name: p.name, type: p.type, value: roundTo(tNum(p.value) * sc, 1), silent: true });
+          const baseT = tNum(p.value);
+          if (!(baseT > 0)) continue;
+          changes.push({ ctx: fmCtx, pathStr: p.pathStr, name: p.name, type: p.type, value: roundTo(baseT * sc, 1), silent: true });
+          scaledTempCnt++;
         }
-        lines.push(tt('airTempScale') + ': ×' + fmt(curScale, 2) + ' → ×' + fmt(sc, 2) + ' (' + (boilParams.length + loadTempParams.length) + ' params)');
+        if (scaledTempCnt > 0) {
+          lines.push(tt('airTempScale') + ': ×' + fmt(curScale, 2) + ' → ×' + fmt(sc, 2) + ' (' + scaledTempCnt + (lang === 'zh' ? ' 项)' : ' params)'));
+        }
       }
       if (workParams.length && edited('work') && tNum(st.work) > 0) {
         const wv = roundTo(tNum(st.work), 1);
         for (const p of workParams) changes.push({ ctx: fmCtx, pathStr: p.pathStr, name: p.name, type: p.type, value: wv, silent: true });
-        lines.push(tt('airWorkTime') + ': ' + fmt(minWork, 0) + ' → ' + fmt(wv, 0) + ' s (' + workParams.length + ' tiers)');
+        lines.push(tt('airWorkTime') + ': ' + fmt(minWork, 0) + ' → ' + fmt(wv, 0) + ' s (' + workParams.length + (lang === 'zh' ? ' 档)' : ' tiers)'));
       }
       if (recParams.length && edited('rec') && tNum(st.rec) > 0) {
         const rv = roundTo(tNum(st.rec), 1);
         for (const p of recParams) changes.push({ ctx: fmCtx, pathStr: p.pathStr, name: p.name, type: p.type, value: rv, silent: true });
-        lines.push(tt('airRecTime') + ': ' + fmt(maxRec, 0) + ' → ' + fmt(rv, 0) + ' s (' + recParams.length + ' tiers)');
+        lines.push(tt('airRecTime') + ': ' + fmt(maxRec, 0) + ' → ' + fmt(rv, 0) + ' s (' + recParams.length + (lang === 'zh' ? ' 档)' : ' tiers)'));
       }
       return { changes, lines };
     },
@@ -1628,8 +1693,11 @@ function airSlotsCards(ctx, weaponCtxByBlk) {
         }
         if (!g.isCm && freqStock > 0 && edited('rpm') && tNum(st.rpm) > 0) {
           const nextFreq = roundTo(tNum(st.rpm) / 60, 4);
+          const fileFreq = wctx ? tCur(wctx, '', 'shotFreq') : undefined;
           g.members.forEach((m, idx) => {
-            changes.push({ ctx, pathStr: m.pathStr, name: 'shotFreq', type: 'real', value: nextFreq, label: tt('fireRate') + ' (' + fmt(tNum(st.rpm), 0) + ' ' + tt('rpmUnit') + ')', twin: idx > 0 });
+            const stockOwn = tStock(ctx, m.pathStr, 'shotFreq');
+            const unset = stockOwn === undefined && fileFreq !== undefined && nearlyEqual(nextFreq, fileFreq);
+            changes.push({ ctx, pathStr: m.pathStr, name: 'shotFreq', type: 'real', value: nextFreq, unset, label: tt('fireRate') + ' (' + fmt(tNum(st.rpm), 0) + ' ' + tt('rpmUnit') + ')', twin: idx > 0 });
           });
         }
         return { changes };
@@ -1641,9 +1709,10 @@ function airSlotsCards(ctx, weaponCtxByBlk) {
 
 // --- Card: Unified Missile / Rocket Selector & Quick Tuning (ALL vehicle ordnance) ---
 const tuneOrdnanceCache = new Map();
+const tuneOrdnanceInFlight = new Set();
+const tuneOrdnanceFailed = new Set();
 let tuneSelectedOrdnance = '';
 let tuneOrdnanceVehId = '';
-let tuneOrdnanceLoading = '';
 
 function listVehicleOrdnanceBlks() {
   if (!currentDetail) return { list: [], hasDefaultSibling: new Set() };
@@ -1687,7 +1756,7 @@ function ordnanceCards(weaponCtxByBlk) {
   if (tuneOrdnanceVehId !== currentDetail.id) {
     tuneOrdnanceVehId = currentDetail.id;
     tuneSelectedOrdnance = '';
-    tuneOrdnanceLoading = '';
+    tuneOrdnanceFailed.clear();
   }
   const { list: allBlks, hasDefaultSibling } = listVehicleOrdnanceBlks();
   if (allBlks.length === 0) return [];
@@ -1699,7 +1768,7 @@ function ordnanceCards(weaponCtxByBlk) {
   let wctx = weaponCtxByBlk.get(selLower) || tuneOrdnanceCache.get(selLower) || null;
   if (wctx && wctx.ov !== getOrCreateAcesFileMap(wctx.file.blkPath)) {
     wctx = makeTuneCtx(wctx.file);
-    tuneOrdnanceCache.set(selLower, wctx);
+    tuneCacheSet(tuneOrdnanceCache, selLower, wctx);
   }
 
   const options = allBlks.map((b) => {
@@ -1711,18 +1780,24 @@ function ordnanceCards(weaponCtxByBlk) {
   });
 
   if (!wctx) {
-    if (tuneOrdnanceLoading !== selLower) {
-      tuneOrdnanceLoading = selLower;
+    const failed = tuneOrdnanceFailed.has(selLower);
+    if (!failed && !tuneOrdnanceInFlight.has(selLower)) {
+      tuneOrdnanceInFlight.add(selLower);
       const reqId = currentDetail.id;
       const targetPath = tuneSelectedOrdnance;
       apiGet('/blk/aces?id=' + encodeURIComponent(reqId) + '&path=' + encodeURIComponent(targetPath)).then((res) => {
-        if (tuneOrdnanceLoading === selLower) tuneOrdnanceLoading = '';
+        tuneOrdnanceInFlight.delete(selLower);
         if (res && res.ok) {
-          tuneOrdnanceCache.set(selLower, makeTuneCtx(res));
-          if (selectedId === reqId && activeTab === 'tuning') renderTuningView();
+          tuneOrdnanceFailed.delete(selLower);
+          tuneCacheSet(tuneOrdnanceCache, selLower, makeTuneCtx(res));
+        } else {
+          tuneOrdnanceFailed.add(selLower);
         }
+        if (selectedId === reqId && activeTab === 'tuning') renderTuningView();
       }).catch(() => {
-        if (tuneOrdnanceLoading === selLower) tuneOrdnanceLoading = '';
+        tuneOrdnanceInFlight.delete(selLower);
+        tuneOrdnanceFailed.add(selLower);
+        if (selectedId === reqId && activeTab === 'tuning') renderTuningView();
       });
     }
     return [{
@@ -1732,8 +1807,10 @@ function ordnanceCards(weaponCtxByBlk) {
       stats: [],
       fields: [{ key: 'ordBlk', label: tt('ordSelect'), type: 'select', value: selLower, options }],
       keys: [],
-      hint: tt('loading'),
+      hint: failed ? tt('ordNoParams') : tt('loading'),
       onSelectOrdnance(nextLower) {
+        if (nextLower === selLower) return;
+        tuneOrdnanceFailed.delete(nextLower);
         tuneSelectedOrdnance = allBlks.find((b) => b.toLowerCase() === nextLower) || nextLower;
         tuneState.delete('ord_picker');
         renderTuningView();
@@ -1825,13 +1902,15 @@ function ordnanceCards(weaponCtxByBlk) {
 
 // --- Shell / Ammunition Quick Tuning (Ground / Naval / Air cannons) -------------
 const shellBlkCache = new Map();
+const shellBlkInFlight = new Set();
+const shellBlkFailed = new Set();
 let shellSelectedGun = '';
 let shellSelectedGroup = '';
 let shellLastVeh = '';
 
 function shellCards(weaponCtxByBlk) {
   if (!currentDetail) return [];
-  if (shellLastVeh !== currentDetail.id) { shellSelectedGun = ''; shellSelectedGroup = ''; shellLastVeh = currentDetail.id; }
+  if (shellLastVeh !== currentDetail.id) { shellSelectedGun = ''; shellSelectedGroup = ''; shellLastVeh = currentDetail.id; shellBlkFailed.clear(); }
   const gunBlks = new Set();
   const isGunBlk = (p) => {
     const l = String(p || '').replace(/\\/g, '/').toLowerCase();
@@ -1869,14 +1948,21 @@ function shellCards(weaponCtxByBlk) {
   if (!wctx) {
     const targetPath = shellSelectedGun;
     const reqId = currentDetail.id;
-    const failed = cachedEntry && cachedEntry.ok === false;
-    if (!shellBlkCache.has(targetPath)) {
-      shellBlkCache.set(targetPath, null);
+    const failed = shellBlkFailed.has(targetPath);
+    if (!failed && !shellBlkInFlight.has(targetPath)) {
+      shellBlkInFlight.add(targetPath);
       apiGet('/blk/aces?id=' + encodeURIComponent(reqId) + '&path=' + encodeURIComponent(targetPath)).then((res) => {
-        shellBlkCache.set(targetPath, res && res.ok ? res : { ok: false });
+        shellBlkInFlight.delete(targetPath);
+        if (res && res.ok) {
+          shellBlkFailed.delete(targetPath);
+          tuneCacheSet(shellBlkCache, targetPath, res);
+        } else {
+          shellBlkFailed.add(targetPath);
+        }
         if (selectedId === reqId && activeTab === 'tuning') renderTuningView();
       }).catch(() => {
-        shellBlkCache.set(targetPath, { ok: false });
+        shellBlkInFlight.delete(targetPath);
+        shellBlkFailed.add(targetPath);
         if (selectedId === reqId && activeTab === 'tuning') renderTuningView();
       });
     }
@@ -1884,7 +1970,7 @@ function shellCards(weaponCtxByBlk) {
       id: 'shell_picker', title: tt('shTitle'), sub: shellSelectedGun.split('/').pop(),
       stats: [], keys: [], hint: failed ? tt('shNoShell') : tt('loading'),
       fields: [{ key: 'shGun', label: tt('shSelectGun'), type: 'select', value: shellSelectedGun, options: gunOptions }],
-      onSelectShellGun(val) { shellSelectedGun = val; shellSelectedGroup = ''; tuneState.delete('shell_picker'); renderTuningView(); },
+      onSelectShellGun(val) { if (val === shellSelectedGun) return; shellBlkFailed.delete(val); shellSelectedGun = val; shellSelectedGroup = ''; tuneState.delete('shell_picker'); renderTuningView(); },
       compute() { return { changes: [] }; },
     }];
   }
@@ -1921,11 +2007,11 @@ function shellCards(weaponCtxByBlk) {
       id: 'shell_picker', title: tt('shTitle'), sub: shellSelectedGun.split('/').pop(),
       stats: [], keys: [], hint: tt('shNoShell'),
       fields: [{ key: 'shGun', label: tt('shSelectGun'), type: 'select', value: shellSelectedGun, options: gunOptions }],
-      onSelectShellGun(val) { shellSelectedGun = val; shellSelectedGroup = ''; tuneState.delete('shell_picker'); renderTuningView(); },
+      onSelectShellGun(val) { if (val === shellSelectedGun) return; shellBlkFailed.delete(val); shellSelectedGun = val; shellSelectedGroup = ''; tuneState.delete('shell_picker'); renderTuningView(); },
       compute() { return { changes: [] }; },
     }];
   }
-  if (!shellSelectedGroup || !groups.has(shellSelectedGroup)) {
+  if (!shellSelectedGroup || !groupList.some((g) => g.key === shellSelectedGroup)) {
     const nonDef = groupList.find((g) => g.key !== '__default__');
     shellSelectedGroup = (nonDef || groupList[0]).key;
   }
@@ -1950,38 +2036,38 @@ function shellCards(weaponCtxByBlk) {
   const heatParams = curGroup.params.filter((p) => !isSabotPath(p.pathStr) && /\/cumulativeDamage$/i.test(p.pathStr) && p.name === 'armorPower' && typeof p.value === 'number');
   const apTableParams = curGroup.params.filter((p) => !isSabotPath(p.pathStr) && /\/armorpower$/i.test(p.pathStr) && /^ArmorPower/i.test(p.name) && Array.isArray(p.value) && p.value.length >= 2);
 
-  const curSpd = speedParams.length ? Number(tCur(wctx, speedParams[0].pathStr, 'speed')) : 0;
-  const stkSpd = speedParams.length ? Number(speedParams[0].value) : 0;
-  const curMass = massParams.length ? Number(tCur(wctx, massParams[0].pathStr, 'mass')) : 0;
-  const stkMass = massParams.length ? Number(massParams[0].value) : 0;
-  const curExpl = explParams.length ? Number(tCur(wctx, explParams[0].pathStr, 'explosiveMass')) : 0;
-  const stkExpl = explParams.length ? Number(explParams[0].value) : 0;
-  const curThres = fuseThresParams.length ? Number(tCur(wctx, fuseThresParams[0].pathStr, 'explodeTreshold')) : 0;
-  const stkThres = fuseThresParams.length ? Number(fuseThresParams[0].value) : 0;
-  const curDelay = fuseDelayParams.length ? Number(tCur(wctx, fuseDelayParams[0].pathStr, 'fuseDelayDist')) : 0;
-  const stkDelay = fuseDelayParams.length ? Number(fuseDelayParams[0].value) : 0;
+  const curSpd = speedParams.length ? (tNum(tCur(wctx, speedParams[0].pathStr, 'speed')) || 0) : 0;
+  const stkSpd = speedParams.length ? (tNum(speedParams[0].value) || 0) : 0;
+  const curMass = massParams.length ? (tNum(tCur(wctx, massParams[0].pathStr, 'mass')) || 0) : 0;
+  const stkMass = massParams.length ? (tNum(massParams[0].value) || 0) : 0;
+  const curExpl = explParams.length ? (tNum(tCur(wctx, explParams[0].pathStr, 'explosiveMass')) || 0) : 0;
+  const stkExpl = explParams.length ? (tNum(explParams[0].value) || 0) : 0;
+  const curThres = fuseThresParams.length ? (tNum(tCur(wctx, fuseThresParams[0].pathStr, 'explodeTreshold')) || 0) : 0;
+  const stkThres = fuseThresParams.length ? (tNum(fuseThresParams[0].value) || 0) : 0;
+  const curDelay = fuseDelayParams.length ? (tNum(tCur(wctx, fuseDelayParams[0].pathStr, 'fuseDelayDist')) || 0) : 0;
+  const stkDelay = fuseDelayParams.length ? (tNum(fuseDelayParams[0].value) || 0) : 0;
 
   let curPenMul = 1;
   let penStatVal = '—';
   if (lanzParams.length > 0) {
-    const cv = Number(tCur(wctx, lanzParams[0].pathStr, lanzParams[0].name));
-    const sv = Number(lanzParams[0].value);
-    if (sv > 0) curPenMul = cv / sv;
+    const cv = tNum(tCur(wctx, lanzParams[0].pathStr, lanzParams[0].name));
+    const sv = tNum(lanzParams[0].value);
+    if (sv > 0 && Number.isFinite(cv)) curPenMul = cv / sv;
     penStatVal = 'L ' + fmt(cv, 0) + ' mm';
   } else if (heatParams.length > 0) {
-    const cv = Number(tCur(wctx, heatParams[0].pathStr, heatParams[0].name));
-    const sv = Number(heatParams[0].value);
-    if (sv > 0) curPenMul = cv / sv;
+    const cv = tNum(tCur(wctx, heatParams[0].pathStr, heatParams[0].name));
+    const sv = tNum(heatParams[0].value);
+    if (sv > 0 && Number.isFinite(cv)) curPenMul = cv / sv;
     penStatVal = fmt(cv, 0) + ' mm';
   } else if (apTableParams.length > 0) {
     const cv = tCur(wctx, apTableParams[0].pathStr, apTableParams[0].name);
     const sv = apTableParams[0].value;
-    if (Array.isArray(cv) && Array.isArray(sv) && Number(sv[0]) > 0) curPenMul = Number(cv[0]) / Number(sv[0]);
-    penStatVal = fmt(Array.isArray(cv) ? Number(cv[0]) : Number(sv[0]), 0) + ' mm';
+    if (Array.isArray(cv) && Array.isArray(sv) && tNum(sv[0]) > 0 && Number.isFinite(tNum(cv[0]))) curPenMul = tNum(cv[0]) / tNum(sv[0]);
+    penStatVal = fmt(Array.isArray(cv) ? tNum(cv[0]) : tNum(sv[0]), 0) + ' mm';
   } else if (demarreParams.length > 0) {
-    const cv = Number(tCur(wctx, demarreParams[0].pathStr, demarreParams[0].name));
-    const sv = Number(demarreParams[0].value);
-    if (sv > 0) curPenMul = cv / sv;
+    const cv = tNum(tCur(wctx, demarreParams[0].pathStr, demarreParams[0].name));
+    const sv = tNum(demarreParams[0].value);
+    if (sv > 0 && Number.isFinite(cv)) curPenMul = cv / sv;
     penStatVal = 'K ' + fmt(cv, 2);
   }
   const hasPen = lanzParams.length > 0 || heatParams.length > 0 || apTableParams.length > 0 || demarreParams.length > 0;
@@ -1992,27 +2078,27 @@ function shellCards(weaponCtxByBlk) {
   ];
   const keys = [];
   if (speedParams.length) {
-    fields.push({ key: 'spd', label: tt('shSpeed'), unit: 'm/s', min: 10, step: 10, value: roundTo(curSpd, 1), stock: fmt(stkSpd, 1) });
+    fields.push({ key: 'spd', label: tt('shSpeed'), unit: 'm/s', min: 10, step: 10, value: fmt(curSpd, 1), stock: fmt(stkSpd, 1) });
     for (const p of speedParams) keys.push({ ctx: wctx, pathStr: p.pathStr, name: p.name });
   }
   if (hasPen) {
-    fields.push({ key: 'penMul', label: tt('shPenMul'), unit: '×', min: 0.1, step: 0.1, value: roundTo(curPenMul, 2), stock: '1.00×' });
+    fields.push({ key: 'penMul', label: tt('shPenMul'), unit: '×', min: 0.1, step: 0.1, value: fmt(curPenMul, 2), stock: '1.00×' });
     for (const p of [...lanzParams, ...heatParams, ...apTableParams, ...demarreParams]) keys.push({ ctx: wctx, pathStr: p.pathStr, name: p.name });
   }
   if (explParams.length) {
-    fields.push({ key: 'expl', label: tt('shExpl'), unit: 'kg', min: 0.001, step: 0.1, value: roundTo(curExpl, 4), stock: fmt(stkExpl, 4) });
+    fields.push({ key: 'expl', label: tt('shExpl'), unit: 'kg', min: 0.001, step: 0.1, value: fmt(curExpl, 4), stock: fmt(stkExpl, 4) });
     for (const p of explParams) keys.push({ ctx: wctx, pathStr: p.pathStr, name: p.name });
   }
   if (massParams.length) {
-    fields.push({ key: 'mass', label: tt('shMass'), unit: 'kg', min: 0.001, step: 0.1, value: roundTo(curMass, 4), stock: fmt(stkMass, 4) });
+    fields.push({ key: 'mass', label: tt('shMass'), unit: 'kg', min: 0.001, step: 0.1, value: fmt(curMass, 4), stock: fmt(stkMass, 4) });
     for (const p of massParams) keys.push({ ctx: wctx, pathStr: p.pathStr, name: p.name });
   }
   if (fuseThresParams.length) {
-    fields.push({ key: 'thres', label: tt('shFuseThres'), unit: 'mm', min: 0.01, step: 0.5, value: roundTo(curThres, 2), stock: fmt(stkThres, 2) });
+    fields.push({ key: 'thres', label: tt('shFuseThres'), unit: 'mm', min: 0.01, step: 0.5, value: fmt(curThres, 2), stock: fmt(stkThres, 2) });
     for (const p of fuseThresParams) keys.push({ ctx: wctx, pathStr: p.pathStr, name: p.name });
   }
   if (fuseDelayParams.length) {
-    fields.push({ key: 'delay', label: tt('shFuseDelay'), unit: 'm', min: 0.01, step: 0.1, value: roundTo(curDelay, 3), stock: fmt(stkDelay, 3) });
+    fields.push({ key: 'delay', label: tt('shFuseDelay'), unit: 'm', min: 0.01, step: 0.1, value: fmt(curDelay, 3), stock: fmt(stkDelay, 3) });
     for (const p of fuseDelayParams) keys.push({ ctx: wctx, pathStr: p.pathStr, name: p.name });
   }
 
@@ -2028,8 +2114,8 @@ function shellCards(weaponCtxByBlk) {
     sub: shellSelectedGun.split('/').pop() + ' · ' + primaryPath,
     stats, fields, keys,
     hint: tt('shHint'),
-    onSelectShellGun(val) { shellSelectedGun = val; shellSelectedGroup = ''; tuneState.delete('shell_picker'); renderTuningView(); },
-    onSelectShellGroup(val) { shellSelectedGroup = val; tuneState.delete('shell_picker'); renderTuningView(); },
+    onSelectShellGun(val) { if (val === shellSelectedGun) return; shellBlkFailed.delete(val); shellSelectedGun = val; shellSelectedGroup = ''; tuneState.delete('shell_picker'); renderTuningView(); },
+    onSelectShellGroup(val) { if (val === shellSelectedGroup) return; shellSelectedGroup = val; tuneState.delete('shell_picker'); renderTuningView(); },
     compute(st) {
       const changes = [];
       const edited = editedFn(fields, st);
@@ -2092,12 +2178,14 @@ function shellCards(weaponCtxByBlk) {
 
 // --- Radar / Sensor Quick Tuning ------------------------------------------------
 const radarBlkCache = new Map();
+const radarBlkInFlight = new Set();
+const radarBlkFailed = new Set();
 let radarSelectedBlk = '';
 let radarLastVeh = '';
 
 function radarCards() {
   if (!currentDetail) return [];
-  if (radarLastVeh !== currentDetail.id) { radarSelectedBlk = ''; radarLastVeh = currentDetail.id; }
+  if (radarLastVeh !== currentDetail.id) { radarSelectedBlk = ''; radarLastVeh = currentDetail.id; radarBlkFailed.clear(); }
   const sensorSet = new Set();
   for (const p of (currentDetail.availableAcesBlks || [])) {
     const low = String(p).replace(/\\/g, '/').toLowerCase();
@@ -2135,14 +2223,21 @@ function radarCards() {
   if (!sctx) {
     const targetPath = radarSelectedBlk;
     const reqId = currentDetail.id;
-    const failed = cachedEntry && cachedEntry.ok === false;
-    if (!radarBlkCache.has(targetPath)) {
-      radarBlkCache.set(targetPath, null);
+    const failed = radarBlkFailed.has(targetPath);
+    if (!failed && !radarBlkInFlight.has(targetPath)) {
+      radarBlkInFlight.add(targetPath);
       apiGet('/blk/aces?id=' + encodeURIComponent(reqId) + '&path=' + encodeURIComponent(targetPath)).then((res) => {
-        radarBlkCache.set(targetPath, res && res.ok ? res : { ok: false });
+        radarBlkInFlight.delete(targetPath);
+        if (res && res.ok) {
+          radarBlkFailed.delete(targetPath);
+          tuneCacheSet(radarBlkCache, targetPath, res);
+        } else {
+          radarBlkFailed.add(targetPath);
+        }
         if (selectedId === reqId && activeTab === 'tuning') renderTuningView();
       }).catch(() => {
-        radarBlkCache.set(targetPath, { ok: false });
+        radarBlkInFlight.delete(targetPath);
+        radarBlkFailed.add(targetPath);
         if (selectedId === reqId && activeTab === 'tuning') renderTuningView();
       });
     }
@@ -2150,7 +2245,7 @@ function radarCards() {
       id: 'radar_picker', title: tt('rdTitle'), sub: radarSelectedBlk.split('/').pop(),
       stats: [], keys: [], hint: failed ? tt('rdNoParams') : tt('loading'),
       fields: [{ key: 'rdBlk', label: tt('rdSelect'), type: 'select', value: radarSelectedBlk, options: radarOptions }],
-      onSelectRadar(val) { radarSelectedBlk = val; tuneState.delete('radar_picker'); renderTuningView(); },
+      onSelectRadar(val) { if (val === radarSelectedBlk) return; radarBlkFailed.delete(val); radarSelectedBlk = val; tuneState.delete('radar_picker'); renderTuningView(); },
       compute() { return { changes: [] }; },
     }];
   }
@@ -2176,42 +2271,49 @@ function radarCards() {
       id: 'radar_picker', title: tt('rdTitle'), sub: radarSelectedBlk.split('/').pop(),
       stats: [], keys: [], hint: tt('rdNoParams'),
       fields: [{ key: 'rdBlk', label: tt('rdSelect'), type: 'select', value: radarSelectedBlk, options: radarOptions }],
-      onSelectRadar(val) { radarSelectedBlk = val; tuneState.delete('radar_picker'); renderTuningView(); },
+      onSelectRadar(val) { if (val === radarSelectedBlk) return; radarBlkFailed.delete(val); radarSelectedBlk = val; tuneState.delete('radar_picker'); renderTuningView(); },
       compute() { return { changes: [] }; },
     }];
   }
 
-  const curRangeMul = rangeParams.length ? Number(tCur(sctx, rangeParams[0].pathStr, rangeParams[0].name)) / Number(rangeParams[0].value) : 1;
-  const curPowerMul = powerParams.length ? Number(tCur(sctx, powerParams[0].pathStr, powerParams[0].name)) / Number(powerParams[0].value) : 1;
-  const curRcsMul = rcsParams.length ? Number(tCur(sctx, rcsParams[0].pathStr, rcsParams[0].name)) / Number(rcsParams[0].value) : 1;
-  const curScanSpdMul = periodParams.length ? Number(periodParams[0].value) / Math.max(0.01, Number(tCur(sctx, periodParams[0].pathStr, periodParams[0].name))) : 1;
-  const curWidthMul = widthParams.length ? Number(tCur(sctx, widthParams[0].pathStr, widthParams[0].name)) / Number(widthParams[0].value) : 1;
+  const ratioOf = (arr) => {
+    if (!arr.length) return 1;
+    const cur = tNum(tCur(sctx, arr[0].pathStr, arr[0].name));
+    const stk = tNum(arr[0].value);
+    return (stk > 0 && Number.isFinite(cur)) ? (cur / stk) : 1;
+  };
+  const curRangeMul = ratioOf(rangeParams);
+  const curPowerMul = ratioOf(powerParams);
+  const curRcsMul = ratioOf(rcsParams);
+  const curPeriod0 = periodParams.length ? tNum(tCur(sctx, periodParams[0].pathStr, periodParams[0].name)) : NaN;
+  const curScanSpdMul = (periodParams.length && curPeriod0 > 0) ? (tNum(periodParams[0].value) / Math.max(0.001, curPeriod0)) : 1;
+  const curWidthMul = ratioOf(widthParams);
   const allClutterOff = clutterParams.length > 0 && clutterParams.every((p) => tCur(sctx, p.pathStr, p.name) === false);
 
-  const maxRangeKm = rangeParams.length ? Math.max(...rangeParams.map((p) => Number(tCur(sctx, p.pathStr, p.name)) || 0)) / 1000 : 0;
-  const maxPowerW = powerParams.length ? Math.max(...powerParams.map((p) => Number(tCur(sctx, p.pathStr, p.name)) || 0)) : 0;
-  const minPeriodS = periodParams.length ? Math.min(...periodParams.map((p) => Number(tCur(sctx, p.pathStr, p.name)) || 999)) : 0;
+  const maxRangeKm = rangeParams.length ? Math.max(...rangeParams.map((p) => tNum(tCur(sctx, p.pathStr, p.name)) || 0)) / 1000 : 0;
+  const maxPowerW = powerParams.length ? Math.max(...powerParams.map((p) => tNum(tCur(sctx, p.pathStr, p.name)) || 0)) : 0;
+  const minPeriodS = periodParams.length ? Math.min(...periodParams.map((p) => { const v = tNum(tCur(sctx, p.pathStr, p.name)); return v > 0 ? v : 999; })) : 0;
 
   const fields = [{ key: 'rdBlk', label: tt('rdSelect'), type: 'select', value: radarSelectedBlk, options: radarOptions }];
   const keys = [];
   if (rangeParams.length) {
-    fields.push({ key: 'rangeMul', label: tt('rdRangeMul'), unit: '×', min: 0.1, step: 0.1, value: roundTo(curRangeMul, 2), stock: '1.00×' });
+    fields.push({ key: 'rangeMul', label: tt('rdRangeMul'), unit: '×', min: 0.1, step: 0.1, value: fmt(curRangeMul, 2), stock: '1.00×' });
     for (const p of rangeParams) keys.push({ ctx: sctx, pathStr: p.pathStr, name: p.name });
   }
   if (powerParams.length) {
-    fields.push({ key: 'powerMul', label: tt('rdPowerMul'), unit: '×', min: 0.1, step: 0.5, value: roundTo(curPowerMul, 2), stock: '1.00×' });
+    fields.push({ key: 'powerMul', label: tt('rdPowerMul'), unit: '×', min: 0.1, step: 0.5, value: fmt(curPowerMul, 2), stock: '1.00×' });
     for (const p of powerParams) keys.push({ ctx: sctx, pathStr: p.pathStr, name: p.name });
   }
   if (rcsParams.length) {
-    fields.push({ key: 'rcsMul', label: tt('rdRcsMul'), unit: '×', min: 0.05, step: 0.1, value: roundTo(curRcsMul, 2), stock: '1.00×' });
+    fields.push({ key: 'rcsMul', label: tt('rdRcsMul'), unit: '×', min: 0.05, step: 0.1, value: fmt(curRcsMul, 2), stock: '1.00×' });
     for (const p of rcsParams) keys.push({ ctx: sctx, pathStr: p.pathStr, name: p.name });
   }
   if (periodParams.length) {
-    fields.push({ key: 'scanSpdMul', label: tt('rdScanSpdMul'), unit: '×', min: 0.1, step: 0.5, value: roundTo(curScanSpdMul, 2), stock: '1.00×' });
+    fields.push({ key: 'scanSpdMul', label: tt('rdScanSpdMul'), unit: '×', min: 0.1, step: 0.5, value: fmt(curScanSpdMul, 2), stock: '1.00×' });
     for (const p of periodParams) keys.push({ ctx: sctx, pathStr: p.pathStr, name: p.name });
   }
   if (widthParams.length) {
-    fields.push({ key: 'widthMul', label: tt('rdWidthMul'), unit: '×', min: 0.1, step: 0.1, value: roundTo(curWidthMul, 2), stock: '1.00×' });
+    fields.push({ key: 'widthMul', label: tt('rdWidthMul'), unit: '×', min: 0.1, step: 0.1, value: fmt(curWidthMul, 2), stock: '1.00×' });
     for (const p of widthParams) keys.push({ ctx: sctx, pathStr: p.pathStr, name: p.name });
   }
   if (clutterParams.length) {
@@ -2231,7 +2333,7 @@ function radarCards() {
     sub: radarSelectedBlk.split('/').pop(),
     stats, fields, keys,
     hint: tt('rdHint'),
-    onSelectRadar(val) { radarSelectedBlk = val; tuneState.delete('radar_picker'); renderTuningView(); },
+    onSelectRadar(val) { if (val === radarSelectedBlk) return; radarBlkFailed.delete(val); radarSelectedBlk = val; tuneState.delete('radar_picker'); renderTuningView(); },
     compute(st) {
       const changes = [];
       const edited = editedFn(fields, st);
@@ -2256,7 +2358,7 @@ function radarCards() {
       if (periodParams.length && edited('scanSpdMul') && tNum(st.scanSpdMul) > 0) {
         const mul = tNum(st.scanSpdMul);
         periodParams.forEach((p, idx) => {
-          changes.push({ ctx: sctx, pathStr: p.pathStr, name: p.name, type: p.type, value: Math.max(0.05, roundTo(Number(p.value) / mul, 3)), label: tt('rdScanSpdMul') + ' (' + periodParams.length + ')', silent: idx > 0 });
+          changes.push({ ctx: sctx, pathStr: p.pathStr, name: p.name, type: p.type, value: Math.max(0.005, roundTo(Number(p.value) / mul, 4)), label: tt('rdScanSpdMul') + ' (' + periodParams.length + ')', silent: idx > 0 });
         });
       }
       if (widthParams.length && edited('widthMul') && tNum(st.widthMul) > 0) {
@@ -2390,7 +2492,10 @@ function renderTuningView() {
   if (!container || !currentDetail) return;
   if (!commonBundle) { container.innerHTML = '<div class="section muted-center">' + esc(tt('loading')) + '</div>'; return; }
   const files = commonBundle.ok ? (commonBundle.files || []) : [];
-  const unitFile = files.find((f) => !/\/weapons\//i.test(f.blkPath) && !/\/flightmodels\/fm\//i.test(f.blkPath));
+  const unitFile = files.find((f) => {
+    const l = (f.blkPath || '').toLowerCase();
+    return !l.includes('/weapons/') && !l.includes('/flightmodels/fm/') && !l.includes('/sensors/') && !l.includes('/weaponpresets/');
+  });
   const fmFile = files.find((f) => /\/flightmodels\/fm\//i.test(f.blkPath));
   if (!unitFile && !fmFile) { container.innerHTML = '<div class="section muted-center">' + esc(tt('noData')) + '</div>'; return; }
 
@@ -2400,9 +2505,17 @@ function renderTuningView() {
   if (tuneUnlinkedVeh !== currentDetail.id) { tuneUnlinked.clear(); tuneUnlinkedVeh = currentDetail.id; }
   const weaponCtxByBlk = new Map();
   for (const f of files) if (/\/weapons\//i.test(f.blkPath)) weaponCtxByBlk.set(f.blkPath.toLowerCase(), makeTuneCtx(f));
-  const stowageTriggers = ctx ? new Set(ctx.file.params
-    .filter((p) => p.name === 'weaponTrigger' && /^ammoStowages\/[^/]+$/.test(p.pathStr))
-    .map((p) => String(p.value).toLowerCase())) : new Set();
+  const stowageTriggers = new Set();
+  if (ctx) {
+    for (const p of ctx.file.params) {
+      if (p.name !== 'weaponTrigger' || !/^ammoStowages\/[^/]+$/.test(p.pathStr)) continue;
+      const vals = Array.isArray(p.value) ? p.value : [p.value];
+      for (const v of vals) {
+        const s = String(v ?? '').trim().toLowerCase();
+        if (s) stowageTriggers.add(s);
+      }
+    }
+  }
 
   const wpctx = makeWpcostCtx();
   tuneCards = [
@@ -2473,18 +2586,25 @@ function renderTuningView() {
       if (key === 'rdBlk' && card.onSelectRadar) { card.onSelectRadar(el.value); return; }
       tuneEditsFor(card)[key] = el.type === 'checkbox' ? el.checked : el.value;
       const pv = tunePreviewHtml(card);
-      container.querySelector('[data-tpv="' + ci + '"]').innerHTML = pv.html;
-      container.querySelector('[data-tapply="' + ci + '"]').disabled = pv.count === 0;
+      const pvEl = container.querySelector('[data-tpv="' + ci + '"]');
+      if (pvEl) pvEl.innerHTML = pv.html;
+      const apEl = container.querySelector('[data-tapply="' + ci + '"]');
+      if (apEl) apEl.disabled = pv.count === 0;
       updateApplyAllBtn();
       if (typeof syncDirtyPill === 'function') syncDirtyPill();
     };
-    el.addEventListener('input', onEdit);
-    el.addEventListener('change', onEdit);
+    if (el.tagName === 'SELECT' || el.type === 'checkbox') {
+      el.addEventListener('change', onEdit);
+    } else {
+      el.addEventListener('input', onEdit);
+      el.addEventListener('change', onEdit);
+    }
   }
   for (const btn of container.querySelectorAll('[data-tapply]')) {
     btn.addEventListener('click', () => {
       const card = tuneCards[Number(btn.getAttribute('data-tapply'))];
       const eff = effectiveTuneChanges(card.compute(tuneStateFor(card)).changes);
+      if (eff.length === 0) return;
       for (const c of eff) {
         if (c.unset) c.ctx.ov.delete(paramKey(c.pathStr, c.name));
         else tSet(c.ctx, c.pathStr, c.name, c.type, c.value, c.repeated);
