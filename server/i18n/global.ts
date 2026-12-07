@@ -188,7 +188,6 @@ export const GLOBAL_PARAM_META: Readonly<Record<string, ParamMeta>> = {
   HitPower0m: { zh: "0 米命中威力", effect: "弹丸在 0 米距离处的基准毁伤威力。" },
   HitPower1000m: { zh: "1000 米命中威力", effect: "弹丸在 1000 米距离处的衰减后毁伤威力。" },
   HitPower10000m: { zh: "10000 米命中威力", effect: "弹丸在 10000 米远距离处的毁伤威力。" },
-  primerColor: { zh: "底火/示踪预设颜色", effect: "弹种预设使用的底火或默认渲染色值。" },
   minCaliber: { zh: "最小生效口径 (m)", effect: "触发该毁伤规则所需的最小弹丸口径。" },
   minVoxelSize: { zh: "最小体素尺寸 (m)", effect: "毁伤体素网格划分的最小分辨率单元。" },
   minObstacleSize: { zh: "最小遮挡体尺寸 (m)", effect: "参与破片/冲击波遮挡判定的最小物体尺寸。" },
