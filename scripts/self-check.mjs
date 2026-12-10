@@ -234,6 +234,30 @@ check('Server helpers: createBlocks, int64 bounds, color uint32 packing, and CSR
   assert.deepEqual(aiRedir.pool.tanks.map((t) => t.name), ['jp_type_10__wto_ai', 'jp_type_90', 'us_m1a2__wto_ai']);
   assert.deepEqual(aiRedir.pool.aircrafts.map((a) => a.name), ['su_30mkm__wto_ai']);
 
+  // Rebuilding the pool must keep infantry squads (customBots.humans) and fields this view does
+  // not know about: both redirect and filter used to rebuild from tanks/aircrafts/ships only.
+  const poolWithHumans = {
+    tanks: [{ name: 'jp_type_10', country: 'japan', weight: 1 }],
+    aircrafts: [],
+    ships: [],
+    humans: [{ name: 'us_m16a4_standard', country: 'usa', weight: 1 }],
+    someFutureField: ['kept'],
+  };
+  const humanRedir = indexMod.redirectCustomBotsToStockAiClones(poolWithHumans, new Set(['jp_type_10', 'us_m16a4_standard']));
+  assert.deepEqual(humanRedir.pool.tanks.map((t) => t.name), ['jp_type_10__wto_ai']);
+  assert.deepEqual(humanRedir.pool.humans.map((h) => h.name), ['us_m16a4_standard__wto_ai']);
+  assert.deepEqual(humanRedir.pool.someFutureField, ['kept']);
+  const noHumansPool = indexMod.redirectCustomBotsToStockAiClones({ tanks: [], aircrafts: [], ships: [] }, new Set(['jp_type_10']));
+  assert.equal(Object.hasOwn(noHumansPool.pool, 'humans'), false, 'a pool without humans must not gain a humans key');
+  const humanFilterSingle = indexMod.filterCustomBotsForAiIsolation(poolWithHumans, new Set(['us_m16a4_standard']));
+  assert.deepEqual(humanFilterSingle.pool.humans.map((h) => h.name), ['us_m16a4_standard'], 'country fallback must keep the only squad');
+  const humanFilterTwo = indexMod.filterCustomBotsForAiIsolation(
+    { ...poolWithHumans, humans: poolWithHumans.humans.concat([{ name: 'us_m4', country: 'usa', weight: 1 }]) },
+    new Set(['us_m16a4_standard']),
+  );
+  assert.deepEqual(humanFilterTwo.pool.humans.map((h) => h.name), ['us_m4']);
+  assert.deepEqual(humanFilterTwo.pool.someFutureField, ['kept']);
+
   // Auto-emit addBlock for new indexed custom blocks (e.g. adding MLWS sensors/sensor[2]) & skip invalid non-createBlocks ops
   const mockTree = {
     name: '',

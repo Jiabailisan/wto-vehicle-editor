@@ -2095,6 +2095,12 @@ interface BotPoolEntryView {
 }
 
 interface CustomBotsPoolView {
+  /**
+   * Infantry squads (`allowedHumans`, read by the mission loader when `useHumanBots` is set).
+   * Optional: a pool built by a server that predates the field, or filled by another mod, may
+   * carry it — and may in the future carry fields this view still does not know about.
+   */
+  readonly humans?: readonly BotPoolEntryView[];
   readonly tanks: readonly BotPoolEntryView[];
   readonly aircrafts: readonly BotPoolEntryView[];
   readonly ships: readonly BotPoolEntryView[];
@@ -2126,9 +2132,16 @@ export function redirectCustomBotsToStockAiClones(
 
   return {
     pool: {
+      // Spread the incoming pool first so fields this view does not list (`humans` today, whatever
+      // a newer server adds tomorrow) survive: rebuilding from the three stock categories alone
+      // silently dropped them and, with them, every infantry squad of the battle.
+      ...pool,
       tanks: mapList(pool.tanks),
       aircrafts: mapList(pool.aircrafts),
       ships: mapList(pool.ships),
+      // Infantry entries have the same shape ({ name, country, weight }), so the same rule applies;
+      // a missing array stays missing instead of being rewritten to [].
+      ...(Array.isArray(pool.humans) ? { humans: mapList(pool.humans) } : {}),
     },
     redirectedCount,
   };
@@ -2172,9 +2185,12 @@ export function filterCustomBotsForAiIsolation(
 
   return {
     pool: {
+      ...pool,
       tanks: filterList(pool.tanks),
       aircrafts: filterList(pool.aircrafts),
       ships: filterList(pool.ships),
+      // Same country-aware fallback as tanks: an all-modified country keeps its squad list.
+      ...(Array.isArray(pool.humans) ? { humans: filterList(pool.humans) } : {}),
     },
     excludedCount,
   };
