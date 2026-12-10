@@ -13,7 +13,7 @@
 ### 入口、筛选与多方案管理
 - **双游戏内入口 + 外部浏览器直达**：在「模式选择」底栏点击 **「载具参数修改器」**（与 `official.map-selector` 任意加载顺序兼容），或在车库槽位/科技树中 **右键任意载具 ›「载具参数修改」** 直达并自动选中；顶栏提供 **「通过外部浏览器打开」**，点击自动复制直达链接到剪贴板（兼容游戏内置 CEF 浏览器与 Chrome/Edge）。
 - **多维筛选与排序**：支持按关键词（ID/中英文名）、国家、兵种、科技树等级（Rank I–X）、**BR 权重区间（最小/最大）** 与修改状态筛选，支持默认 / 权重升序 / 权重降序 / 已修改置顶排序；完整 `EN / 中文` 双语切换。
-- **多配置方案管理（`🗂 方案`）与全局参数页（`🌐 全局参数`）**：支持新建、克隆、切换、重命名与删除多套独立调参方案；顶栏独立提供 **「🌐 全局参数」** 工作区，收录 `aces.vromfs.bin` / `char.vromfs.bin` 共 **212 个全游全局文件**（4 大分类：`explosive.blk`、`armor_classes.blk`、`secondary_shatter_presets.blk`、`ricochet*.blk`、`slope_effect.blk`、`gameparams.blk`、`crew_skills.blk`、`warpoints.blk`、`modifications.blk`、`rank.blk` 与全部 179 个 `projectile_types/*.blk` 弹种预设，并支持打开任意自定义全局路径）。
+- **多配置方案管理（`🗂 方案`）与全局参数页（`🌐 全局参数`）**：支持新建、克隆、切换、重命名与删除多套独立调参方案；顶栏独立提供 **「🌐 全局参数」** 工作区，收录 `aces.vromfs.bin` / `char.vromfs.bin` 共 **209 个全游全局文件**（4 大分类：`explosive.blk`、`armor_classes.blk`、`secondary_shatter_presets.blk`、`ricochet*.blk`、`slope_effect.blk`、`gameparams.blk`、`crew_skills.blk`、`warpoints.blk`、`modifications.blk`、`rank.blk` 与全部 179 个 `projectile_types/*.blk` 弹种预设，并支持打开任意自定义全局路径）。
 - **同型载具一键复制（`📋 复制给其他载具`）与单车分享（`📤 分享本车`）**：可将当前载具的 `wpcost` 与 `aces` 修改一键复制到另一辆载具（自动智能重映射车体与气动 `fm/` BLK 路径），也支持单车精简 JSON 分享码导出与自动识别导入。
 
 ### 五大编辑视图（由浅入深）
@@ -48,7 +48,7 @@
 ### Entry Points, Filtering & Multi-Profile Management
 - **Dual In-Game Entry + External Browser**: click **Vehicle Editor** in Mode Selection (load-order-independent with `official.map-selector`), or right-click any vehicle in slotbar/tech tree › **Vehicle Parameter Editor**; header button **Open in External Browser** copies the direct URL to clipboard automatically (with CEF fallback).
 - **Multi-Dimensional Filtering & Sorting**: filter by keyword, country, class, rank (Rank I–X), **BR range (min/max)**, and modified status; sort by default, BR ascending/descending, or modified first; full `EN / 中文` bilingual UI.
-- **Multi-Profile Presets (`🗂 Profile`) & Global Parameters (`🌐 Global BLKs`)**: create, clone, switch, rename, and delete independent profiles; top-bar **Global BLKs** workspace exposes **212 game-wide BLK files** across `aces.vromfs.bin` and `char.vromfs.bin` (4 categories: `explosive.blk`, `armor_classes.blk`, `secondary_shatter_presets.blk`, `ricochet*.blk`, `slope_effect.blk`, `gameparams.blk`, `crew_skills.blk`, `warpoints.blk`, `modifications.blk`, `rank.blk`, plus all 179 `projectile_types/*.blk` presets and custom paths).
+- **Multi-Profile Presets (`🗂 Profile`) & Global Parameters (`🌐 Global BLKs`)**: create, clone, switch, rename, and delete independent profiles; top-bar **Global BLKs** workspace exposes **209 game-wide BLK files** across `aces.vromfs.bin` and `char.vromfs.bin` (4 categories: `explosive.blk`, `armor_classes.blk`, `secondary_shatter_presets.blk`, `ricochet*.blk`, `slope_effect.blk`, `gameparams.blk`, `crew_skills.blk`, `warpoints.blk`, `modifications.blk`, `rank.blk`, plus all 179 `projectile_types/*.blk` presets and custom paths).
 - **Copy Vehicle Config & Single-Vehicle Share**: copy `wpcost` + `aces` edits to another vehicle with automatic unit/FM BLK path remapping, or export/import compact single-vehicle share JSON.
 
 ### Five Editor Tabs (From Simple to Raw)
