@@ -55,6 +55,25 @@ check('Manifest version matches PANEL_ASSET_VERSION and menu localization CSV ex
   assert.ok(menuCsv.includes('wto/vehicleEditor/ctxMenuTitle'), 'menu.csv.patch.csv missing ctxMenuTitle');
 });
 
+check('Manifest declares the infantry mods as load_after prerequisites and the README explains why', () => {
+  const modJsonc = fs.readFileSync(path.join(rootDir, 'mod.jsonc'), 'utf8');
+  // JSONC line comments only; no comment marker ever appears inside a string in this manifest.
+  const manifest = JSON.parse(modJsonc.replace(/^\s*\/\/.*$/gm, ''));
+  assert.deepEqual(manifest.load_after, ['jiabailisan.infantry', 'local.wto-infantry-techtree'],
+    'the infantry roster must load before this mod, or the AI redirect never sees it');
+  for (const id of manifest.load_after) {
+    // WT-Offline accepts any well-formed id here, installed or not: load_after is a hint.
+    assert.match(id, /^[a-z0-9][a-z0-9._-]{0,63}$/, 'load_after must hold WT-Offline mod ids: ' + id);
+    assert.notEqual(id, manifest.id, 'a mod cannot list itself in load_after');
+  }
+  const readme = fs.readFileSync(path.join(rootDir, 'README.md'), 'utf8');
+  assert.ok(readme.includes('步兵模组必须先于本模组加载'), 'zh README must state the infantry load order');
+  assert.ok(readme.includes('infantry mods must load before this mod'), 'en README must state the infantry load order');
+  for (const id of manifest.load_after) {
+    assert.ok(readme.includes(id), 'README must name ' + id);
+  }
+});
+
 // 2. Frontend asset split & JS syntax compilation
 const html = htmlMod.renderPanelHtml();
 const css = htmlMod.renderPanelCss();
@@ -795,6 +814,12 @@ check('Infantry per-unit gun isolation generates private gun/unit templates, kee
       [BULLET, block('', [['speed', real(975)]], [block('damage', [], [block('kinetic', [['demarrePenetrationK', real(0.345)]])])])],
       ['templates/inf/weapons.blk', block('', [], [block(GUN, [['gun__shotFreq', real(15.833)]])])],
       ['templates/inf/human_units.blk', block('', [], [block(UNIT_TPL, [['_use', str('base_equipped_soldier')]])])],
+      // Every stock gun carries the engine-derived hangar / in-world item sibling. Like all 47 real
+      // ones it reaches the gun through a shared base template and names it in item__weapTemplate.
+      ['templates/inf/modern_items.blk', block('', [], [block(GUN + '_item', [
+        ['_use', str('item_gun')], ['_use', str('m16a4')], ['item__weapTemplate', str(GUN)],
+        ['collres__res', str('m16a4_collision')],
+      ])])],
     ]);
     const inspector = {
       gameFolder: '/stub-game',
@@ -811,9 +836,13 @@ check('Infantry per-unit gun isolation generates private gun/unit templates, kee
       readStockPackBlkTree: (pack, p) => stockTrees.get(p) ?? undefined,
       readStockAcesBlkTree: (p) => stockTrees.get(p) ?? undefined,
       // Templates that exist in the stub pack: the stock unit template and the stock gun template.
-      findTemplateFile: (name) => (name === UNIT_TPL ? 'templates/inf/human_units.blk' : name === GUN ? 'templates/inf/weapons.blk' : undefined),
+      findTemplateFile: (name) => (name === UNIT_TPL ? 'templates/inf/human_units.blk'
+        : name === GUN ? 'templates/inf/weapons.blk'
+          : name === GUN + '_item' ? 'templates/inf/modern_items.blk' : undefined),
       findTemplateBlock: (name) => (name === UNIT_TPL ? { file: 'templates/inf/human_units.blk', block: stockTrees.get('templates/inf/human_units.blk').blocks[0] }
-        : name === GUN ? { file: 'templates/inf/weapons.blk', block: stockTrees.get('templates/inf/weapons.blk').blocks[0] } : undefined),
+        : name === GUN ? { file: 'templates/inf/weapons.blk', block: stockTrees.get('templates/inf/weapons.blk').blocks[0] }
+          : name === GUN + '_item' ? { file: 'templates/inf/modern_items.blk', block: stockTrees.get('templates/inf/modern_items.blk').blocks[0] }
+            : undefined),
       resolveInfantryWeapon: () => ({
         ok: true,
         unitBlkPath: UNIT_BLK,
@@ -861,9 +890,24 @@ check('Infantry per-unit gun isolation generates private gun/unit templates, kee
     const gunOp = weaponsPatch.ops.find((op) => op.op === 'addBlock' && op.name === 'm16a4_gun__ve_us_m16a4_standard');
     assert.ok(gunOp, 'the private gun template must be added');
     assert.equal(gunOp.path.length, 0, 'the private gun template must be a root block');
-    assert.deepEqual(gunOp.block.params.map((p) => p.name), ['_use', 'gun__shotFreq'], 'the private gun must inherit and override');
+    assert.deepEqual(gunOp.block.params.map((p) => p.name), ['_use', 'gun__shotFreq', 'item__template'],
+      'the private gun must inherit and override, then drop through its own item');
     assert.equal(gunOp.block.params[0].value.value, GUN, 'the private gun must _use the stock gun');
     assert.equal(gunOp.block.params[1].value.value, 22.5, 'the edited fire rate must be carried');
+
+    // The engine appends `_item` to a weapon template name for the hangar / world item, so the
+    // private gun needs that sibling or the hangar cannot create the display entity at all.
+    const itemOp = weaponsPatch.ops.find((op) => op.op === 'addBlock' && op.name === 'm16a4_gun__ve_us_m16a4_standard_item');
+    assert.ok(itemOp, 'the private gun must get its derived _item template');
+    const itemParams = itemOp.block.params.map((p) => [p.name, p.value.value]);
+    assert.deepEqual(itemParams.filter((p) => p[0] === '_use').map((p) => p[1]), ['item_gun', 'm16a4'],
+      'the item must keep its stock _use chain (the display model lives in the base template)');
+    assert.deepEqual(itemParams.find((p) => p[0] === 'collres__res'), ['collres__res', 'm16a4_collision'],
+      'the stock collision resource must be carried over');
+    assert.equal(itemParams.find((p) => p[0] === 'item__weapTemplate')[1], 'm16a4_gun__ve_us_m16a4_standard',
+      'picking the item up must hand back the private gun');
+    assert.equal(gunOp.block.params.find((p) => p.name === 'item__template').value.value, 'm16a4_gun__ve_us_m16a4_standard_item',
+      'a dropped private gun must spawn the private item');
     const shellsBlock = (gunOp.block.blocks || []).find((b) => b.name === 'gun__shells:array');
     assert.ok(shellsBlock, 'the private gun must redirect gun__shells to the private bullet');
     assert.ok(shellsBlock.params[0].value.value.includes('/wto_private/us_m16a4_standard/'), 'shells must point at wto_private');
@@ -896,7 +940,18 @@ check('Infantry per-unit gun isolation generates private gun/unit templates, kee
     assert.equal(statsNoPrivate.privateWeapons, 0, 'private weapon cloning is off, so no bullet clone may be written');
     assert.ok((statsNoPrivate.warnings || []).join(' ').includes('PRIVATE_WEAPONS_OFF'), 'the panel must be told that the damage edit cannot be isolated');
 
-    // Clearing the edit must remove every generated artifact again.
+    // A gun the stock pack gives no `_item` sibling (e.g. lewis_lmg_gun) must not get an invented
+    // one: without its `collres__res` the world item would spawn with no collision, so warn instead.
+    const noItemInspector = { ...inspector, findTemplateBlock: (name) => (name === GUN + '_item' ? undefined : inspector.findTemplateBlock(name)) };
+    const noItemDir = path.join(tmpRoot, 'mod-noitem');
+    fs.mkdirSync(path.join(noItemDir, 'client/packs'), { recursive: true });
+    const statsNoItem = indexMod.syncClientBlkPatches(noItemDir, storeWithGun, new Set(['us_m16a4_standard']), noItemInspector);
+    const noItemPatch = JSON.parse(fs.readFileSync(path.join(noItemDir, 'client/packs/aces.vromfs.bin/templates/inf/weapons.blk.patch.jsonc'), 'utf8'));
+    assert.equal(noItemPatch.ops.some((op) => op.name === 'm16a4_gun__ve_us_m16a4_standard_item'), false, 'no item may be invented without a stock one');
+    assert.equal(noItemPatch.ops.some((op) => op.name === 'm16a4_gun__ve_us_m16a4_standard'), true, 'the private gun itself must still be written');
+    assert.ok((statsNoItem.warnings || []).join(' ').includes('no stock'), 'the panel must be told the item variant is missing');
+
+    // Clearing the edit must remove every generated artifact again, item variant included.
     const clearedStore = { ...storeWithGun, vehicles: { us_m16a4_standard: { ...baseEntry } } };
     const stats2 = indexMod.syncClientBlkPatches(modDir, clearedStore, new Set(['us_m16a4_standard']), inspector);
     assert.equal(stats2.infantryGuns, 0);

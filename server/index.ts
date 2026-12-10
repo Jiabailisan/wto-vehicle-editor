@@ -2073,6 +2073,48 @@ export function syncClientBlkPatches(
       }
     }
 
+    // The engine derives a gun template's hangar / in-world item variant by appending `_item`
+    // (the client log shows it building `<gun>_item+hangar_weapon_placer+gun_camo_paintable`), and
+    // every stock infantry gun carries that sibling in templates/inf (modern_items.blk / guns.blk).
+    // A private gun without one makes the hangar fail to create the display entity, so mirror the
+    // stock item and repoint the field that names the gun.
+    //
+    // All 47 stock items reach the gun through a shared base template (`sig_xm5_gun_item` -> `sig_xm5`,
+    // which `sig_xm5_gun` also builds on) and name the gun only in `item__weapTemplate`, which is what
+    // a pickup reads, so that is the field to repoint rather than a `_use`.
+    const stockItemTemplate = resolved.gunTemplate + '_item';
+    const privateItemTemplate = privateGunTemplate + '_item';
+    const stockItem = SAFE_TEMPLATE_NAME_RE.test(privateItemTemplate)
+      ? inspector.findTemplateBlock(stockItemTemplate)
+      : undefined;
+    if (stockItem) {
+      const itemBlock: BlkBlock = {
+        name: '',
+        params: stockItem.block.params.map((param) => ({ name: param.name, value: param.value })),
+        blocks: stockItem.block.blocks.map((child) => ({ name: child.name, params: [...child.params], blocks: [...child.blocks] })),
+      };
+      // Picking a dropped gun up hands back `item__weapTemplate`; without this the private gun would
+      // come back as the stock one.
+      setParam(itemBlock, 'item__weapTemplate', { type: 'string', value: privateGunTemplate });
+      // A few stock items name themselves so that dropping the item keeps the same item.
+      const selfItem = itemBlock.params.find((param) => param.name === 'item__template'
+        && param.value.type === 'string' && String(param.value.value).trim() === stockItemTemplate);
+      if (selfItem) setParam(itemBlock, 'item__template', { type: 'string', value: privateItemTemplate });
+      pushExtraOp('templates/inf/weapons.blk', {
+        op: 'addBlock',
+        path: [],
+        name: privateItemTemplate,
+        block: blkBlockToBlueprint(itemBlock),
+      });
+      // Dropping the gun spawns `item__template`; point it at the private item so the whole chain
+      // (drop -> pick up) stays on the edited gun.
+      setParam(gunBlock, 'item__template', { type: 'string', value: privateItemTemplate });
+    } else if (SAFE_TEMPLATE_NAME_RE.test(privateItemTemplate)) {
+      // No stock item means the stock gun is just as unusable in the hangar; inventing one without
+      // its `collres__res` would spawn an item with no collision, so say so instead.
+      warnings.push(`infantry gun "${resolved.gunTemplate}" has no stock "${stockItemTemplate}", so "${privateItemTemplate}" was not generated for ${vehId}`);
+    }
+
     pushExtraOp('templates/inf/weapons.blk', {
       op: 'addBlock',
       path: [],

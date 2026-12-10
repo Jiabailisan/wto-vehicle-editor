@@ -16,5 +16,10 @@
     "en": "In-game visual vehicle parameter editor supporting common economy/BR, curated 4-domain physical & weapon parameters with live unit conversions, and full aces.vromfs.bin / wpcost.blk inspection with automatic incremental BLK patch generation."
   },
   "api_version": "0.1-experimental",
-  "game_versions": ["2.61.0.*"]
+  "game_versions": ["2.61.0.*"],
+  // Infantry mods must load BEFORE this one: this mod wraps BattleMatchmaker.enqueue to redirect AI
+  // bot-pool entries to untouched stock clones, and a mod loaded later wraps that same method on top,
+  // so its roster (customBots.humans) is added after the redirect and never seen. A missing id is
+  // only a hint, never an error: WT-Offline skips unknown ids in load_after.
+  "load_after": ["jiabailisan.infantry", "local.wto-infantry-techtree"]
 }
