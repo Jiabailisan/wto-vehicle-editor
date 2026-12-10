@@ -298,6 +298,12 @@ check('Server helpers: createBlocks, int64 bounds, color uint32 packing, and CSR
   for (const id of ['btnAcesRawMode', 'acesRawTextarea', 'btnWpRawMode', 'wpRawTextarea', 'btnGlobalPage', 'globalWorkspace', 'btnGRawMode', 'gRawTextarea', 'gSectionsContainer']) {
     assert.ok(htmlText.includes(`id="${id}"`), `Missing raw-mode/global element #${id} in web/panel.html`);
   }
+
+  // Suggested BLK path per unit class: infantry is a unit BLK under units/humans, not a flight model
+  assert.equal(indexMod.suggestAcesTargetBlk('us_m16a4_standard', 'exp_human'), 'gamedata/units/humans/us_m16a4_standard.blk');
+  assert.equal(indexMod.suggestAcesTargetBlk('jp_type_10', 'exp_tank'), 'gamedata/units/tankmodels/jp_type_10.blk');
+  assert.equal(indexMod.suggestAcesTargetBlk('jp_battleship_yamato', 'exp_ship'), 'gamedata/units/ships/jp_battleship_yamato.blk');
+  assert.equal(indexMod.suggestAcesTargetBlk('us_f_15j_kai', 'exp_aircraft'), 'gamedata/flightmodels/fm/us_f_15j_kai.blk');
 });
 
 // 3. i18n integrity, domain isolation & tone

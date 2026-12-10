@@ -1966,13 +1966,17 @@ function syncClientBlkPatches(
   };
 }
 
-function suggestAcesTargetBlk(id: string, unitClass: string): string {
+export function suggestAcesTargetBlk(id: string, unitClass: string): string {
   const cls = unitClass.toLowerCase();
   if (cls.includes('tank') || cls.includes('spaa') || cls.includes('wheeled') || cls.includes('heavy_tank') || cls.includes('light_tank')) {
     return `gamedata/units/tankmodels/${id.toLowerCase()}.blk`;
   }
   if (cls.includes('ship') || cls.includes('boat') || cls.includes('destroyer') || cls.includes('cruiser') || cls.includes('frigate') || cls.includes('gunboat') || cls.includes('torpedo')) {
     return `gamedata/units/ships/${id.toLowerCase()}.blk`;
+  }
+  // Infantry (`exp_human`) is a unit BLK under units/humans, not a flight model.
+  if (cls.includes('human') || cls.includes('soldier') || cls.includes('infantry')) {
+    return `gamedata/units/humans/${id.toLowerCase()}.blk`;
   }
   return `gamedata/flightmodels/fm/${id.toLowerCase()}.blk`;
 }
