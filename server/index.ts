@@ -241,7 +241,7 @@ interface StoredGlobalOverride {
 interface GlobalBlkCatalogItem {
   readonly pack: GlobalPackName;
   readonly path: string;
-  readonly category: 'damage_model' | 'world_physics' | 'global_economy' | 'projectile_types';
+  readonly category: 'damage_model' | 'world_physics' | 'global_economy' | 'projectile_types' | 'infantry_templates';
   readonly titleZh: string;
   readonly titleEn: string;
   readonly descZh: string;
@@ -282,6 +282,12 @@ const GLOBAL_BLK_CATALOG: readonly GlobalBlkCatalogItem[] = [
   { pack: 'char.vromfs.bin', path: 'config/pve_awards.blk', category: 'global_economy', titleZh: '守卫/PVE 奖励参数', titleEn: 'PVE Awards Config', descZh: 'PVE 守卫模式波次与结算银狮/研发奖励系数', descEn: 'PVE wave and completion reward multipliers' },
   { pack: 'char.vromfs.bin', path: 'config/bots.blk', category: 'global_economy', titleZh: 'AI 机器人全局配置', titleEn: 'Global AI Bot Config', descZh: 'AI 机器人难度、命名与通用行为配置', descEn: 'Global AI bot naming and behavior parameters' },
   { pack: 'char.vromfs.bin', path: 'config/game_settings.blk', category: 'global_economy', titleZh: '全局游戏杂项设置', titleEn: 'Global Game Settings', descZh: '全局客户端/匹配相关的杂项开关与参数', descEn: 'Miscellaneous global game settings and flags' },
+  // Category 4: Infantry ECS templates (aces.vromfs.bin). Infantry weapons are ECS templates, not
+  // `gamedata/weapons/*.blk` shells, and a unit BLK only carries handling numbers, so the gun itself
+  // is only reachable here. A per-unit private clone would need a duplicated ECS template name, which
+  // this mod does not do yet: these stay game-wide edits, clearly labelled as such.
+  { pack: 'aces.vromfs.bin', path: 'templates/inf/weapons.blk', category: 'infantry_templates', titleZh: '步兵枪械模板（伤害、射速、初速、后坐力）', titleEn: 'Infantry Gun Templates', descZh: '全部步兵枪械的 ECS 模板：伤害与穿深、射速、初速、后坐力与音效挂点。全局生效——玩家步兵与 AI 步兵共用同一模板，无法按单位隔离。', descEn: 'ECS templates of every infantry firearm: damage and penetration, fire rate, muzzle velocity, recoil. Game-wide: player and AI infantry share the same template, so edits cannot be isolated per unit.' },
+  { pack: 'aces.vromfs.bin', path: 'templates/inf/human_units.blk', category: 'infantry_templates', titleZh: '步兵单位模板（生命值、护甲、挂载武器）', titleEn: 'Infantry Unit Templates', descZh: '步兵 ECS 单位模板：基础生命值、护甲模板、主/副武器与手雷挂载。全局生效，AI 步兵与玩家步兵一同受影响。', descEn: 'Infantry ECS unit templates: base hit points, armor templates and primary/secondary/grenade mounts. Game-wide: AI infantry is affected together with the player.' },
 ];
 
 interface VehicleEditorProfile {

@@ -841,4 +841,24 @@ if (rgIdx >= 0 && process.argv[rgIdx + 1]) {
   });
 }
 
+// 5. Panel UI and global catalogue consistency
+check('Global BLK catalogue stays reachable from the panel categories and carries both languages', () => {
+  const indexSrc = fs.readFileSync(path.join(rootDir, 'server/index.ts'), 'utf8');
+  const start = indexSrc.indexOf('const GLOBAL_BLK_CATALOG');
+  const end = indexSrc.indexOf('\n];', start);
+  assert.ok(start > 0 && end > start, 'Could not locate GLOBAL_BLK_CATALOG');
+  const block = indexSrc.slice(start, end);
+  const categories = new Set([...block.matchAll(/category: '([a-z_]+)'/g)].map((m) => m[1]));
+  assert.ok(categories.has('infantry_templates'), 'infantry ECS templates must be offered for editing');
+  for (const category of categories) {
+    assert.ok(appJs.includes("'" + category + "'"), 'panel global page is missing category ' + category);
+  }
+  for (const entry of block.split(/\n  \{ pack:/).slice(1)) {
+    for (const field of ['titleZh', 'titleEn', 'descZh', 'descEn']) {
+      assert.ok(entry.includes(field + ':'), 'catalogue entry without ' + field);
+    }
+  }
+});
+
 console.log(`=== Done: ${passed} checks passed ===`);
+

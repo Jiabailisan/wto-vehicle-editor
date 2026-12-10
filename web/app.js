@@ -4803,6 +4803,7 @@ function renderGlobalFileList() {
     world_physics: lang === 'zh' ? '⚙ 载具物理与战场规则 (aces)' : '⚙ World Physics & Rules',
     global_economy: lang === 'zh' ? '💰 经济、乘员与研发 (char)' : '💰 Economy, Crew & Research',
     projectile_types: lang === 'zh' ? '🎯 弹种全局预设 (projectile_types)' : '🎯 Global Projectile Presets',
+    infantry_templates: lang === 'zh' ? '🎖 步兵模板 (templates/inf)' : '🎖 Infantry Templates',
   };
   const filtered = globalCatalogItems.filter((it) => {
     if (onlyMod && !it.modified) return false;
@@ -4823,7 +4824,7 @@ function renderGlobalFileList() {
     byCat.get(it.category).push(it);
   }
   let html = '';
-  for (const catKey of ['damage_model', 'world_physics', 'global_economy', 'projectile_types']) {
+  for (const catKey of ['damage_model', 'world_physics', 'global_economy', 'projectile_types', 'infantry_templates']) {
     const arr = byCat.get(catKey);
     if (!arr || arr.length === 0) continue;
     html += '<div style="padding:7px 8px 3px;font-size:11px;font-weight:700;color:var(--accent)">' + esc(catLabels[catKey] || catKey) + '</div>';
