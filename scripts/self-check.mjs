@@ -7,6 +7,7 @@
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -305,6 +306,142 @@ check('Server helpers: createBlocks, int64 bounds, color uint32 packing, and CSR
   assert.equal(indexMod.suggestAcesTargetBlk('jp_battleship_yamato', 'exp_ship'), 'gamedata/units/ships/jp_battleship_yamato.blk');
   assert.equal(indexMod.suggestAcesTargetBlk('us_f_15j_kai', 'exp_aircraft'), 'gamedata/flightmodels/fm/us_f_15j_kai.blk');
 });
+
+function walkFiles(root, dir = root, out = []) {
+  if (!fs.existsSync(dir)) return out;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) walkFiles(root, full, out);
+    else out.push(path.relative(root, full).replaceAll('\\', '/'));
+  }
+  return out.sort();
+}
+
+check('Pack patch sync: unreadable stock packs write and delete nothing, and say so', () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'wto-ve-nopack-'));
+  try {
+    const modDir = path.join(tmpRoot, 'mod');
+    const gameFolder = path.join(tmpRoot, 'game');
+    fs.mkdirSync(gameFolder, { recursive: true });
+    const acesRoot = path.join(modDir, 'client/packs/aces.vromfs.bin');
+    const charRoot = path.join(modDir, 'client/packs/char.vromfs.bin');
+    fs.mkdirSync(path.join(acesRoot, 'gamedata/units/tankmodels'), { recursive: true });
+    fs.mkdirSync(path.join(charRoot, 'config'), { recursive: true });
+    const previousClone = path.join(acesRoot, 'gamedata/units/tankmodels/jp_type_10__wto_ai.blk');
+    const previousPatch = path.join(acesRoot, 'gamedata/units/tankmodels/jp_type_10.blk.patch.jsonc');
+    const previousWpcost = path.join(charRoot, 'config/wpcost.blk.patch.jsonc');
+    fs.writeFileSync(previousClone, 'previous clone\n');
+    fs.writeFileSync(previousPatch, '{"ops":[]}\n');
+    fs.writeFileSync(previousWpcost, '{"ops":[]}\n');
+
+    const store = {
+      version: 1,
+      activeProfile: 'default',
+      profiles: { default: { name: 'default', updatedAt: '', vehicles: {}, globals: {} } },
+      settings: { privateWeapons: true, excludeModifiedFromAi: true },
+      vehicles: {
+        jp_type_10: {
+          wpcost: { value: 1234 },
+          wpcostRaw: [],
+          aces: [{ targetBlk: 'gamedata/units/tankmodels/jp_type_10.blk', ops: [{ path: [], name: 'mass', type: 'real', value: 55 }] }],
+        },
+      },
+      globals: {},
+      baselines: {},
+    };
+    const before = walkFiles(modDir);
+    const inspector = new inspMod.VehicleBlkInspector(gameFolder); // no packs inside: every check is "unknown"
+    assert.equal(inspector.isPackAvailable('aces.vromfs.bin'), false);
+    const stats = indexMod.syncClientBlkPatches(modDir, store, new Set(['jp_type_10']), inspector);
+    assert.equal(stats.skipped, true, 'sync must be skipped when the stock packs cannot be read');
+    assert.equal(stats.wpcostOps + stats.acesFiles + stats.privateWeapons + stats.aiClones, 0);
+    assert.ok(
+      (stats.warnings || []).some((w) => w.includes('aces.vromfs.bin') && w.includes('char.vromfs.bin')),
+      'the warning must name both unreadable packs',
+    );
+    assert.deepEqual(walkFiles(modDir), before, 'no file may be written or deleted');
+    assert.equal(fs.readFileSync(previousClone, 'utf8'), 'previous clone\n');
+    assert.equal(fs.readFileSync(previousPatch, 'utf8'), '{"ops":[]}\n');
+    assert.equal(fs.readFileSync(previousWpcost, 'utf8'), '{"ops":[]}\n');
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+check('Pack patch sync: a target absent from the readable stock packs gets no patch and no clone op', () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'wto-ve-missing-'));
+  try {
+    const modDir = path.join(tmpRoot, 'mod');
+    fs.mkdirSync(modDir, { recursive: true });
+    const store = {
+      version: 1,
+      activeProfile: 'default',
+      profiles: { default: { name: 'default', updatedAt: '', vehicles: {}, globals: {} } },
+      settings: { privateWeapons: true, excludeModifiedFromAi: true },
+      vehicles: {
+        ghost_unit: {
+          wpcost: { value: 999 },
+          wpcostRaw: [],
+          aces: [{ targetBlk: 'gamedata/units/tankmodels/ghost_unit.blk', ops: [{ path: [], name: 'mass', type: 'real', value: 1 }] }],
+        },
+      },
+      globals: { 'aces.vromfs.bin::gamedata/damage_model/ghost.blk': { pack: 'aces.vromfs.bin', path: 'gamedata/damage_model/ghost.blk', ops: [{ path: [], name: 'x', type: 'real', value: 1 }] } },
+      baselines: {},
+    };
+    // Readable packs that simply do not hold any of the edited targets (e.g. a vehicle another mod
+    // added, or one a game update removed). cloneBlock/setParam on them would fail the pack build.
+    const stubInspector = {
+      gameFolder: '/stub-game',
+      isPackAvailable: () => true,
+      hasAcesBlk: () => false,
+      hasPackBlk: () => false,
+      hasWpcostBlock: () => false,
+      hasUnittagsBlock: () => false,
+      readStockAcesBlkTree: () => undefined,
+      readStockPackBlkTree: () => undefined,
+      findVehicleAcesBlks: () => [],
+      findWeaponBlkRefPaths: () => [],
+      inspectWpcostVehicle: () => ({ ok: false }),
+    };
+    const stats = indexMod.syncClientBlkPatches(modDir, store, new Set(['ghost_unit']), stubInspector);
+    assert.equal(stats.aiClones, 0, 'a clone needs a stock unit BLK');
+    assert.equal(stats.acesFiles, 0, 'no aces patch may target a BLK the stock pack does not hold');
+    assert.equal(stats.wpcostOps, 0, 'no wpcost op may target a block the stock economy file does not hold');
+    assert.deepEqual(walkFiles(path.join(modDir, 'client/packs/aces.vromfs.bin')), [], 'no aces patch files at all');
+    const wpcostPatch = path.join(modDir, 'client/packs/char.vromfs.bin/config/wpcost.blk.patch.jsonc');
+    assert.deepEqual(JSON.parse(fs.readFileSync(wpcostPatch, 'utf8')).ops, [], 'the wpcost patch must stay empty');
+    const skippedWarning = (stats.warnings || []).find((w) => w.includes('do not exist in the stock packs'));
+    assert.ok(skippedWarning && skippedWarning.includes('ghost_unit'), 'the skipped target must be reported');
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+check('Pack patch plan commit is all-or-nothing: a failure restores the previous bytes', () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'wto-ve-rollback-'));
+  try {
+    const keepFile = path.join(tmpRoot, 'keep.patch.jsonc');
+    fs.writeFileSync(keepFile, 'old\n');
+    const createdFile = path.join(tmpRoot, 'created.blk');
+    const blockedParent = path.join(tmpRoot, 'blocked-as-file');
+    fs.writeFileSync(blockedParent, 'this is a file, not a directory\n');
+    const plan = {
+      writes: new Map([
+        [keepFile, 'new\n'],
+        [createdFile, 'brand new\n'],
+        [path.join(blockedParent, 'child.blk'), 'boom\n'],
+      ]),
+      deletes: new Set(),
+    };
+    assert.throws(() => indexMod.commitPatchWritePlan(plan), /rolled back/);
+    assert.equal(fs.readFileSync(keepFile, 'utf8'), 'old\n', 'the overwritten file must be restored');
+    assert.equal(fs.existsSync(createdFile), false, 'a file created by the failed commit must be removed');
+    assert.equal(fs.readFileSync(blockedParent, 'utf8'), 'this is a file, not a directory\n');
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
 
 // 3. i18n integrity, domain isolation & tone
 check('Professional tone & modular 8-domain i18n files: zero exclamation marks and slim neutral common.ts', () => {

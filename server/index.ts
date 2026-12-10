@@ -949,6 +949,68 @@ function collectFilesWithSuffixRecursive(rootDir: string, suffix: string): strin
   return results;
 }
 
+/** The complete output set of one client-pack sync: every write and every delete it decided on. */
+export interface PatchWritePlan {
+  readonly writes: Map<string, string | Uint8Array>;
+  readonly deletes: Set<string>;
+}
+
+function createPatchWritePlan(): PatchWritePlan {
+  return { writes: new Map(), deletes: new Set() };
+}
+
+function readPreviousContent(filePath: string): Buffer | undefined {
+  try {
+    return statSync(filePath).isFile() ? readFileSync(filePath) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function planContentEquals(before: Buffer, content: string | Uint8Array): boolean {
+  return typeof content === 'string'
+    ? Buffer.from(content, 'utf8').equals(before)
+    : Buffer.compare(before, content) === 0;
+}
+
+/**
+ * Apply a finished patch plan: writes first, then deletions. A failure part-way restores the
+ * previous bytes of every path this run already touched (and removes the files it created), so the
+ * pack folder never keeps a half-applied artifact set — the launcher then builds what it built last
+ * time instead of a mixture of old and new patch files.
+ */
+export function commitPatchWritePlan(plan: PatchWritePlan): void {
+  const touched: Array<{ path: string; before: Buffer | undefined }> = [];
+  try {
+    for (const [absPath, content] of plan.writes) {
+      if (plan.deletes.has(absPath)) continue;
+      const before = readPreviousContent(absPath);
+      if (before !== undefined && planContentEquals(before, content)) continue;
+      touched.push({ path: absPath, before });
+      writeFileAtomicIfChanged(absPath, content);
+    }
+    for (const absPath of plan.deletes) {
+      if (plan.writes.has(absPath)) continue;
+      const before = readPreviousContent(absPath);
+      if (before === undefined) continue;
+      touched.push({ path: absPath, before });
+      rmSync(absPath, { force: true });
+    }
+  } catch (error) {
+    for (const entry of touched.reverse()) {
+      try {
+        if (entry.before === undefined) rmSync(entry.path, { force: true });
+        else writeFileAtomicIfChanged(entry.path, entry.before);
+      } catch {
+        // Best effort: keep restoring the remaining paths
+      }
+    }
+    throw new Error(
+      `client pack patch write failed and was rolled back (${touched.length} path(s) restored): ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}
+
 function pruneEmptyDirs(dir: string, stopAt: string): void {
   if (!existsSync(dir)) return;
   for (const entry of readdirSync(dir)) {
@@ -1260,22 +1322,62 @@ function expandGenericOp(op: GenericBlkOpSpec, pathPrefix: readonly string[] = [
   return [{ op: 'setParam', path: fullPath, name: op.name, value: { type: op.type, value: op.value }, ...(op.createBlocks ? { createBlocks: true } : {}) }];
 }
 
-function syncClientBlkPatches(
+export interface PatchSyncStats {
+  readonly wpcostOps: number;
+  readonly acesFiles: number;
+  readonly privateWeapons: number;
+  readonly aiClones: number;
+  /** True when nothing was written because a stock pack could not be read. */
+  readonly skipped?: boolean;
+  /** Diagnostics to log and surface in the panel (unreadable packs, targets absent from stock). */
+  readonly warnings?: readonly string[];
+}
+
+export function syncClientBlkPatches(
   modDir: string,
   store: VehicleEditorStore,
   validVehicleIds: ReadonlySet<string>,
   inspector: VehicleBlkInspector,
   weaponLangMap?: Map<string, WeaponLangEntry>,
   unitLangMap?: ReadonlyMap<string, UnitLangEntry>,
-): { readonly wpcostOps: number; readonly acesFiles: number; readonly privateWeapons: number; readonly aiClones: number } {
+): PatchSyncStats {
+  // Every existence check below answers `undefined` when a pack cannot be opened, and `undefined`
+  // must never be treated as "the target is fine": a patch written for a target the stock pack does
+  // not hold makes pack-overlay throw, and the launcher fails the whole client pack build. Without a
+  // readable stock pack the edits cannot be validated at all, so keep the previous artifacts.
+  const acesReadable = inspector.isPackAvailable('aces.vromfs.bin');
+  const charReadable = inspector.isPackAvailable('char.vromfs.bin');
+  const warnings: string[] = [];
+  const skippedTargets = new Set<string>();
+  if (!acesReadable || !charReadable) {
+    const missing = [!acesReadable ? 'aces.vromfs.bin' : '', !charReadable ? 'char.vromfs.bin' : '']
+      .filter((name) => name.length > 0)
+      .join(' + ');
+    warnings.push(
+      `client pack patch sync skipped: cannot read ${missing} in "${inspector.gameFolder}" (neither wtoffline/stock/<pack> nor <gameFolder>/<pack> opens)`,
+      'client/packs was left untouched, so the artifacts of the last successful sync stay in effect',
+    );
+    return { wpcostOps: 0, acesFiles: 0, privateWeapons: 0, aiClones: 0, skipped: true, warnings };
+  }
+
   // 1. char.vromfs.bin/config/wpcost.blk.patch.jsonc (written after aces scan so swapped gun belts can be injected)
   const wpcostOps: SerializedBlkOp[] = [];
   const sortedIds = Object.keys(store.vehicles).sort();
+  const plan = createPatchWritePlan();
 
   for (const vehId of sortedIds) {
     if (validVehicleIds.size > 0 && !validVehicleIds.has(vehId)) continue;
     const entry = store.vehicles[vehId];
     if (!entry) continue;
+    const hasWpcostEdits = (typeof entry.wpcostRawText === 'string' && entry.wpcostRawText.length > 0)
+      || Object.keys(entry.wpcost).length > 0
+      || entry.wpcostRaw.length > 0;
+    // setParam/removeBlock against a block the stock economy file does not hold throws inside
+    // pack-overlay and fails the whole client pack build, so a target absent from stock gets no patch.
+    if (hasWpcostEdits && inspector.hasWpcostBlock(vehId) === false) {
+      skippedTargets.add(`config/wpcost.blk:${vehId}`);
+      continue;
+    }
     if (typeof entry.wpcostRawText === 'string' && entry.wpcostRawText.length > 0) {
       try {
         const parsed = parseBlkText(entry.wpcostRawText);
@@ -1482,9 +1584,9 @@ function syncClientBlkPatches(
           desiredPrivateRelPaths.add(`${safeVeh}/${relAfterWeapons}`.toLowerCase());
           const absPrivatePath = join(acesRoot, ...privateBlkDiskRel.split('/'));
           if (rawWeaponText && patch.ops.length === 0) {
-            writeFileAtomicIfChanged(absPrivatePath, rawWeaponText);
+            plan.writes.set(absPrivatePath, rawWeaponText);
           } else {
-            writeFileAtomicIfChanged(absPrivatePath, encodeBlk(stockTree));
+            plan.writes.set(absPrivatePath, encodeBlk(stockTree));
           }
           if (rawWeaponText) {
             privatelyHandledRawWeapons.add(`${vehId}::${targetLower}`);
@@ -1571,9 +1673,9 @@ function syncClientBlkPatches(
           desiredPrivateRelPaths.add(`${safeVeh}/${relAfterWeapons}`.toLowerCase());
           const absPrivateContainerPath = join(acesRoot, ...privateContainerDiskRel.split('/'));
           if (rawContainerText && explicitOps.length === 0 && childRedirs.length === 0) {
-            writeFileAtomicIfChanged(absPrivateContainerPath, rawContainerText);
+            plan.writes.set(absPrivateContainerPath, rawContainerText);
           } else {
-            writeFileAtomicIfChanged(absPrivateContainerPath, encodeBlk(cTree));
+            plan.writes.set(absPrivateContainerPath, encodeBlk(cTree));
           }
           if (rawContainerText) {
             privatelyHandledRawWeapons.add(`${vehId}::${cLower}`);
@@ -1717,7 +1819,7 @@ function syncClientBlkPatches(
         if (fmTree) {
           const aiFmRel = `gamedata/flightmodels/fm/${aiIdLow}.blk`;
           desiredAiCloneRelPaths.add(aiFmRel);
-          writeFileAtomicIfChanged(join(acesRoot, ...aiFmRel.split('/')), encodeBlk(fmTree));
+          plan.writes.set(join(acesRoot, ...aiFmRel.split('/')), encodeBlk(fmTree));
           setParam(unitTree, fmParam ? fmParam.name : 'fmFile', { type: 'string', value: `fm/${aiIdLow}.blk` });
         }
       }
@@ -1736,7 +1838,7 @@ function syncClientBlkPatches(
             if (!refTree) continue;
             const aiRefRel = `${outSubDir}/${aiIdLow}_${basename(refNorm)}`;
             desiredAiCloneRelPaths.add(aiRefRel);
-            writeFileAtomicIfChanged(join(acesRoot, ...aiRefRel.split('/')), encodeBlk(refTree));
+            plan.writes.set(join(acesRoot, ...aiRefRel.split('/')), encodeBlk(refTree));
             blkP.value = { type: 'string', value: aiRefRel };
           }
         }
@@ -1747,14 +1849,19 @@ function syncClientBlkPatches(
       const unitDir = stockUnitBlk.slice(0, stockUnitBlk.lastIndexOf('/'));
       const aiUnitRel = `${unitDir}/${aiIdLow}.blk`;
       desiredAiCloneRelPaths.add(aiUnitRel);
-      writeFileAtomicIfChanged(join(acesRoot, ...aiUnitRel.split('/')), encodeBlk(unitTree));
+      plan.writes.set(join(acesRoot, ...aiUnitRel.split('/')), encodeBlk(unitTree));
       aiClonedVehicleIds.push(vehId);
     }
   }
 
   // Prepend stock wpcost cloneBlock ops BEFORE player wpcost edits so AI clones inherit untouched stock wpcost!
   const aiWpcostCloneOps: SerializedBlkOp[] = aiClonedVehicleIds
-    .filter((vehId) => inspector.hasWpcostBlock(vehId) !== false)
+    .filter((vehId) => {
+      // cloneBlock from a missing source block throws in pack-overlay: no block, no clone op.
+      if (inspector.hasWpcostBlock(vehId) === true) return true;
+      skippedTargets.add(`config/wpcost.blk:${vehId}`);
+      return false;
+    })
     .map((vehId) => ({
       op: 'cloneBlock',
       from: [vehId],
@@ -1763,11 +1870,15 @@ function syncClientBlkPatches(
       replaceExisting: true,
     }));
   const finalWpcostOps: SerializedBlkOp[] = [...aiWpcostCloneOps, ...wpcostOps];
-  writeFileAtomicIfChanged(wpcostPatchPath, `${JSON.stringify({ ops: finalWpcostOps }, null, 2)}\n`);
+  plan.writes.set(wpcostPatchPath, `${JSON.stringify({ ops: finalWpcostOps }, null, 2)}\n`);
 
   // Write unittags.blk.patch.jsonc for AI stock clones (never touch shop.blk!)
   const aiUnittagsCloneOps: SerializedBlkOp[] = aiClonedVehicleIds
-    .filter((vehId) => inspector.hasUnittagsBlock(vehId) !== false)
+    .filter((vehId) => {
+      if (inspector.hasUnittagsBlock(vehId) === true) return true;
+      skippedTargets.add(`config/unittags.blk:${vehId}`);
+      return false;
+    })
     .map((vehId) => ({
       op: 'cloneBlock',
       from: [vehId],
@@ -1777,9 +1888,9 @@ function syncClientBlkPatches(
     }));
   const unittagsPatchPath = join(modDir, 'client', 'packs', 'char.vromfs.bin', 'config', 'unittags.blk.patch.jsonc');
   if (aiUnittagsCloneOps.length > 0) {
-    writeFileAtomicIfChanged(unittagsPatchPath, `${JSON.stringify({ ops: aiUnittagsCloneOps }, null, 2)}\n`);
+    plan.writes.set(unittagsPatchPath, `${JSON.stringify({ ops: aiUnittagsCloneOps }, null, 2)}\n`);
   } else if (existsSync(unittagsPatchPath)) {
-    try { rmSync(unittagsPatchPath, { force: true }); } catch { /* ignore */ }
+    plan.deletes.add(unittagsPatchPath);
   }
 
   // Write lang/units.csv.patch.csv so AI clones display original localized names in killfeed/scoreboard
@@ -1801,9 +1912,9 @@ function syncClientBlkPatches(
         ].join(';'));
       }
     }
-    writeFileAtomicIfChanged(unitsCsvPatchPath, `${csvLines.join('\n')}\n`);
+    plan.writes.set(unitsCsvPatchPath, `${csvLines.join('\n')}\n`);
   } else if (existsSync(unitsCsvPatchPath)) {
-    try { rmSync(unitsCsvPatchPath, { force: true }); } catch { /* ignore */ }
+    plan.deletes.add(unitsCsvPatchPath);
   }
 
   // Collect verbatim raw BLK overrides (written as unformatted .blk files; takes precedence over .patch.jsonc for same target)
@@ -1814,7 +1925,10 @@ function syncClientBlkPatches(
       if (typeof rawText !== 'string' || rawText.length === 0) continue;
       const key = rawPath.replaceAll('\\', '/').toLowerCase();
       if (privatelyHandledRawWeapons.has(`${vehId}::${key}`)) continue;
-      if (inspector.hasAcesBlk(key) === false) continue;
+      if (inspector.hasAcesBlk(key) === false) {
+        skippedTargets.add(key);
+        continue;
+      }
       rawBlkTextsByTarget.set(key, rawText);
     }
   }
@@ -1822,7 +1936,10 @@ function syncClientBlkPatches(
   for (const gEntry of Object.values(store.globals ?? {})) {
     if (gEntry.pack !== 'aces.vromfs.bin') continue;
     const key = gEntry.path.toLowerCase();
-    if (inspector.hasPackBlk('aces.vromfs.bin', key) === false) continue;
+    if (inspector.hasPackBlk('aces.vromfs.bin', key) === false) {
+      skippedTargets.add(key);
+      continue;
+    }
     if (typeof gEntry.rawText === 'string' && gEntry.rawText.length > 0) {
       rawBlkTextsByTarget.set(key, gEntry.rawText);
     }
@@ -1833,13 +1950,16 @@ function syncClientBlkPatches(
   for (const [targetBlk, rawText] of rawBlkTextsByTarget) {
     desiredRawBlkRelPaths.add(targetBlk);
     const absPath = join(acesRoot, ...targetBlk.split('/'));
-    writeFileAtomicIfChanged(absPath, rawText);
+    plan.writes.set(absPath, rawText);
   }
 
   const desiredRelPaths = new Set<string>();
   for (const [targetBlk, opMap] of genericOpsByTarget) {
     // Guard against missing target BLKs in aces.vromfs.bin so launcher pack build never throws
-    if (inspector.hasAcesBlk(targetBlk) === false) continue;
+    if (inspector.hasAcesBlk(targetBlk) === false) {
+      skippedTargets.add(targetBlk);
+      continue;
+    }
     const rawOverrideText = rawBlkTextsByTarget.get(targetBlk.toLowerCase());
     let baseTree = inspector.readStockAcesBlkTree(targetBlk);
     if (rawOverrideText) {
@@ -1854,19 +1974,14 @@ function syncClientBlkPatches(
     const relPatchPath = `${targetBlk}.patch.jsonc`;
     desiredRelPaths.add(relPatchPath.toLowerCase());
     const absPath = join(acesRoot, ...relPatchPath.split('/'));
-    writeFileAtomicIfChanged(absPath, `${JSON.stringify({ ops }, null, 2)}\n`);
+    plan.writes.set(absPath, `${JSON.stringify({ ops }, null, 2)}\n`);
   }
 
   // Clean up orphan .patch.jsonc files (case-insensitive for Windows NTFS)
   const existingAcesPatches = collectPatchFilesRecursive(acesRoot);
   for (const relPath of existingAcesPatches) {
     if (!desiredRelPaths.has(relPath.toLowerCase())) {
-      const absPath = join(acesRoot, ...relPath.split('/'));
-      try {
-        rmSync(absPath, { force: true });
-      } catch {
-        // Ignore cleanup failure
-      }
+      plan.deletes.add(join(acesRoot, ...relPath.split('/')));
     }
   }
 
@@ -1874,12 +1989,7 @@ function syncClientBlkPatches(
   const existingPrivateBlks = collectFilesWithSuffixRecursive(privateWeaponsRoot, '.blk');
   for (const relPath of existingPrivateBlks) {
     if (!desiredPrivateRelPaths.has(relPath.toLowerCase())) {
-      const absPath = join(privateWeaponsRoot, ...relPath.split('/'));
-      try {
-        rmSync(absPath, { force: true });
-      } catch {
-        // Ignore cleanup failure
-      }
+      plan.deletes.add(join(privateWeaponsRoot, ...relPath.split('/')));
     }
   }
   // Clean up orphan AI stock clone & raw-edited .blk files outside wto_private/
@@ -1888,12 +1998,7 @@ function syncClientBlkPatches(
     const low = relPath.toLowerCase();
     if (low.startsWith('gamedata/weapons/wto_private/')) continue;
     if (desiredAiCloneRelPaths.has(low) || desiredRawBlkRelPaths.has(low)) continue;
-    const absPath = join(acesRoot, ...relPath.split('/'));
-    try {
-      rmSync(absPath, { force: true });
-    } catch {
-      // Ignore cleanup failure
-    }
+    plan.deletes.add(join(acesRoot, ...relPath.split('/')));
   }
   // 4. Global char.vromfs.bin overrides (verbatim .blk and/or .patch.jsonc, strictly preserving wpcost/unittags)
   const charRoot = join(modDir, 'client', 'packs', 'char.vromfs.bin');
@@ -1905,11 +2010,14 @@ function syncClientBlkPatches(
   for (const gEntry of Object.values(store.globals ?? {})) {
     if (gEntry.pack !== 'char.vromfs.bin') continue;
     const key = gEntry.path.toLowerCase();
-    if (inspector.hasPackBlk('char.vromfs.bin', key) === false) continue;
+    if (inspector.hasPackBlk('char.vromfs.bin', key) === false) {
+      skippedTargets.add(`char.vromfs.bin:${key}`);
+      continue;
+    }
     let touched = false;
     if (typeof gEntry.rawText === 'string' && gEntry.rawText.length > 0) {
       desiredCharRawBlks.add(key);
-      writeFileAtomicIfChanged(join(charRoot, ...key.split('/')), gEntry.rawText);
+      plan.writes.set(join(charRoot, ...key.split('/')), gEntry.rawText);
       touched = true;
     }
     if (gEntry.ops.length > 0) {
@@ -1921,7 +2029,7 @@ function syncClientBlkPatches(
       if (ops.length > 0) {
         const relPatch = `${key}.patch.jsonc`;
         desiredCharPatches.add(relPatch);
-        writeFileAtomicIfChanged(join(charRoot, ...relPatch.split('/')), `${JSON.stringify({ ops }, null, 2)}\n`);
+        plan.writes.set(join(charRoot, ...relPatch.split('/')), `${JSON.stringify({ ops }, null, 2)}\n`);
         touched = true;
       }
     }
@@ -1929,24 +2037,34 @@ function syncClientBlkPatches(
   }
   for (const relPath of collectPatchFilesRecursive(charRoot)) {
     if (!desiredCharPatches.has(relPath.toLowerCase())) {
-      try { rmSync(join(charRoot, ...relPath.split('/')), { force: true }); } catch { /* ignore */ }
+      plan.deletes.add(join(charRoot, ...relPath.split('/')));
     }
   }
   for (const relPath of collectFilesWithSuffixRecursive(charRoot, '.blk')) {
     if (!desiredCharRawBlks.has(relPath.toLowerCase())) {
-      try { rmSync(join(charRoot, ...relPath.split('/')), { force: true }); } catch { /* ignore */ }
+      plan.deletes.add(join(charRoot, ...relPath.split('/')));
     }
   }
-  pruneEmptyDirs(charRoot, charRoot);
 
+  // Nothing has touched the disk until here: one bad op can no longer leave a half-synced pack.
+  commitPatchWritePlan(plan);
+  pruneEmptyDirs(charRoot, charRoot);
   pruneEmptyDirs(privateWeaponsRoot, acesRoot);
   pruneEmptyDirs(acesRoot, acesRoot);
+
+  if (skippedTargets.size > 0) {
+    const listed = [...skippedTargets];
+    warnings.push(
+      `${listed.length} edited target(s) do not exist in the stock packs and were skipped: ${listed.slice(0, 6).join(', ')}${listed.length > 6 ? ', ...' : ''}`,
+    );
+  }
 
   return {
     wpcostOps: finalWpcostOps.length,
     acesFiles: desiredRelPaths.size + desiredRawBlkRelPaths.size + globalCharFiles,
     privateWeapons: desiredPrivateRelPaths.size,
     aiClones: aiClonedVehicleIds.length,
+    ...(warnings.length > 0 ? { warnings } : {}),
   };
 }
 

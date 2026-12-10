@@ -150,23 +150,49 @@ export class VehicleBlkInspector {
   #sensorCatalogCache: ReadonlyArray<{ readonly path: string; readonly name: string; readonly category: string }> | undefined;
   readonly #vehicleBlksCache = new Map<string, readonly string[]>();
   readonly #acesInspectCache = new Map<string, InspectedBlkResult>();
+  /** Last failed open attempt per pack, used to throttle retries after the install is repaired. */
+  readonly #packRetryAt = new Map<'aces.vromfs.bin' | 'char.vromfs.bin', number>();
   static readonly #MAX_INSPECT_CACHE = 256;
+  static readonly #PACK_RETRY_INTERVAL_MS = 10_000;
 
   constructor(gameFolder: string) {
     this.#gameFolder = gameFolder;
+  }
+
+  /** The game folder this inspector reads the packs from (quoted in warning messages). */
+  get gameFolder(): string {
+    return this.#gameFolder;
   }
 
   #getPack(packName: 'aces.vromfs.bin' | 'char.vromfs.bin'): OpenedPack | undefined {
     if (packName === 'aces.vromfs.bin') {
       if (this.#acesPack === undefined) {
         this.#acesPack = openPackFromDisk(this.#gameFolder, 'aces.vromfs.bin') ?? null;
+        if (this.#acesPack === null) this.#packRetryAt.set(packName, Date.now());
       }
       return this.#acesPack ?? undefined;
     }
     if (this.#charPack === undefined) {
       this.#charPack = openPackFromDisk(this.#gameFolder, 'char.vromfs.bin') ?? null;
+      if (this.#charPack === null) this.#packRetryAt.set(packName, Date.now());
     }
     return this.#charPack ?? undefined;
+  }
+
+  /**
+   * Whether `packName` can be opened right now. Every stock-existence check answers `undefined`
+   * when the pack is unavailable, which callers must treat as "unknown", never as "missing".
+   *
+   * A pack that failed to open before is retried (at most once every 10s), so a launcher run that
+   * restores `wtoffline/stock/` heals a server that is already running.
+   */
+  isPackAvailable(packName: 'aces.vromfs.bin' | 'char.vromfs.bin'): boolean {
+    if (this.#getPack(packName) !== undefined) return true;
+    const lastAttempt = this.#packRetryAt.get(packName) ?? 0;
+    if (Date.now() - lastAttempt < VehicleBlkInspector.#PACK_RETRY_INTERVAL_MS) return false;
+    if (packName === 'aces.vromfs.bin') this.#acesPack = undefined;
+    else this.#charPack = undefined;
+    return this.#getPack(packName) !== undefined;
   }
 
   #readBlkFromPack(pack: OpenedPack, blkPath: string): BlkBlock | undefined {
