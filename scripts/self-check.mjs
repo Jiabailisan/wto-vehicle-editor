@@ -717,6 +717,162 @@ check('Quick Tuning edge cases: mobility clamp, naval array triggers, waterCard 
   assert.equal(pCh.value, 0.0208, `AESA period should be 0.0208, got ${pCh.value}`);
 });
 
+
+// 2d. Per-unit infantry weapon isolation (no real packs needed: the whole chain is stubbed)
+check('Infantry per-unit gun isolation generates private gun/unit templates, keeps AI on stock, and cleans up', () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'wto-ve-infgun-'));
+  try {
+    const modDir = path.join(tmpRoot, 'mod');
+    fs.mkdirSync(path.join(modDir, 'client/packs'), { recursive: true });
+
+    const block = (name, params = [], blocks = []) => ({ name, params: params.map(([n, v]) => ({ name: n, value: v })), blocks });
+    const str = (value) => ({ type: 'string', value });
+    const real = (value) => ({ type: 'real', value });
+    const UNIT_BLK = 'gamedata/units/humans/us_m16a4_standard.blk';
+    const GUN = 'm16a4_gun';
+    const UNIT_TPL = 'us_m16a4_standard_unit';
+    const BULLET = 'gamedata/weapons/human_weapons/bullets/5.56x45_m193_fmj.blk';
+
+    const stockTrees = new Map([
+      [UNIT_BLK, block('', [['ecsTemplate', str('squad_spawner+' + UNIT_TPL)], ['subclass', str('human')]])],
+      [BULLET, block('', [['speed', real(975)]], [block('damage', [], [block('kinetic', [['demarrePenetrationK', real(0.345)]])])])],
+      ['templates/inf/weapons.blk', block('', [], [block(GUN, [['gun__shotFreq', real(15.833)]])])],
+      ['templates/inf/human_units.blk', block('', [], [block(UNIT_TPL, [['_use', str('base_equipped_soldier')]])])],
+    ]);
+    const inspector = {
+      gameFolder: '/stub-game',
+      isPackAvailable: () => true,
+      // Only the three files the fixture declares exist, exactly like a real pack: a wrong candidate
+      // path (e.g. units/tankmodels/<infantryId>.blk) must not silently resolve.
+      hasAcesBlk: (p) => stockTrees.has(p),
+      hasPackBlk: (pack, p) => stockTrees.has(p),
+      hasWpcostBlock: () => true,
+      hasUnittagsBlock: () => true,
+      findVehicleAcesBlks: () => [UNIT_BLK],
+      findWeaponBlkRefPaths: () => [],
+      inspectWpcostVehicle: () => ({ ok: true, params: [] }),
+      readStockPackBlkTree: (pack, p) => stockTrees.get(p) ?? undefined,
+      readStockAcesBlkTree: (p) => stockTrees.get(p) ?? undefined,
+      // Templates that exist in the stub pack: the stock unit template and the stock gun template.
+      findTemplateFile: (name) => (name === UNIT_TPL ? 'templates/inf/human_units.blk' : name === GUN ? 'templates/inf/weapons.blk' : undefined),
+      findTemplateBlock: (name) => (name === UNIT_TPL ? { file: 'templates/inf/human_units.blk', block: stockTrees.get('templates/inf/human_units.blk').blocks[0] }
+        : name === GUN ? { file: 'templates/inf/weapons.blk', block: stockTrees.get('templates/inf/weapons.blk').blocks[0] } : undefined),
+      resolveInfantryWeapon: () => ({
+        ok: true,
+        unitBlkPath: UNIT_BLK,
+        ecsTemplate: 'squad_spawner+' + UNIT_TPL,
+        ecsTemplateCount: 2,
+        unitTemplate: UNIT_TPL,
+        unitTemplateFile: 'templates/inf/human_units.blk',
+        weaponSlots: { primary: GUN, secondary: '', tertiary: '', melee: 'knife_weapon', grenade: 'grenade_thrower' },
+        gunTemplate: GUN,
+        gunTemplateFile: 'templates/inf/weapons.blk',
+        shells: [BULLET],
+        bulletBlk: BULLET,
+        unresolvedTemplates: [],
+      }),
+    };
+
+    const baseEntry = { wpcost: {}, wpcostRaw: [], aces: [] };
+    const storeWithGun = {
+      version: 1,
+      activeProfile: 'default',
+      profiles: { default: { name: 'default', updatedAt: '', vehicles: {}, globals: {} } },
+      settings: { privateWeapons: true, excludeModifiedFromAi: true },
+      vehicles: {
+        us_m16a4_standard: {
+          ...baseEntry,
+          infantryGun: {
+            unitTemplate: UNIT_TPL,
+            gunTemplate: GUN,
+            gunOps: [{ path: [], name: 'gun__shotFreq', type: 'real', value: 22.5 }],
+            bulletBlk: BULLET,
+            bulletOps: [{ path: [], name: 'speed', type: 'real', value: 1100 }],
+          },
+        },
+      },
+      globals: {},
+      baselines: {},
+    };
+    const stats = indexMod.syncClientBlkPatches(modDir, storeWithGun, new Set(['us_m16a4_standard']), inspector);
+    assert.equal(stats.infantryGuns, 1, 'one infantry unit must be isolated');
+    const acesRoot = path.join(modDir, 'client', 'packs', 'aces.vromfs.bin');
+    const weaponsPatch = JSON.parse(fs.readFileSync(path.join(acesRoot, 'templates/inf/weapons.blk.patch.jsonc'), 'utf8'));
+    const unitTplPatch = JSON.parse(fs.readFileSync(path.join(acesRoot, 'templates/inf/human_units.blk.patch.jsonc'), 'utf8'));
+    const unitBlkPatch = JSON.parse(fs.readFileSync(path.join(acesRoot, 'gamedata/units/humans/us_m16a4_standard.blk.patch.jsonc'), 'utf8'));
+
+    const gunOp = weaponsPatch.ops.find((op) => op.op === 'addBlock' && op.name === 'm16a4_gun__ve_us_m16a4_standard');
+    assert.ok(gunOp, 'the private gun template must be added');
+    assert.equal(gunOp.path.length, 0, 'the private gun template must be a root block');
+    assert.deepEqual(gunOp.block.params.map((p) => p.name), ['_use', 'gun__shotFreq'], 'the private gun must inherit and override');
+    assert.equal(gunOp.block.params[0].value.value, GUN, 'the private gun must _use the stock gun');
+    assert.equal(gunOp.block.params[1].value.value, 22.5, 'the edited fire rate must be carried');
+    const shellsBlock = (gunOp.block.blocks || []).find((b) => b.name === 'gun__shells:array');
+    assert.ok(shellsBlock, 'the private gun must redirect gun__shells to the private bullet');
+    assert.ok(shellsBlock.params[0].value.value.includes('/wto_private/us_m16a4_standard/'), 'shells must point at wto_private');
+
+    const playerUnitOp = unitTplPatch.ops.find((op) => op.name === 'us_m16a4_standard_ve_unit');
+    assert.ok(playerUnitOp, 'the private unit template must be added');
+    const playerUnitParams = playerUnitOp.block.params.map((p) => [p.name, p.value.value]);
+    assert.deepEqual(playerUnitParams.find((p) => p[0] === '_use'), ['_use', UNIT_TPL], 'the private unit must _use the stock unit template');
+    assert.deepEqual(playerUnitParams.find((p) => p[0] === 'unit_crew__template'), ['unit_crew__template', 'us_m16a4_standard_ve_unit'], 'squad members must use the private template too');
+    const slots = playerUnitOp.block.blocks[0];
+    assert.equal(slots.name, 'human_weap__weapTemplates:object');
+    const slotMap = Object.fromEntries(slots.params.map((p) => [p.name, p.value.value]));
+    assert.equal(slotMap.primary, 'm16a4_gun__ve_us_m16a4_standard', 'primary slot must be the private gun');
+    assert.equal(slotMap.melee, 'knife_weapon', 'other slots must be preserved');
+    assert.equal(slotMap.grenade, 'grenade_thrower', 'other slots must be preserved');
+
+    assert.ok(unitBlkPatch.ops.some((op) => op.name === 'ecsTemplate' && op.value.value === 'squad_spawner+us_m16a4_standard_ve_unit'), 'the unit BLK must point at the private unit template');
+
+    const clonePath = path.join(acesRoot, 'gamedata/units/humans/us_m16a4_standard__wto_ai.blk');
+    assert.ok(fs.existsSync(clonePath), 'the AI clone must be generated');
+    const aiUnitOp = unitTplPatch.ops.find((op) => op.name === 'us_m16a4_standard__wto_ai_unit');
+    assert.ok(aiUnitOp, 'the AI clone needs its own unit template');
+    assert.equal(aiUnitOp.block.params.find((p) => p.name === '_use').value.value, UNIT_TPL, 'the AI template must inherit the stock unit template');
+    assert.ok(fs.existsSync(path.join(acesRoot, 'gamedata/weapons/wto_private/us_m16a4_standard/human_weapons/bullets/5.56x45_m193_fmj.blk')), 'the private bullet clone must be written');
+
+    // Same data with the switch off: no per-unit bullet clone, but the gun template still isolates.
+    const noPrivate = { ...inspector };
+    const statsNoPrivate = indexMod.syncClientBlkPatches(modDir, { ...storeWithGun, settings: { privateWeapons: false, excludeModifiedFromAi: true } }, new Set(['us_m16a4_standard']), noPrivate);
+    assert.equal(statsNoPrivate.infantryGuns, 1);
+    assert.equal(statsNoPrivate.privateWeapons, 0, 'private weapon cloning is off, so no bullet clone may be written');
+    assert.ok((statsNoPrivate.warnings || []).join(' ').includes('PRIVATE_WEAPONS_OFF'), 'the panel must be told that the damage edit cannot be isolated');
+
+    // Clearing the edit must remove every generated artifact again.
+    const clearedStore = { ...storeWithGun, vehicles: { us_m16a4_standard: { ...baseEntry } } };
+    const stats2 = indexMod.syncClientBlkPatches(modDir, clearedStore, new Set(['us_m16a4_standard']), inspector);
+    assert.equal(stats2.infantryGuns, 0);
+    assert.equal(fs.existsSync(path.join(acesRoot, 'templates/inf/human_units.blk.patch.jsonc')), false, 'the unit template patch must be deleted');
+    assert.equal(fs.existsSync(path.join(acesRoot, 'templates/inf/weapons.blk.patch.jsonc')), false, 'the gun template patch must be deleted');
+    assert.equal(fs.existsSync(path.join(acesRoot, 'gamedata/weapons/wto_private')), false, 'the private bullet must be deleted');
+    assert.equal(fs.existsSync(clonePath), false, 'the AI clone must be dropped with the last edit');
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+check('Infantry gun edit validation refuses nested gun ops, unknown templates and stale chains', () => {
+  const ok = indexMod.sanitizeInfantryGunEdit({
+    unitTemplate: 'us_m16a4_standard_unit',
+    gunTemplate: 'm16a4_gun',
+    gunOps: [
+      { path: [], name: 'gun__shotFreq', type: 'real', value: 20 },
+      { path: ['gun_mods__slots:object'], name: 'scope', type: 'string', value: 'x' },
+    ],
+    bulletBlk: 'gamedata/weapons/human_weapons/bullets/5.56x45_m193_fmj.blk',
+    bulletOps: [{ path: [], name: 'speed', type: 'real', value: 1000 }],
+  });
+  assert.ok(ok, 'a valid edit must survive sanitization');
+  assert.equal(ok.gunOps.length, 1, 'nested gun-template ops must be dropped: a _use child would replace the whole block');
+  assert.equal(indexMod.sanitizeInfantryGunEdit({
+    unitTemplate: '../evil', gunTemplate: 'm16a4_gun', gunOps: [{ path: [], name: 'gun__shotFreq', type: 'real', value: 20 }],
+  }), undefined, 'unsafe template names must be refused');
+  assert.equal(indexMod.sanitizeInfantryGunEdit({ unitTemplate: 'a_unit', gunTemplate: 'g', gunOps: [] }), undefined, 'an empty edit stores nothing');
+  assert.equal(indexMod.sanitizeInfantryGunEdit({
+    unitTemplate: 'a_unit', gunTemplate: 'g', gunOps: [], bulletOps: [{ path: [], name: 'speed', type: 'real', value: 1 }],
+  }), undefined, 'bullet ops without a bullet BLK are refused');
+});
 // 3b. Lifecycle-hook containment: a throwing hook must not abort server startup
 check('A throwing lifecycle hook keeps the server alive and is reported as degraded', () => {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'wto-ve-hook-'));
