@@ -100,6 +100,7 @@
           <button class="tab-btn" data-tab="wpcost" id="t_tabWpcost">常用经济分房参数修改</button>
           <button class="tab-btn" data-tab="aces" id="t_tabAces">完整载具参数修改</button>
           <button class="tab-btn" data-tab="wpcostRaw" id="t_tabWpcostRaw">完整经济分房参数修改</button>
+          <button class="tab-btn" data-tab="infGun" id="t_tabInfGun" style="display:none">步兵枪械（按单位）</button>
         </div>
 
         <!-- TAB 1: Quick Tuning (target values -> derived BLK parameters, see panel-tuning.ts) -->
@@ -251,6 +252,48 @@
           </div>
         </div>
 
+
+        <!-- TAB 6: Per-unit infantry weapon isolation (only for exp_human units; see /blk/infantry-gun) -->
+        <div class="editor-body" id="tabInfGun" style="display:none">
+          <div class="section" id="igInfoBox" style="font-size:12px;line-height:1.65"></div>
+          <div class="blk-toolbar">
+            <div class="blk-row">
+              <span style="color:var(--muted);font-size:12px" id="igGunLabel">枪械模板</span>
+              <span class="badge info mono" id="igGunBadge">-</span>
+              <input id="igSearchInput" type="text" placeholder="搜索中文含义 / 英文参数名（如 射速、后坐力、散布、装填，数值框支持 *2 / /1.5 / +50）...">
+              <button class="small" id="btnIgToggleAll">折叠/展开全部</button>
+              <button class="small danger" id="btnIgReset">还原本页枪械修改</button>
+            </div>
+            <div class="blk-chips" id="igSectionChips"></div>
+          </div>
+          <div id="igSectionsContainer"></div>
+          <div class="blk-pager" id="igPagerBar">
+            <span id="igParamStats">加载中...</span>
+            <div style="display:flex;gap:6px;align-items:center">
+              <button class="small" id="igPrevBtn">上一页</button>
+              <span id="igPageLabel">1 / 1</span>
+              <button class="small" id="igNextBtn">下一页</button>
+            </div>
+          </div>
+
+          <div class="blk-toolbar" id="igBulletBox">
+            <div class="blk-row">
+              <span style="color:var(--muted);font-size:12px" id="igBulletLabel">弹药参数</span>
+              <span class="badge info mono" id="igBulletBadge">-</span>
+              <input id="igBulletSearchInput" type="text" placeholder="搜索中文含义 / 英文参数名（如 初速、穿深、伤害、弹道）...">
+            </div>
+            <div class="blk-chips" id="igBulletSectionChips"></div>
+          </div>
+          <div id="igBulletSectionsContainer"></div>
+          <div class="blk-pager" id="igBulletPagerBar">
+            <span id="igBulletParamStats">-</span>
+            <div style="display:flex;gap:6px;align-items:center">
+              <button class="small" id="igBulletPrevBtn">上一页</button>
+              <span id="igBulletPageLabel">1 / 1</span>
+              <button class="small" id="igBulletNextBtn">下一页</button>
+            </div>
+          </div>
+        </div>
         <div class="footer-bar">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
             <span class="dirty-pill" id="dirtyPill">● 有未保存修改</span>

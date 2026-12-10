@@ -1213,6 +1213,16 @@ const UI_TEXT = {
     onlyModBlk: '仅看已修改', pinModBlk: '已修改置顶', allSections: '全部分区', swapWep: '🔄 换武器', swapSensor: '📡 换传感器', addSensorBtn: '+ 加装新传感器', addCmSysBtn: '+ 添加干扰物对抗系统',
     syncSkipped: '补丁同步已跳过：无法读取原版数据包，客户端补丁保持上次结果',
     modDegraded: '模组功能降级：启动钩子执行失败，补丁保持上次结果',
+    tabInfGun: '步兵枪械（按单位）',
+    igGunLabel: '枪械模板',
+    igBulletLabel: '弹药参数（伤害 / 初速 / 穿深）',
+    igResetBtn: '还原本页枪械修改',
+    igIsolationOn: '已启用单位私有化：保存后本单位的枪械与弹药会写入该单位专属模板（<gun>__ve_<unit>、<unit>_ve_unit），其他单位与 AI 步兵继续使用原版数值。',
+    igIsolationOff: '私有武器克隆已关闭：伤害与初速（弹药文件）无法按单位隔离，只有枪械模板参数可保存为单位私有。',
+    igGlobalHint: '全局模板页仍保留全部步兵模板编辑入口（标注「全局」，对所有单位与 AI 生效）；此处只列出常用字段，且仅对本单位生效。',
+    igAiNote: 'AI 侧沿用 __wto_ai 克隆与 customBots 重定向：克隆单位使用 <unit>__wto_ai_unit 模板，引用原版枪械与弹药。',
+    igUnsupported: '该单位不是可隔离的步兵单位（缺少 squad_spawner+<unit>_unit 模板链），无法按单位编辑枪械。',
+    igLoadFail: '读取该步兵枪械数据失败',
   },
   en: {
     title: 'WT-Offline Vehicle Parameter Editor',
@@ -1239,6 +1249,16 @@ const UI_TEXT = {
     onlyModBlk: 'Modified Only', pinModBlk: 'Pin Modified', allSections: 'All Sections', swapWep: '🔄 Swap', swapSensor: '📡 Swap Sensor', addSensorBtn: '+ Add Sensor', addCmSysBtn: '+ Add Countermeasure System',
     syncSkipped: 'Patch sync skipped: stock pack unreadable, client patches keep the last result',
     modDegraded: 'Mod degraded: a startup hook failed, patches keep the last result',
+    tabInfGun: 'Infantry Weapon (per unit)',
+    igGunLabel: 'Gun template',
+    igBulletLabel: 'Bullet parameters (damage / muzzle velocity / penetration)',
+    igResetBtn: 'Revert gun edits',
+    igIsolationOn: 'Per-unit isolation is ON: saving writes this unit its own gun and bullet templates (<gun>__ve_<unit>, <unit>_ve_unit); every other unit and AI infantry keep the stock values.',
+    igIsolationOff: 'Private weapon cloning is OFF: damage and muzzle velocity (the bullet file) cannot be isolated per unit; only gun template parameters can be saved per unit.',
+    igGlobalHint: 'The global template page still lists every infantry template (labelled global, affecting all units and AI). This page shows common fields only and affects this unit alone.',
+    igAiNote: 'AI keeps using the __wto_ai clone + customBots redirect: the clone unit uses the <unit>__wto_ai_unit template, which references the stock gun and bullet.',
+    igUnsupported: 'This unit has no isolatable infantry template chain (squad_spawner+<unit>_unit), so its gun cannot be edited per unit.',
+    igLoadFail: 'Failed to read infantry gun data',
   },
 };
 
@@ -1279,6 +1299,10 @@ function applyUiLanguage() {
   document.getElementById('t_tabCommonPhys').textContent = t('tabCommon');
   document.getElementById('t_tabAces').textContent = t('tabAces');
   document.getElementById('t_tabWpcostRaw').textContent = t('tabWpRaw');
+  document.getElementById('t_tabInfGun').textContent = t('tabInfGun');
+  document.getElementById('btnIgReset').textContent = t('igResetBtn');
+  document.getElementById('igGunLabel').textContent = t('igGunLabel');
+  document.getElementById('igBulletLabel').textContent = t('igBulletLabel');
   document.getElementById('footerHint').textContent = t('footerHint');
   document.getElementById('btnResetVehicle').textContent = t('resetVeh');
   document.getElementById('btnSaveVehicle').textContent = t('saveVeh');
@@ -1302,6 +1326,8 @@ function applyUiLanguage() {
   setPh('commonSearchInput', '搜索常用参数中英文名（如 装填、马力、推力、过载、炮塔，数值框支持 *2 / /1.5 / +50）...', 'Search common params (e.g. reload, horsePowers, thrust; inputs support *2 / /1.5 / +50)...');
   setPh('acesSearchInput', '搜索中文含义 / 英文参数名 / 块路径（如 马力、齿比、装填、推力、马赫、horsePowers）...', 'Search parameter name or path (e.g. horsePowers, speedYaw, rangeMax)...');
   setPh('wpSearchInput', '搜索中文含义 / 参数名（如 训练费、维修、改装件、trainCost、repairCost）...', 'Search wpcost.blk params (e.g. repair, reward, rank, weapons)...');
+  setPh('igSearchInput', '搜索中文含义 / 英文参数名（如 射速、后坐力、散布、装填，数值框支持 *2 / /1.5 / +50）...', 'Search gun params (e.g. fire rate, recoil, spread; inputs support *2 / /1.5 / +50)...');
+  setPh('igBulletSearchInput', '搜索中文含义 / 英文参数名（如 初速、穿深、伤害、弹道）...', 'Search bullet params (e.g. muzzle velocity, penetration, damage)...');
   setTxt('profilesTitle', '多方案预设管理', 'Config Profiles');
   setTxt('profilesDesc', '在不同配置方案之间一键切换（例如「原版微调」与「娱乐强化」），切换后立即同步客户端补丁。', 'Switch between named presets instantly; client patches sync automatically on switch.');
   setPh('newProfileName', '新方案名称（如 娱乐强化）...', 'New profile name...');
@@ -1371,6 +1397,16 @@ let draftAcesByFile = new Map();
 let draftWpcostRaw = new Map();
 let draftAcesRawTexts = new Map();
 let draftWpcostRawText = null;
+// Per-unit infantry weapon isolation (see /blk/infantry-gun): unit-private gun template ops and
+// bullet-template ops, keyed exactly like the aces map so the shared BLK explorer can render them.
+let infantryGunData = null;
+let draftInfGunOps = new Map();
+let draftInfBulletOps = new Map();
+let igPage = 0;
+let igBulletPage = 0;
+let igSectionFilter = '';
+let igBulletSectionFilter = '';
+let igAllOpen = true;
 
 let acesCurrentBlkPath = '';
 let acesInspected = null;
@@ -1863,12 +1899,32 @@ async function selectVehicle(id, skipDirtyCheck) {
   acesPage = 0;
   wpPage = 0;
 
+  infantryGunData = null;
+  draftInfGunOps = new Map();
+  draftInfBulletOps = new Map();
+  igPage = 0;
+  igBulletPage = 0;
+  igSectionFilter = '';
+  igBulletSectionFilter = '';
+  const infantryTabBtn = document.getElementById('t_tabInfGun');
+  const infantryTabBody = document.getElementById('tabInfGun');
+  const isInfantry = isInfantryUnitClass(currentDetail.unitClass);
+  if (infantryTabBtn) infantryTabBtn.style.display = isInfantry ? '' : 'none';
+  if (!isInfantry && activeTab === 'infGun') {
+    // Only exp_human units reach a gun template chain; fall back to the default tab.
+    activeTab = 'tuning';
+    for (const b of document.querySelectorAll('.tab-btn')) b.classList.toggle('active', b.getAttribute('data-tab') === 'tuning');
+    if (infantryTabBody) infantryTabBody.style.display = 'none';
+    document.getElementById('tabTuning').style.display = 'block';
+  }
+
   renderEditor();
   syncAcesRawModeUi();
   syncWpRawModeUi();
   if (activeTab === 'commonPhys' || activeTab === 'tuning') await loadCommonPhysBundle();
   if (activeTab === 'aces') await loadAcesBlk(acesCurrentBlkPath);
   if (activeTab === 'wpcostRaw') await loadWpcostRawBlk();
+  if (activeTab === 'infGun') await loadInfantryGun();
 }
 
 function updateModSummaryBadges() {
@@ -1888,8 +1944,10 @@ function updateModSummaryBadges() {
   if (acesCount > 0) badges.push('<span class="badge accent">' + (lang === 'zh' ? '物理BLK改动 ' : 'BLK ') + acesCount + '</span>');
   if (acesRawFileCount > 0) badges.push('<span class="badge accent">' + (lang === 'zh' ? '原始BLK文件 ' : 'Raw BLK ') + acesRawFileCount + '</span>');
   if (draftWpcostRaw.size > 0) badges.push('<span class="badge accent">' + (lang === 'zh' ? 'wpcost字段改动 ' : 'wpcost ') + draftWpcostRaw.size + '</span>');
+  const infGunCount = draftInfGunOps.size + draftInfBulletOps.size;
+  if (infGunCount > 0) badges.push('<span class="badge accent">' + (lang === 'zh' ? '步兵枪械改动 ' : 'Infantry gun ') + infGunCount + '</span>');
   if (wpRawTextCount > 0) badges.push('<span class="badge accent">' + (lang === 'zh' ? 'wpcost原始块' : 'Raw wpcost') + '</span>');
-  if (wpCount + acesCount + acesRawFileCount + draftWpcostRaw.size + wpRawTextCount > 0) {
+  if (wpCount + acesCount + acesRawFileCount + draftWpcostRaw.size + wpRawTextCount + infGunCount > 0) {
     badges.push('<button class="small" id="btnOpenDiff" title="' + (lang === 'zh' ? '查看本车全部已修改项并支持单项还原' : 'View all overrides for this vehicle with per-item revert') + '">📋 ' + (lang === 'zh' ? '改动清单' : 'Changes') + '</button>');
     badges.push('<button class="small" id="btnCopyVehicle" title="' + (lang === 'zh' ? '将当前载具已保存的配置复制到另一辆载具' : 'Copy saved config from this vehicle to another vehicle') + '">📑 ' + (lang === 'zh' ? '复制到他车' : 'Copy To...') + '</button>');
     badges.push('<button class="small" id="btnShareVehicle" title="' + (lang === 'zh' ? '导出当前载具的独立配置 JSON 方便分享给其他玩家' : 'Export single-vehicle shareable JSON config') + '">📤 ' + (lang === 'zh' ? '分享本车' : 'Share Vehicle') + '</button>');
@@ -3097,6 +3155,142 @@ function renderWpcostRawView() {
   });
 }
 
+
+// ---------------------------------------------------------------------------
+// Per-unit infantry weapon isolation: the unit page edits only the fields the
+// server allowlists, and they are written into unit-private ECS templates.
+// ---------------------------------------------------------------------------
+function isInfantryUnitClass(unitClass) {
+  const c = String(unitClass || '').toLowerCase();
+  return c.includes('human') || c.includes('soldier') || c.includes('infantry');
+}
+
+function seedInfGunDrafts() {
+  draftInfGunOps = new Map();
+  draftInfBulletOps = new Map();
+  const saved = infantryGunData && infantryGunData.saved;
+  if (!saved) return;
+  for (const op of saved.gunOps || []) {
+    draftInfGunOps.set(paramKey((op.path || []).join('/'), op.name), op);
+  }
+  for (const op of saved.bulletOps || []) {
+    draftInfBulletOps.set(paramKey((op.path || []).join('/'), op.name), op);
+  }
+}
+
+async function loadInfantryGun() {
+  if (!currentDetail) return;
+  const reqVehId = currentDetail.id;
+  const box = document.getElementById('igInfoBox');
+  if (box) {
+    box.innerHTML = '<span style="color:var(--muted)">' + (lang === 'zh' ? '正在解析步兵单位模板链...' : 'Resolving the infantry template chain...') + '</span>';
+  }
+  let data;
+  try {
+    data = await apiGet('/blk/infantry-gun?id=' + encodeURIComponent(reqVehId));
+  } catch (err) {
+    data = { ok: false, error: String((err && err.message) || err) };
+  }
+  if (selectedId !== reqVehId) return;
+  infantryGunData = data;
+  seedInfGunDrafts();
+  igPage = 0;
+  igBulletPage = 0;
+  igSectionFilter = '';
+  igBulletSectionFilter = '';
+  renderInfantryGunView();
+}
+
+function renderInfantryGunView() {
+  const box = document.getElementById('igInfoBox');
+  if (!box) return;
+  const gunBadge = document.getElementById('igGunBadge');
+  const bulletBadge = document.getElementById('igBulletBadge');
+  const bulletBar = document.getElementById('igBulletPagerBar');
+  const gunContainer = document.getElementById('igSectionsContainer');
+  const bulletContainer = document.getElementById('igBulletSectionsContainer');
+  if (!infantryGunData || !infantryGunData.ok) {
+    box.innerHTML = '<span style="color:#ffb4ae">' + esc(t('igUnsupported')) + '</span>'
+      + (infantryGunData && infantryGunData.error ? ' <span class="mono">(' + esc(infantryGunData.error) + ')</span>' : '');
+    document.getElementById('igSectionChips').innerHTML = '';
+    document.getElementById('igBulletSectionChips').innerHTML = '';
+    gunContainer.innerHTML = '';
+    bulletContainer.innerHTML = '';
+    gunBadge.textContent = '-';
+    bulletBadge.textContent = '-';
+    return;
+  }
+  const res = infantryGunData.resolution || {};
+  const privateOn = infantryGunData.privateWeaponsEnabled !== false;
+  box.innerHTML = [
+    '<div>' + esc(privateOn ? t('igIsolationOn') : t('igIsolationOff')) + '</div>',
+    '<div style="color:var(--muted)">' + esc(t('igGlobalHint')) + '</div>',
+    '<div style="color:var(--muted)">' + esc(t('igAiNote')) + '</div>',
+    '<div class="mono" style="margin-top:4px">' + esc(res.unitBlkPath || '')
+      + ' → ' + esc(res.ecsTemplate || '')
+      + ' → ' + esc(res.gunTemplate || '')
+      + (res.bulletBlk ? ' → ' + esc(res.bulletBlk) : '') + '</div>',
+  ].join('');
+  gunBadge.textContent = res.gunTemplate || '-';
+  bulletBadge.textContent = res.bulletBlk || '-';
+
+  renderGroupedBlkExplorer({
+    inspected: infantryGunData.gun,
+    stockBaseline: null,
+    overridesMap: draftInfGunOps,
+    rules: DOMAIN_SECTION_RULES.weapon,
+    domain: 'weapon',
+    sectionFilter: igSectionFilter,
+    setSectionFilter: (secId) => { igSectionFilter = secId; igPage = 0; renderInfantryGunView(); },
+    searchText: document.getElementById('igSearchInput').value,
+    blockFilter: '',
+    onlyMod: false,
+    pinMod: true,
+    pageNum: igPage,
+    onPageClamp: (p) => { igPage = p; },
+    allOpen: igAllOpen,
+    chipsId: 'igSectionChips',
+    containerId: 'igSectionsContainer',
+    statsId: 'igParamStats',
+    pageLabelId: 'igPageLabel',
+    prevBtnId: 'igPrevBtn',
+    nextBtnId: 'igNextBtn',
+    onMutate: () => { setDirty(true); updateModSummaryBadges(); renderInfantryGunView(); },
+  });
+
+  const hasBullet = Boolean(infantryGunData.bullet && infantryGunData.bullet.ok);
+  document.getElementById('igBulletBox').style.display = hasBullet ? 'block' : 'none';
+  if (bulletBar) bulletBar.style.display = hasBullet ? 'flex' : 'none';
+  if (!hasBullet) {
+    document.getElementById('igBulletSectionChips').innerHTML = '';
+    bulletContainer.innerHTML = '';
+    bulletBadge.textContent = '-';
+    return;
+  }
+  renderGroupedBlkExplorer({
+    inspected: infantryGunData.bullet,
+    stockBaseline: null,
+    overridesMap: draftInfBulletOps,
+    rules: DOMAIN_SECTION_RULES.weapon,
+    domain: 'weapon',
+    sectionFilter: igBulletSectionFilter,
+    setSectionFilter: (secId) => { igBulletSectionFilter = secId; igBulletPage = 0; renderInfantryGunView(); },
+    searchText: document.getElementById('igBulletSearchInput').value,
+    blockFilter: '',
+    onlyMod: false,
+    pinMod: true,
+    pageNum: igBulletPage,
+    onPageClamp: (p) => { igBulletPage = p; },
+    allOpen: igAllOpen,
+    chipsId: 'igBulletSectionChips',
+    containerId: 'igBulletSectionsContainer',
+    statsId: 'igBulletParamStats',
+    pageLabelId: 'igBulletPageLabel',
+    prevBtnId: 'igBulletPrevBtn',
+    nextBtnId: 'igBulletNextBtn',
+    onMutate: () => { setDirty(true); updateModSummaryBadges(); renderInfantryGunView(); },
+  });
+}
 let isSavingVehicle = false;
 async function saveCurrentVehicle() {
   if (!currentDetail || isSavingVehicle) return false;
@@ -3114,6 +3308,24 @@ async function saveCurrentVehicle() {
     for (const [blkPath, rawText] of draftAcesRawTexts.entries()) {
       if (typeof rawText === 'string' && rawText.length > 0) acesRawTexts[blkPath] = rawText;
     }
+    // undefined keeps the saved per-unit gun edit, null clears it, an object replaces it
+    let infantryGun;
+    if (isInfantryUnitClass(currentDetail.unitClass)) {
+      if (infantryGunData && infantryGunData.ok) {
+        if (draftInfGunOps.size === 0 && draftInfBulletOps.size === 0) {
+          infantryGun = null;
+        } else {
+          infantryGun = {
+            unitTemplate: infantryGunData.resolution.unitTemplate,
+            gunTemplate: infantryGunData.resolution.gunTemplate,
+            gunOps: [...draftInfGunOps.values()],
+            ...(draftInfBulletOps.size > 0 && infantryGunData.resolution.bulletBlk
+              ? { bulletBlk: infantryGunData.resolution.bulletBlk, bulletOps: [...draftInfBulletOps.values()] }
+              : {}),
+          };
+        }
+      }
+    }
     const res = await apiPost('/vehicle', {
       id: savedVehId,
       overrides: draftWpcost,
@@ -3121,6 +3333,7 @@ async function saveCurrentVehicle() {
       wpcostRawText: draftWpcostRawText,
       acesPatches,
       acesRawTexts,
+      ...(infantryGun !== undefined ? { infantryGun } : {}),
     });
     if (!res.ok) {
       showToast((lang === 'zh' ? '保存失败：' : 'Save failed: ') + (res.error || 'unknown'), 'err');
@@ -3152,6 +3365,12 @@ async function saveCurrentVehicle() {
       draftWpcostRawText = (typeof currentDetail.wpcostRawText === 'string' && currentDetail.wpcostRawText.length > 0)
         ? currentDetail.wpcostRawText
         : null;
+      currentDetail.infantryGun = res.infantryGun || null;
+      if (infantryGunData && infantryGunData.ok) {
+        infantryGunData.saved = res.infantryGun || null;
+        seedInfGunDrafts();
+        renderInfantryGunView();
+      }
       setDirty(false);
       renderWpcostFields();
       updateModSummaryBadges();
@@ -3230,6 +3449,7 @@ for (const btn of document.querySelectorAll('.tab-btn')) {
     document.getElementById('tabCommonPhys').style.display = activeTab === 'commonPhys' ? 'block' : 'none';
     document.getElementById('tabAces').style.display = activeTab === 'aces' ? 'block' : 'none';
     document.getElementById('tabWpcostRaw').style.display = activeTab === 'wpcostRaw' ? 'block' : 'none';
+    document.getElementById('tabInfGun').style.display = activeTab === 'infGun' ? 'block' : 'none';
     // Economy presets only make sense next to the economy fields
     document.querySelector('.quick-bar').style.display = activeTab === 'wpcost' ? 'flex' : 'none';
     if (!currentDetail) return;
@@ -3247,12 +3467,38 @@ for (const btn of document.querySelectorAll('.tab-btn')) {
       if (!wpInspected) await loadWpcostRawBlk();
       else renderWpcostRawView();
     }
+    if (activeTab === 'infGun') {
+      if (!infantryGunData) await loadInfantryGun();
+      else renderInfantryGunView();
+    }
   });
 }
 document.getElementById('btnCommonToggleAll').addEventListener('click', () => { commonAllOpen = !commonAllOpen; renderCommonPhysView(); });
 
 document.getElementById('acesFileSelect').addEventListener('change', (e) => loadAcesBlk(e.target.value));
 document.getElementById('btnLoadAcesPath').addEventListener('click', () => loadAcesBlk(document.getElementById('acesManualPath').value));
+
+// Per-unit infantry gun tab: search, section reset and "revert this page" controls
+document.getElementById('igSearchInput').addEventListener('input', () => { igPage = 0; renderInfantryGunView(); });
+document.getElementById('igBulletSearchInput').addEventListener('input', () => { igBulletPage = 0; renderInfantryGunView(); });
+document.getElementById('btnIgToggleAll').addEventListener('click', () => { igAllOpen = !igAllOpen; renderInfantryGunView(); });
+document.getElementById('igPrevBtn').addEventListener('click', () => { if (igPage > 0) { igPage--; renderInfantryGunView(); } });
+document.getElementById('igNextBtn').addEventListener('click', () => { igPage++; renderInfantryGunView(); });
+document.getElementById('igBulletPrevBtn').addEventListener('click', () => { if (igBulletPage > 0) { igBulletPage--; renderInfantryGunView(); } });
+document.getElementById('igBulletNextBtn').addEventListener('click', () => { igBulletPage++; renderInfantryGunView(); });
+document.getElementById('btnIgReset').addEventListener('click', async () => {
+  if (!infantryGunData || !infantryGunData.ok) return;
+  if (draftInfGunOps.size === 0 && draftInfBulletOps.size === 0) {
+    showToast(lang === 'zh' ? '本页没有待还原的枪械修改' : 'No gun edits to revert on this page', 'ok');
+    return;
+  }
+  draftInfGunOps = new Map();
+  draftInfBulletOps = new Map();
+  setDirty(true);
+  updateModSummaryBadges();
+  renderInfantryGunView();
+  showToast(lang === 'zh' ? '已还原本页枪械修改（保存后生效）' : 'Gun edits reverted on this page (apply on save)', 'ok');
+});
 document.getElementById('acesSearchInput').addEventListener('input', () => { acesPage = 0; renderAcesBlkView(); });
 document.getElementById('acesBlockSelect').addEventListener('change', () => { acesPage = 0; renderAcesBlkView(); });
 document.getElementById('acesOnlyModCheck').addEventListener('change', () => { acesPage = 0; renderAcesBlkView(); });
