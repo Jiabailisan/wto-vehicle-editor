@@ -930,6 +930,228 @@ check('Infantry gun edit validation refuses nested gun ops, unknown templates an
     unitTemplate: 'a_unit', gunTemplate: 'g', gunOps: [], bulletOps: [{ path: [], name: 'speed', type: 'real', value: 1 }],
   }), undefined, 'bullet ops without a bullet BLK are refused');
 });
+
+// 3c. Panel wiring: one editor per field, in the three shared tabs
+check('Infantry gun and bullet are edited from the three shared tabs, not a ninth tab', () => {
+  const panelSrc = fs.readFileSync(path.join(rootDir, 'web/panel.html'), 'utf8');
+  // The dedicated tab was removed instead of hidden: two pages editing the same field conflict.
+  assert.equal(panelSrc.includes('id="tabInfGun"'), false, 'the dedicated infantry tab body must be gone');
+  assert.equal(panelSrc.includes('id="t_tabInfGun"'), false, 'the dedicated infantry tab button must be gone');
+  assert.equal(appJs.includes('renderInfantryGunView'), false, 'no second renderer may survive');
+  assert.equal(appJs.includes("activeTab === 'infGun'"), false);
+
+  // Quick tuning: three cards fed by the virtual sources (rate of fire, ammo, handling).
+  assert.ok(tuningJs.includes('function infantryWeaponCards()'), 'quick tuning must own infantry cards');
+  assert.ok(/\.\.\.infantryWeaponCards\(\),/.test(tuningJs), 'the cards must be registered in renderTuningView');
+  for (const fn of ['infantryGunCard', 'infantryAmmoCard', 'infantryHandlingCard']) {
+    assert.ok(tuningJs.includes('function ' + fn + '('), 'missing card ' + fn);
+  }
+
+  // Common parameters: the unit gun/bullet join the shared file list with their own draft map.
+  assert.ok(appJs.includes('const infFiles = infantrySourceFiles();'), 'the common tab must merge the infantry sources');
+  assert.ok(appJs.includes('COMMON_PARAM_GROUPS.infantry_weapon'), 'the common tab needs the infantry groups');
+  assert.ok(appJs.includes('ov: ovMapForFile(file)'), 'rows must resolve their own override map');
+  assert.ok(appJs.includes("if (grp.fileScope === 'infantry') { if (!isInfantryWeapon) return false; }"),
+    'infantry groups must never match vehicle files (and vice versa)');
+
+  // Full editor: the gun template / bullet BLK are selectable as virtual sources.
+  assert.ok(appJs.includes('infantrySourceFor(acesCurrentBlkPath)'), 'the full editor must resolve virtual sources');
+  assert.ok(appJs.includes('function renderInfantryAcesSource('), 'the full editor needs the virtual renderer');
+  assert.ok(appJs.includes('acesOvMapForCurrent()'), 'the full editor must edit through the per-unit maps');
+
+  // Every edit lands in the per-unit drafts; an aces patch for a template/bullet would be wrong.
+  assert.ok(appJs.includes('ov: draftInfGunOps') && appJs.includes('ov: draftInfBulletOps'));
+  assert.ok(appJs.includes("domain: 'infantry_weapon'"), 'the shared explorer must use the infantry domain wording');
+
+  // Save path unchanged: still one infantryGun payload next to the unit BLK patch.
+  assert.ok(appJs.includes('gunOps: [...draftInfGunOps.values()]'));
+  assert.ok(appJs.includes('bulletOps: [...draftInfBulletOps.values()]'));
+});
+
+// 3d. Static asset cache invalidation must follow the bytes, not a hand-bumped version
+check('Panel assets are cache-busted by content hash (the stale app.js root cause)', () => {
+  const bodies = htmlMod.renderPanelAssets();
+  const versions = htmlMod.panelAssetVersions(bodies);
+  for (const key of ['CSS', 'I18N', 'TUNING', 'APP']) {
+    assert.match(versions[key], /^[0-9a-f]{12}$/, 'asset version must be a content hash: ' + key);
+  }
+  const panelSrc = fs.readFileSync(path.join(rootDir, 'web/panel.html'), 'utf8');
+  for (const key of ['CSS', 'I18N', 'TUNING', 'APP']) {
+    assert.ok(panelSrc.includes('{{ASSET_VERSION_' + key + '}}'), 'panel.html must hash asset ' + key + ' separately');
+  }
+  const rendered = htmlMod.renderPanelHtml(versions);
+  assert.equal(rendered.includes('{{ASSET_VERSION'), false, 'every asset placeholder must be substituted');
+  for (const key of ['CSS', 'I18N', 'TUNING', 'APP']) {
+    assert.ok(rendered.includes('?v=' + versions[key]), 'rendered html must carry ' + key + ' hash');
+  }
+  // Same bytes -> same version, different bytes -> different version (i.e. an edit invalidates itself).
+  assert.equal(htmlMod.panelAssetVersion(bodies['app.js']), versions.APP);
+  assert.notEqual(htmlMod.panelAssetVersion(bodies['app.js'] + '\n// edited'), versions.APP);
+
+  const indexSrc = fs.readFileSync(path.join(rootDir, 'server/index.ts'), 'utf8');
+  assert.ok(indexSrc.includes('renderPanelAssets()'), 'the server must hash the bytes it serves');
+  assert.ok(indexSrc.includes('max-age=31536000, immutable'), 'hashed assets may be cached immutably');
+  assert.equal(/max-age=3600/.test(indexSrc), false, 'a short max-age with a manual ?v= is what served the stale panel');
+});
+
+// 3e. Backwards compatibility: edits saved by the old dedicated tab stay editable and revertible
+check('Gun edits saved by the old tab remain visible in the three tabs and still generate the same patch', () => {
+  // Exactly what the removed tab wrote for sig_xm5 (see the user profile's
+  // templates/inf/weapons.blk.patch.jsonc: sig_xm5_gun__ve_sig_xm5).
+  const legacyGunOps = [
+    { path: [], name: 'gun__altReloadTime', type: 'real', value: 1 },
+    { path: [], name: 'gun__reloadTime', type: 'real', value: 1 },
+    { path: [], name: 'gun__quickReloadTime', type: 'real', value: 1 },
+    { path: [], name: 'gun__shotFreq', type: 'real', value: 20 },
+    { path: [], name: 'gun__spreadMult', type: 'real', value: 0.1 },
+  ];
+  const stored = indexMod.sanitizeInfantryGunEdit({
+    unitTemplate: 'sig_xm5_unit', gunTemplate: 'sig_xm5_gun', gunOps: legacyGunOps,
+  });
+  assert.ok(stored, 'the legacy entry must still sanitize');
+  assert.equal(stored.gunOps.length, 5, 'every legacy gun op must survive');
+
+  // The three tabs render exactly filterInfantryGunParams() of the effective gun template, so every
+  // name the old tab could save has to pass that filter - otherwise the stored edit would be invisible.
+  for (const op of legacyGunOps) {
+    assert.ok(indexMod.INFANTRY_GUN_PARAM_ALLOWLIST.has(op.name.toLowerCase()),
+      op.name + ' must stay editable in the new tabs');
+  }
+  const fakeGunParams = legacyGunOps.map((op) => ({
+    path: [], pathStr: '', name: op.name, type: 'real', value: 0, repeated: false, count: 1,
+  }));
+  assert.equal(indexMod.filterInfantryGunParams(fakeGunParams).length, 5, 'all legacy fields must be exposed');
+
+  // ...and the common-parameter groups cover them, so a soldier sees them on the curated page too.
+  const groupNames = new Set(i18nMod.COMMON_PARAM_GROUPS.infantry_weapon.flatMap((g) => g.names.map((n) => n.toLowerCase())));
+  for (const op of legacyGunOps) {
+    assert.ok(groupNames.has(op.name.toLowerCase()), op.name + ' must appear in a common-parameter group');
+  }
+});
+
+// 3f. Infantry common groups must only name fields the unit page can actually edit
+check('Infantry common-parameter groups only reference editable gun/bullet fields', () => {
+  const groups = i18nMod.COMMON_PARAM_GROUPS.infantry_weapon;
+  assert.ok(groups.length >= 5, 'expected the curated infantry groups');
+  const gunNames = indexMod.INFANTRY_GUN_PARAM_ALLOWLIST;
+  const bulletNames = indexMod.INFANTRY_BULLET_ROOT_ALLOWLIST;
+  for (const grp of groups) {
+    assert.equal(grp.fileScope, 'infantry', grp.id + ' must be scoped to the infantry sources');
+    assert.ok(grp.titleZh && grp.titleEn, grp.id + ' needs both languages');
+    for (const name of grp.nameContains || []) {
+      assert.ok(['hitpower'].includes(name.toLowerCase()), grp.id + ' uses an unexpected nameContains');
+    }
+    for (const name of grp.names) {
+      const low = name.toLowerCase();
+      // Nested bullet fields (damage/kinetic) are filtered by path, not by the root allowlist.
+      if (low.startsWith('demarre')) continue;
+      assert.ok(gunNames.has(low) || bulletNames.has(low), grp.id + '/' + name + ' is filtered out by the panel');
+    }
+  }
+});
+
+
+// 3g. The quick-tuning cards must write into the per-unit drafts, never into an aces patch.
+// Runs the real card code (sliced out of web/app.js + web/tuning.js) against synthetic gun/bullet
+// params, so a wiring mistake such as "ov defaults to the aces map" fails here instead of on disk.
+check('Infantry quick-tuning cards edit the unit gun and bullet through the per-unit drafts', () => {
+  const appSrc = fs.readFileSync(path.join(rootDir, 'web/app.js'), 'utf8');
+  const tuneSrc = fs.readFileSync(path.join(rootDir, 'web/tuning.js'), 'utf8');
+  const uiStart = appSrc.indexOf('const UI_TEXT = {');
+  const uiEnd = appSrc.indexOf('\n};', uiStart) + 4;
+  const infStart = appSrc.indexOf('function isInfantryUnitClass');
+  const infEnd = appSrc.indexOf('/** Fill the per-unit infantry hint strip');
+  assert.ok(uiStart > 0 && infStart > infEnd * 0 && infEnd > infStart, 'could not slice the panel sources');
+
+  const gunParams = ['gun__shotFreq', 'gun__recoilAmount', 'gun__recoilControlMult', 'gun__spreadMult',
+    'gun_spread__maxDeltaAngle', 'gun__reloadTime', 'gun__altReloadTime', 'gun__quickReloadTime',
+    'gun__inertialMass', 'weapon__equipTime', 'weapon__holsterTime', 'gun__adsSpeedMult',
+    'gun__sightsDistance', 'gun__magnification', 'gun__zeroingDistance', 'item__weight']
+    .map((name) => ({ path: [], pathStr: '', name, type: 'real', value: 1, repeated: false, count: 1 }));
+  const bulletParams = [
+    { path: [], pathStr: '', name: 'speed', type: 'real', value: 900, repeated: false, count: 1 },
+    { path: [], pathStr: '', name: 'mass', type: 'real', value: 0.008, repeated: false, count: 1 },
+    { path: [], pathStr: '', name: 'effectiveDistance', type: 'real', value: 350, repeated: false, count: 1 },
+    { path: [], pathStr: '', name: 'maxDistance', type: 'real', value: 2000, repeated: false, count: 1 },
+    { path: ['damage', 'kinetic'], pathStr: 'damage/kinetic', name: 'demarrePenetrationK', type: 'real', value: 0.4, repeated: false, count: 1 },
+    { path: ['hitpower'], pathStr: 'hitpower', name: 'HitPower0m', type: 'point2', value: [1.5, 0], repeated: false, count: 1 },
+    { path: ['hitpower'], pathStr: 'hitpower', name: 'HitPower100m', type: 'point2', value: [0.9, 100], repeated: false, count: 1 },
+  ];
+  const script = i18nJs
+    + '\nlet lang = "zh";\n'
+    + appSrc.slice(0, appSrc.indexOf('function detectVehicleDomain'))
+    // helpers the sliced panel code calls but that live further down / in the DOM layer
+    + '\nfunction esc(s) { return String(s); }\n'
+    + 'function paramKey(p, n) { return (p || "") + "::" + n; }\n'
+    + 'function t(key) { return (UI_TEXT[lang] && UI_TEXT[lang][key]) || UI_TEXT.zh[key] || key; }\n'
+    + 'function getOrCreateAcesFileMap(p) { throw new Error("a virtual infantry source must never use the aces draft map: " + p); }\n'
+    + 'let setDirty = () => {}; let updateModSummaryBadges = () => {};\n'
+    + appSrc.slice(uiStart, uiEnd)
+    + '\nlet currentDetail = __detail; let infantryGunData = __data; let activeTab = "tuning";\n'
+    + 'let draftInfGunOps = new Map(); let draftInfBulletOps = new Map();\n'
+    + 'const INF_GUN_SRC = "__inf_gun__"; const INF_BULLET_SRC = "__inf_bullet__";\n'
+    + appSrc.slice(infStart, infEnd)
+    + '\n' + tuneSrc
+    + '\nreturn { infantrySourceList, infantrySourcesByKind, infantrySourceFor, infantrySourceFiles, ovMapForFile,'
+    + ' infantryWeaponCards, tuneStateFor, tSet, get drafts() { return { gun: draftInfGunOps, bullet: draftInfBulletOps }; } };';
+
+  const detail = { id: 'us_m16a4_standard', unitClass: 'exp_human' };
+  const data = {
+    ok: true,
+    privateWeaponsEnabled: true,
+    resolution: { unitTemplate: 'us_m16a4_standard_unit', gunTemplate: 'm16a4_gun', bulletBlk: 'gamedata/weapons/human_weapons/bullets/5.56x45_m193_fmj.blk' },
+    gun: { ok: true, blkPath: 'templates/inf/weapons.blk#m16a4_gun', blockPaths: [''], params: gunParams },
+    bullet: { ok: true, blkPath: 'gamedata/weapons/human_weapons/bullets/5.56x45_m193_fmj.blk', blockPaths: [''], params: bulletParams },
+    saved: null,
+  };
+  const api = new Function('__detail', '__data', script)(detail, data);
+
+  const sources = api.infantrySourceList();
+  assert.deepEqual(sources.map((s) => s.key), ['__inf_gun__', '__inf_bullet__'], 'both layers must be offered to the tabs');
+  for (const src of sources) assert.equal(src.domain, 'infantry_weapon', 'both layers must use the infantry domain');
+  assert.equal(sources[0].ov, api.drafts.gun, 'gun edits must land in the gun draft map');
+  assert.equal(sources[1].ov, api.drafts.bullet, 'bullet edits must land in the bullet draft map');
+  // The common tab walks "files" that already carry their own map.
+  const files = api.infantrySourceFiles();
+  assert.equal(files.length, 2);
+  assert.equal(api.ovMapForFile(files[0]), api.drafts.gun);
+  assert.equal(api.infantrySourceFor('__inf_bullet__').kind, 'bullet');
+
+  const cards = api.infantryWeaponCards();
+  assert.deepEqual(cards.map((c) => c.id), ['infantry_gun', 'infantry_handling', 'infantry_ammo'], 'quick tuning needs the three cards');
+  const apply = (card, edits) => {
+    const st = { ...api.tuneStateFor(card), ...edits };
+    for (const c of card.compute(st).changes) api.tSet(c.ctx, c.pathStr, c.name, c.type, c.value, c.repeated);
+  };
+  // A field typed back to its stock value must not create an op, so reload is given a new value.
+  apply(cards[0], { rpm: '600', recoil: '0.005', spread: '0.1', reload: '2' });
+  const gunDraft = api.drafts.gun;
+  assert.equal(gunDraft.get('::gun__shotFreq').value, 10, '600 rpm must become 10 rounds/second');
+  assert.equal(gunDraft.get('::gun__recoilAmount').value, 0.005);
+  assert.equal(gunDraft.get('::gun__spreadMult').value, 0.1);
+  assert.equal(gunDraft.get('::gun__reloadTime').value, 2);
+  assert.equal(api.drafts.bullet.size, 0, 'gun edits must not touch the bullet draft');
+
+  apply(cards[2], { penMul: '2', dmgMul: '3' });
+  const bulletDraft = api.drafts.bullet;
+  assert.equal(bulletDraft.get('damage/kinetic::demarrePenetrationK').value, 0.8, 'penetration multiplier must scale the stock coefficient');
+  assert.deepEqual(bulletDraft.get('hitpower::HitPower0m').value, [4.5, 0], 'damage multiplier must scale the whole falloff curve');
+  assert.deepEqual(bulletDraft.get('hitpower::HitPower100m').value, [2.7, 100]);
+  assert.equal(gunDraft.size, 4, 'bullet edits must not touch the gun draft');
+
+  // Every op the cards produce has to survive the server sanitizer (root-only gun ops, any bullet path).
+  const cleaned = indexMod.sanitizeInfantryGunEdit({
+    unitTemplate: 'us_m16a4_standard_unit',
+    gunTemplate: 'm16a4_gun',
+    gunOps: [...gunDraft.values()],
+    bulletBlk: data.resolution.bulletBlk,
+    bulletOps: [...bulletDraft.values()],
+  });
+  assert.ok(cleaned, 'card output must be acceptable to the server');
+  assert.equal(cleaned.gunOps.length, 4);
+  assert.equal(cleaned.bulletOps.length, 3);
+});
+
 // 3b. Lifecycle-hook containment: a throwing hook must not abort server startup
 check('A throwing lifecycle hook keeps the server alive and is reported as degraded', () => {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'wto-ve-hook-'));
@@ -1113,6 +1335,59 @@ if (rgIdx >= 0 && process.argv[rgIdx + 1]) {
     assert.ok(pct(tpl) >= 98.0, 'infantry template page coverage ' + pct(tpl).toFixed(2) + '% < 98.0%; gaps: ' + [...tpl.gaps].join(', '));
     assert.equal(gun.enExact, gun.total, 'every gun field on the tab needs an EN description');
     assert.equal(bullet.enExact, bullet.total, 'every bullet field on the tab needs an EN description');
+  });
+
+  check('Real-game infantry common-parameter groups match real gun and bullet fields', () => {
+    const groups = i18nMod.COMMON_PARAM_GROUPS.infantry_weapon;
+    const ref = insp.resolveInfantryWeapon('us_m16a4_standard');
+    assert.ok(ref.ok && ref.bulletBlk, 'the reference unit must resolve gun and bullet');
+    const refGun = new Set(indexMod.filterInfantryGunParams(insp.inspectTemplateBlock(ref.gunTemplateFile, ref.gunTemplate).params)
+      .map((p) => p.name.toLowerCase()));
+    const refBullet = new Set(indexMod.filterInfantryBulletParams(insp.inspectAcesBlk(ref.bulletBlk).params)
+      .map((p) => p.name.toLowerCase()));
+
+    // On the reference soldier every curated group must be able to show rows: that is what the
+    // 「常用载具参数修改」 tab renders for a unit.
+    for (const grp of groups) {
+      const exact = grp.names.filter((n) => refGun.has(n.toLowerCase()) || refBullet.has(n.toLowerCase()));
+      const contained = (grp.nameContains || []).filter((s) => [...refBullet].some((n) => n.includes(s)));
+      assert.ok(exact.length + contained.length > 0, 'group ' + grp.id + ' shows nothing for us_m16a4_standard');
+    }
+    const curatedGun = groups.filter((g) => g.id !== 'iwc_bullet' && g.id !== 'iwc_bullet_damage')
+      .flatMap((g) => g.names).filter((n) => refGun.has(n.toLowerCase()));
+    assert.ok(curatedGun.length >= 20, 'the curated gun page is too thin: ' + curatedGun.length + ' fields');
+
+    // The same groups must hold up across the whole roster (a curated name that no soldier has would
+    // be dead weight on the page).
+    const seenGun = new Set();
+    const seenBullet = new Set();
+    const unitIds = insp.listAcesPaths('gamedata/units/humans/')
+      .map((p) => /^gamedata\/units\/humans\/([^/]+)\.blk$/i.exec(p))
+      .filter(Boolean)
+      .map((m) => m[1]);
+    for (const id of unitIds) {
+      const res = insp.resolveInfantryWeapon(id);
+      if (!res.ok) continue;
+      for (const p of indexMod.filterInfantryGunParams(insp.inspectTemplateBlock(res.gunTemplateFile, res.gunTemplate).params)) {
+        seenGun.add(p.name.toLowerCase());
+      }
+      if (!res.bulletBlk) continue;
+      const tree = insp.inspectAcesBlk(res.bulletBlk);
+      if (!tree.ok) continue;
+      for (const p of indexMod.filterInfantryBulletParams(tree.params)) seenBullet.add(p.name.toLowerCase());
+    }
+    const dead = groups.flatMap((g) => g.names.map((n) => [g.id, n]))
+      .filter(([gid, n]) => {
+        const low = n.toLowerCase();
+        if (gid === 'iwc_bullet_damage') return false; // nested damage/kinetic fields, checked below
+        return !seenGun.has(low) && !seenBullet.has(low);
+      });
+    assert.deepEqual(dead, [], 'curated names that no infantry unit exposes: ' + JSON.stringify(dead));
+    for (const name of ['demarrePenetrationK', 'demarreSpeedPow', 'demarreMassPow', 'demarreCaliberPow']) {
+      assert.ok(seenBullet.has(name.toLowerCase()), 'real bullets must expose ' + name);
+    }
+    console.log('         curated infantry fields: ' + seenGun.size + ' gun, ' + seenBullet.size + ' bullet, '
+      + groups.length + ' groups, ' + curatedGun.length + ' curated gun rows on the reference soldier');
   });
 
 }

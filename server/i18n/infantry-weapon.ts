@@ -1,4 +1,4 @@
-import type { ContextParamRule, ParamMeta, ParamMetaEn, PathLabelRule, SectionRule } from "./types.ts";
+import type { CommonGroupRule, ContextParamRule, ParamMeta, ParamMetaEn, PathLabelRule, SectionRule } from "./types.ts";
 
 /**
  * Infantry firearms & ammunition as a domain separate from `weapon`.
@@ -1126,3 +1126,82 @@ export const INFANTRY_WEAPON_SECTION_RULES: readonly SectionRule[] = [
     "nameKeywords": [],
   },
 ];
+
+
+/**
+ * Curated "common parameters" groups for the infantry weapon domain.
+ *
+ * They drive the same 「常用载具参数修改」 tab the vehicles use: a soldier opens the tab and sees the
+ * handful of fields that actually change how the unit shoots, grouped by what they do, instead of a
+ * separate page. `fileScope: 'infantry'` keeps these groups on the unit's private gun template and
+ * bullet BLK only, so vehicle groups (which mean something else for a rifle) never match them.
+ */
+export const INFANTRY_WEAPON_COMMON_GROUPS: readonly CommonGroupRule[] = [
+  {
+    id: 'iwc_fire',
+    titleZh: '射击节奏 · 射速与装填',
+    titleEn: 'Rate of Fire & Reload',
+    fileScope: 'infantry',
+    names: [
+      'gun__shotFreq', 'gun__boltFreq', 'gun__reloadTime', 'gun__altReloadTime', 'gun__quickReloadTime',
+      'gun__inspectTime', 'combatShootTime', 'combatFiringRange',
+    ],
+  },
+  {
+    id: 'iwc_recoil',
+    titleZh: '后坐力 · 枪口上跳与回正',
+    titleEn: 'Recoil & Muzzle Control',
+    fileScope: 'infantry',
+    names: [
+      'gun__recoilAmount', 'gun__recoilDirAmount', 'gun__recoilDir', 'gun__recoilControlMult',
+      'gun__recoilRiseMult', 'gun__recoilSpinMult', 'gun__crouchRecoilMult', 'gun__crawlRecoilMult',
+      'gun__visualRecoilMult', 'gun__rotationSpringMult',
+    ],
+  },
+  {
+    id: 'iwc_spread',
+    titleZh: '散布 · 瞄具与开镜操控',
+    titleEn: 'Spread, Sights & Aiming',
+    fileScope: 'infantry',
+    names: [
+      'gun__spreadMult', 'gun_spread__maxDeltaAngle', 'gun_spread__maxDeltaAngleVertical',
+      'gun__deviationInFireReady', 'gun__sightsDistance', 'gun__magnification', 'gun__zeroingDistance',
+      'gun__adsSpeedMult',
+    ],
+  },
+  {
+    id: 'iwc_handling',
+    titleZh: '举枪、惯性与负重',
+    titleEn: 'Handling, Inertia & Weight',
+    fileScope: 'infantry',
+    names: [
+      'weapon__equipTime', 'weapon__holsterTime', 'gun__inertialMass', 'gun__length', 'item__weight',
+    ],
+  },
+  {
+    id: 'iwc_damage_mult',
+    titleZh: '枪械侧伤害、穿深与初速倍率',
+    titleEn: 'Damage, Penetration & Velocity Multipliers',
+    fileScope: 'infantry',
+    names: ['gun__kineticDamageMult', 'gun__armorPowerMult', 'gun__projectileVelocityMult'],
+  },
+  {
+    id: 'iwc_bullet',
+    titleZh: '弹药 · 初速、质量与气动',
+    titleEn: 'Ammunition · Velocity, Mass & Drag',
+    fileScope: 'infantry',
+    names: [
+      'speed', 'mass', 'cartridgeMass', 'caliber', 'Cx', 'ballisticCaliber', 'damageCaliber',
+      'maxDistance', 'effectiveDistance', 'stabilityThreshold',
+    ],
+  },
+  {
+    id: 'iwc_bullet_damage',
+    titleZh: '弹药 · 穿深与距离伤害曲线',
+    titleEn: 'Ammunition · Penetration & Damage Falloff',
+    fileScope: 'infantry',
+    names: ['demarrePenetrationK', 'demarreSpeedPow', 'demarreMassPow', 'demarreCaliberPow'],
+    nameContains: ['hitpower'],
+  },
+];
+

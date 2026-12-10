@@ -4,6 +4,21 @@
 
 const TUNE_TEXT = {
   zh: {
+    iwGunTitle: '步兵枪械 · 射速、后坐与装填',
+    iwAmmoTitle: '步兵弹药 · 初速、威力与弹道',
+    iwHandTitle: '步兵操控 · 举枪、惯性与瞄具',
+    iwRpm: '射速', iwRecoil: '单发后坐力', iwRecoilCtrl: '后坐残留比例',
+    iwSpread: '散布总倍率', iwSpreadAngle: '基础散布角', iwReload: '标准装填时间',
+    iwAltReload: '战术装填时间', iwQuickReload: '快速装填时间',
+    iwSpeed: '初速', iwMass: '弹丸质量', iwPenMul: '穿深倍率', iwDmgMul: '伤害倍率',
+    iwEffDist: '有效射程', iwMaxDist: '最大射程',
+    iwInertia: '武器惯性质量', iwEquip: '举枪时间', iwHolster: '收枪时间',
+    iwAds: '开镜速度倍率', iwSights: '照门至准星距离', iwMag: '瞄具放大倍率',
+    iwZero: '归零距离', iwWeight: '武器重量',
+    iwStatRpm: '射速', iwStatReload: '标准装填', iwStatSpeed: '初速', iwStatPen: '德马尔穿深系数', iwStatInertia: '惯性质量',
+    iwGunHint: '射速按每分钟发数填写，面板会换算成游戏内核的每秒发数（gun__shotFreq）。后坐力是全自动连发时每发抬高准星的角度（弧度），散布总倍率与基础散布角共同决定弹丸落点范围。装填时间对应打空换弹匣、保留半仓与膛内有弹三种动作。这些改动保存后写入本单位的私有枪械模板，其他单位与 AI 步兵仍使用原版数值。',
+    iwAmmoHint: '初速与弹丸质量决定弹道下坠与存速，穿深倍率按原版德马尔系数等比缩放，伤害倍率等比缩放整条距离-威力曲线（HitPower 各距离节点）。有效射程决定命中判定的有效距离，最大射程决定弹丸飞行的极限距离。弹药改动会写入本单位专属的弹药副本，不影响其他单位。',
+    iwHandHint: '惯性质量与武器重量共同影响转身、移动后的枪口拖拽与士兵负重；举枪与收枪时间决定切枪快慢；开镜速度倍率越小开镜越慢；照门至准星距离越长瞄准越稳；归零距离决定弹道与准星重合的位置。',
     loading: '正在读取载具数据...',
     noData: '未能读取该载具的 BLK 数据，请到「完整载具参数修改」手动指定路径。',
     noCards: '当前载具没有可用的快速调校项目，请使用「常用载具参数修改」或「完整载具参数修改」。',
@@ -97,6 +112,21 @@ const TUNE_TEXT = {
     rdHint: '探测距离倍率会同步缩放收发机（transivers）的 range/rangeMax、信号测距上限与显示量程（scopeRanges）。RCS 基准倍率越小（如 0.2）越容易发现隐身小目标；扫描速率倍率越大，扫描周期越短。',
   },
   en: {
+    iwGunTitle: 'Infantry Gun · Rate of Fire, Recoil & Reload',
+    iwAmmoTitle: 'Infantry Ammunition · Velocity, Damage & Ballistics',
+    iwHandTitle: 'Infantry Handling · Equip, Inertia & Sights',
+    iwRpm: 'Rate of fire', iwRecoil: 'Recoil per shot', iwRecoilCtrl: 'Recoil left on aim',
+    iwSpread: 'Spread multiplier', iwSpreadAngle: 'Base spread angle', iwReload: 'Standard reload',
+    iwAltReload: 'Tactical reload', iwQuickReload: 'Quick reload',
+    iwSpeed: 'Muzzle velocity', iwMass: 'Bullet mass', iwPenMul: 'Penetration multiplier', iwDmgMul: 'Damage multiplier',
+    iwEffDist: 'Effective range', iwMaxDist: 'Maximum range',
+    iwInertia: 'Weapon inertia mass', iwEquip: 'Equip time', iwHolster: 'Holster time',
+    iwAds: 'ADS speed multiplier', iwSights: 'Sight radius', iwMag: 'Sight magnification',
+    iwZero: 'Zeroing distance', iwWeight: 'Weapon weight',
+    iwStatRpm: 'Rate of fire', iwStatReload: 'Standard reload', iwStatSpeed: 'Muzzle velocity', iwStatPen: 'Demarre penetration K', iwStatInertia: 'Inertia mass',
+    iwGunHint: 'Rate of fire is entered in rounds per minute and converted into the engine value gun__shotFreq (rounds per second). Recoil is the per-shot aim climb in radians; the spread multiplier and the base spread angle together set how far a round can stray. Reload times cover a full magazine swap, the tactical reload that keeps the magazine, and the quick reload with a round chambered. Saving writes these into a gun template private to this unit; other units and AI infantry keep the stock values.',
+    iwAmmoHint: 'Muzzle velocity and bullet mass drive drop and retained velocity, the penetration multiplier scales the stock Demarre coefficient, and the damage multiplier scales the whole distance-versus-power curve (every HitPower node). Effective range is the distance the hit test still treats as effective, maximum range the travel limit. Ammo edits go into a bullet copy private to this unit.',
+    iwHandHint: 'Inertia mass and weapon weight drive the muzzle drag after turning or moving and the soldier load; equip and holster times set how fast the weapon comes up; a smaller ADS multiplier means slower aiming; a longer sight radius is steadier; the zeroing distance is where the trajectory meets the sights.',
     loading: 'Loading vehicle data...',
     noData: 'Could not read this vehicle\'s BLK data. Pick a path in "Full Vehicle BLK".',
     noCards: 'No quick-tuning items for this vehicle. Use "Common Vehicle Params" or "Full Vehicle BLK".',
@@ -270,10 +300,10 @@ function buildWeaponIndex(params, ovMap) {
   };
 }
 
-function makeTuneCtx(file) {
+function makeTuneCtx(file, ovOverride) {
   const byKey = new Map();
   for (const p of file.params) byKey.set(paramKey(p.pathStr, p.name), p);
-  const ov = getOrCreateAcesFileMap(file.blkPath);
+  const ov = ovOverride || getOrCreateAcesFileMap(file.blkPath);
   return { file, byKey, ov, weapons: buildWeaponIndex(file.params, ov) };
 }
 function tStock(ctx, pathStr, name) { const p = ctx.byKey.get(paramKey(pathStr, name)); return p ? p.value : undefined; }
@@ -2378,6 +2408,209 @@ function radarCards() {
   }];
 }
 
+// --- Cards: per-unit infantry weapon (gun template + bullet BLK) -----------------
+// A soldier's gun lives inside the shared templates/inf/weapons.blk and its bullet inside a shared
+// bullets folder, so neither is a vehicle file. The unit page resolves the chain and hands the cards
+// a virtual source whose override map is the per-unit draft (see infantrySourceList in app.js), which
+// is exactly what the save path turns into private templates.
+function infantryTuneCtx(src) {
+  return makeTuneCtx({ blkPath: src.key, params: src.params }, src.ov);
+}
+
+function infantryGunValues(ctx) {
+  const num = (name) => tNum(tCur(ctx, '', name));
+  return {
+    shotFreq: num('gun__shotFreq'),
+    recoil: num('gun__recoilAmount'),
+    recoilCtrl: num('gun__recoilControlMult'),
+    spread: num('gun__spreadMult'),
+    spreadAngle: num('gun_spread__maxDeltaAngle'),
+    reload: num('gun__reloadTime'),
+    altReload: num('gun__altReloadTime'),
+    quickReload: num('gun__quickReloadTime'),
+  };
+}
+
+function infantryGunCard(src) {
+  const ctx = infantryTuneCtx(src);
+  const v = infantryGunValues(ctx);
+  if (!Number.isFinite(v.shotFreq)) return null;
+  const fields = [
+    { key: 'rpm', label: tt('iwRpm'), unit: 'rpm', min: 1, step: 1, value: fmt(v.shotFreq * 60, 0), stock: fmt(v.shotFreq * 60, 0) + ' rpm' },
+    { key: 'recoil', label: tt('iwRecoil'), unit: 'rad', min: 0, step: 0.002, value: fmt(v.recoil, 4), stock: fmt(v.recoil, 4) },
+    { key: 'recoilCtrl', label: tt('iwRecoilCtrl'), unit: '×', min: 0, step: 0.01, value: fmt(v.recoilCtrl, 3), stock: fmt(v.recoilCtrl, 3) },
+    { key: 'spread', label: tt('iwSpread'), unit: '×', min: 0, step: 0.05, value: fmt(v.spread, 3), stock: fmt(v.spread, 3) },
+    { key: 'spreadAngle', label: tt('iwSpreadAngle'), unit: '°', min: 0, step: 0.005, value: fmt(v.spreadAngle, 4), stock: fmt(v.spreadAngle, 4) },
+    { key: 'reload', label: tt('iwReload'), unit: 's', min: 0.05, step: 0.1, value: fmt(v.reload, 2), stock: fmt(v.reload, 2) },
+    { key: 'altReload', label: tt('iwAltReload'), unit: 's', min: 0.05, step: 0.1, value: fmt(v.altReload, 2), stock: fmt(v.altReload, 2) },
+    { key: 'quickReload', label: tt('iwQuickReload'), unit: 's', min: 0.05, step: 0.1, value: fmt(v.quickReload, 2), stock: fmt(v.quickReload, 2) },
+  ];
+  const keys = ['gun__shotFreq', 'gun__recoilAmount', 'gun__recoilControlMult', 'gun__spreadMult',
+    'gun_spread__maxDeltaAngle', 'gun__reloadTime', 'gun__altReloadTime', 'gun__quickReloadTime']
+    .map((name) => ({ ctx, pathStr: '', name }));
+  return {
+    id: 'infantry_gun',
+    title: tt('iwGunTitle'),
+    sub: src.sub,
+    stats: [
+      [tt('iwStatRpm'), fmt(v.shotFreq * 60, 0) + ' rpm'],
+      [tt('iwStatReload'), fmt(v.reload, 2) + ' s'],
+    ],
+    fields,
+    keys,
+    hint: tt('iwGunHint'),
+    compute(st) {
+      const changes = [];
+      const edited = editedFn(fields, st);
+      const set = (field, name, value) => {
+        if (!Number.isFinite(value)) return;
+        changes.push({ ctx, pathStr: '', name, type: 'real', value: roundTo(value, 6), label: field });
+      };
+      if (edited('rpm') && tNum(st.rpm) > 0) set(tt('iwRpm'), 'gun__shotFreq', tNum(st.rpm) / 60);
+      if (edited('recoil') && tNum(st.recoil) >= 0) set(tt('iwRecoil'), 'gun__recoilAmount', tNum(st.recoil));
+      if (edited('recoilCtrl') && tNum(st.recoilCtrl) >= 0) set(tt('iwRecoilCtrl'), 'gun__recoilControlMult', tNum(st.recoilCtrl));
+      if (edited('spread') && tNum(st.spread) >= 0) set(tt('iwSpread'), 'gun__spreadMult', tNum(st.spread));
+      if (edited('spreadAngle') && tNum(st.spreadAngle) >= 0) set(tt('iwSpreadAngle'), 'gun_spread__maxDeltaAngle', tNum(st.spreadAngle));
+      if (edited('reload') && tNum(st.reload) > 0) set(tt('iwReload'), 'gun__reloadTime', tNum(st.reload));
+      if (edited('altReload') && tNum(st.altReload) > 0) set(tt('iwAltReload'), 'gun__altReloadTime', tNum(st.altReload));
+      if (edited('quickReload') && tNum(st.quickReload) > 0) set(tt('iwQuickReload'), 'gun__quickReloadTime', tNum(st.quickReload));
+      return { changes };
+    },
+  };
+}
+
+function infantryAmmoCard(src) {
+  const ctx = infantryTuneCtx(src);
+  const speed = tNum(tCur(ctx, '', 'speed'));
+  if (!Number.isFinite(speed)) return null;
+  const massKg = tNum(tCur(ctx, '', 'mass'));
+  const penK = tNum(tCur(ctx, 'damage/kinetic', 'demarrePenetrationK'));
+  const effDist = tNum(tCur(ctx, '', 'effectiveDistance'));
+  const maxDist = tNum(tCur(ctx, '', 'maxDistance'));
+  const hitPower = [...ctx.byKey.values()].filter((p) => p.pathStr === 'hitpower' && /^hitpower\d+m$/i.test(p.name));
+  const fields = [
+    { key: 'speed', label: tt('iwSpeed'), unit: 'm/s', min: 1, step: 5, value: fmt(speed, 0), stock: fmt(speed, 0) },
+    { key: 'massG', label: tt('iwMass'), unit: 'g', min: 0.1, step: 0.1, value: fmt(massKg * 1000, 2), stock: fmt(massKg * 1000, 2) },
+    { key: 'penMul', label: tt('iwPenMul'), unit: '×', min: 0.1, step: 0.1, value: '1', stock: '1.00×' },
+    { key: 'dmgMul', label: tt('iwDmgMul'), unit: '×', min: 0.1, step: 0.1, value: '1', stock: '1.00×' },
+    { key: 'effDist', label: tt('iwEffDist'), unit: 'm', min: 1, step: 10, value: fmt(effDist, 0), stock: fmt(effDist, 0) },
+    { key: 'maxDist', label: tt('iwMaxDist'), unit: 'm', min: 1, step: 50, value: fmt(maxDist, 0), stock: fmt(maxDist, 0) },
+  ];
+  const keys = [
+    { ctx, pathStr: '', name: 'speed' },
+    { ctx, pathStr: '', name: 'mass' },
+    { ctx, pathStr: 'damage/kinetic', name: 'demarrePenetrationK' },
+    { ctx, pathStr: '', name: 'effectiveDistance' },
+    { ctx, pathStr: '', name: 'maxDistance' },
+    ...hitPower.map((p) => ({ ctx, pathStr: 'hitpower', name: p.name })),
+  ];
+  return {
+    id: 'infantry_ammo',
+    title: tt('iwAmmoTitle'),
+    sub: src.sub,
+    stats: [
+      [tt('iwStatSpeed'), fmt(speed, 0) + ' m/s'],
+      [tt('iwStatPen'), Number.isFinite(penK) ? fmt(penK, 3) : '-'],
+    ],
+    fields,
+    keys,
+    hint: tt('iwAmmoHint'),
+    compute(st) {
+      const changes = [];
+      const edited = editedFn(fields, st);
+      if (edited('speed') && tNum(st.speed) > 0) {
+        changes.push({ ctx, pathStr: '', name: 'speed', type: 'real', value: Math.round(tNum(st.speed)), label: tt('iwSpeed') });
+      }
+      if (edited('massG') && tNum(st.massG) > 0) {
+        changes.push({ ctx, pathStr: '', name: 'mass', type: 'real', value: roundTo(tNum(st.massG) / 1000, 6), label: tt('iwMass') });
+      }
+      if (edited('penMul') && tNum(st.penMul) > 0 && Number.isFinite(penK)) {
+        changes.push({ ctx, pathStr: 'damage/kinetic', name: 'demarrePenetrationK', type: 'real', value: roundTo(penK * tNum(st.penMul), 4), label: tt('iwPenMul') });
+      }
+      if (edited('dmgMul') && tNum(st.dmgMul) > 0) {
+        for (const p of hitPower) {
+          const pair = Array.isArray(p.value) ? p.value : [p.value, 0];
+          changes.push({
+            ctx, pathStr: 'hitpower', name: p.name, type: p.type,
+            value: [roundTo(Number(pair[0]) * tNum(st.dmgMul), 4), Number(pair[1])],
+            label: tt('iwDmgMul'), silent: p !== hitPower[0],
+          });
+        }
+      }
+      if (edited('effDist') && tNum(st.effDist) > 0) {
+        changes.push({ ctx, pathStr: '', name: 'effectiveDistance', type: 'real', value: Math.round(tNum(st.effDist)), label: tt('iwEffDist') });
+      }
+      if (edited('maxDist') && tNum(st.maxDist) > 0) {
+        changes.push({ ctx, pathStr: '', name: 'maxDistance', type: 'real', value: Math.round(tNum(st.maxDist)), label: tt('iwMaxDist') });
+      }
+      return { changes };
+    },
+  };
+}
+
+function infantryHandlingCard(src) {
+  const ctx = infantryTuneCtx(src);
+  const inertia = tNum(tCur(ctx, '', 'gun__inertialMass'));
+  if (!Number.isFinite(inertia)) return null;
+  const equip = tNum(tCur(ctx, '', 'weapon__equipTime'));
+  const holster = tNum(tCur(ctx, '', 'weapon__holsterTime'));
+  const ads = tNum(tCur(ctx, '', 'gun__adsSpeedMult'));
+  const sights = tNum(tCur(ctx, '', 'gun__sightsDistance'));
+  const mag = tNum(tCur(ctx, '', 'gun__magnification'));
+  const zero = tNum(tCur(ctx, '', 'gun__zeroingDistance'));
+  const weight = tNum(tCur(ctx, '', 'item__weight'));
+  const fields = [
+    { key: 'inertia', label: tt('iwInertia'), unit: 'kg', min: 0.1, step: 0.1, value: fmt(inertia, 2), stock: fmt(inertia, 2) },
+    { key: 'equip', label: tt('iwEquip'), unit: 's', min: 0.05, step: 0.05, value: fmt(equip, 2), stock: fmt(equip, 2) },
+    { key: 'holster', label: tt('iwHolster'), unit: 's', min: 0.05, step: 0.05, value: fmt(holster, 2), stock: fmt(holster, 2) },
+    { key: 'adsSpeed', label: tt('iwAds'), unit: '×', min: 0.1, step: 0.05, value: fmt(ads, 2), stock: fmt(ads, 2) },
+    { key: 'sights', label: tt('iwSights'), unit: 'm', min: 0.01, step: 0.01, value: fmt(sights, 2), stock: fmt(sights, 2) },
+    { key: 'mag', label: tt('iwMag'), unit: '×', min: 0.5, step: 0.5, value: fmt(mag, 2), stock: fmt(mag, 2) },
+    { key: 'zero', label: tt('iwZero'), unit: 'm', min: 1, step: 50, value: fmt(zero, 0), stock: fmt(zero, 0) },
+    { key: 'weight', label: tt('iwWeight'), unit: 'kg', min: 0.1, step: 0.1, value: fmt(weight, 2), stock: fmt(weight, 2) },
+  ];
+  const names = ['gun__inertialMass', 'weapon__equipTime', 'weapon__holsterTime', 'gun__adsSpeedMult',
+    'gun__sightsDistance', 'gun__magnification', 'gun__zeroingDistance', 'item__weight'];
+  return {
+    id: 'infantry_handling',
+    title: tt('iwHandTitle'),
+    sub: src.sub,
+    stats: [[tt('iwStatInertia'), fmt(inertia, 2) + ' kg']],
+    fields,
+    keys: names.map((name) => ({ ctx, pathStr: '', name })),
+    hint: tt('iwHandHint'),
+    compute(st) {
+      const changes = [];
+      const edited = editedFn(fields, st);
+      const set = (field, name, value, min) => {
+        if (!Number.isFinite(value) || value <= (min === undefined ? 0 : min)) return;
+        changes.push({ ctx, pathStr: '', name, type: 'real', value: roundTo(value, 6), label: field });
+      };
+      if (edited('inertia')) set(tt('iwInertia'), 'gun__inertialMass', tNum(st.inertia), 0);
+      if (edited('equip')) set(tt('iwEquip'), 'weapon__equipTime', tNum(st.equip), 0);
+      if (edited('holster')) set(tt('iwHolster'), 'weapon__holsterTime', tNum(st.holster), 0);
+      if (edited('adsSpeed')) set(tt('iwAds'), 'gun__adsSpeedMult', tNum(st.adsSpeed), 0);
+      if (edited('sights')) set(tt('iwSights'), 'gun__sightsDistance', tNum(st.sights), 0);
+      if (edited('mag')) set(tt('iwMag'), 'gun__magnification', tNum(st.mag), 0);
+      if (edited('zero')) set(tt('iwZero'), 'gun__zeroingDistance', tNum(st.zero), 0);
+      if (edited('weight')) set(tt('iwWeight'), 'item__weight', tNum(st.weight), 0);
+      return { changes };
+    },
+  };
+}
+
+function infantryWeaponCards() {
+  if (typeof infantrySourcesByKind !== 'function') return [];
+  const gunSrc = infantrySourcesByKind('gun')[0];
+  const bulletSrc = infantrySourcesByKind('bullet')[0];
+  const cards = [];
+  if (gunSrc) {
+    cards.push(infantryGunCard(gunSrc), infantryHandlingCard(gunSrc));
+  }
+  if (bulletSrc) cards.push(infantryAmmoCard(bulletSrc));
+  return cards.filter(Boolean);
+}
+
 function hasPendingTuneChanges() {
   if (!tuneCards || tuneCards.length === 0) return false;
   return tuneCards.some((c) => effectiveTuneChanges(c.compute(tuneStateFor(c)).changes).length > 0);
@@ -2532,6 +2765,7 @@ function renderTuningView() {
     ...ordnanceCards(weaponCtxByBlk),
     ...radarCards(),
     ctx ? waterCard(ctx, commonBundle.gameDefaults) : null,
+    ...infantryWeaponCards(),
   ].filter(Boolean);
   if (tuneCards.length === 0) { container.innerHTML = '<div class="section muted-center">' + esc(tt('noCards')) + '</div>'; return; }
 

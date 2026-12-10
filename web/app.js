@@ -1275,17 +1275,12 @@ const UI_TEXT = {
     onlyModBlk: '仅看已修改', pinModBlk: '已修改置顶', allSections: '全部分区', swapWep: '🔄 换武器', swapSensor: '📡 换传感器', addSensorBtn: '+ 加装新传感器', addCmSysBtn: '+ 添加干扰物对抗系统',
     syncSkipped: '补丁同步已跳过：无法读取原版数据包，客户端补丁保持上次结果',
     modDegraded: '模组功能降级：启动钩子执行失败，补丁保持上次结果',
-    tabInfGun: '步兵枪械（按单位）',
-    igGunLabel: '枪械模板',
-    igBulletLabel: '弹药参数（伤害 / 初速 / 穿深）',
-    igResetBtn: '还原本页枪械修改',
     igIsolationOn: '已启用单位私有化：保存后本单位的枪械与弹药改动只写入该单位专属副本，其他单位与 AI 步兵继续使用原版数值。',
     igIsolationOff: '私有武器克隆已关闭：伤害与初速（弹药文件）无法按单位隔离，只有枪械本体参数能保存为单位私有。',
-    igGlobalHint: '全局模板页仍保留全部步兵模板的编辑入口，那边的改动对所有单位与 AI 生效；本页只列常用字段，且仅对本单位生效。',
+    igGlobalHint: '全局模板页仍保留全部步兵模板的编辑入口，那边的改动对所有单位与 AI 生效；这三个页签只改本单位，改动写入该单位专属副本。',
     igAiNote: '本单位改动不会外溢到 AI：AI 步兵始终使用原版枪械与弹药，改动只对玩家操控的这个单位生效。',
-    igChainLine: '当前单位的主武器与弹种（详细模板名见悬停提示）：',
+    igChainLine: '当前单位的主武器与弹种（详细模板链见悬停提示）：',
     igUnsupported: '该单位不是可隔离的步兵单位（缺少 squad_spawner+<unit>_unit 模板链），无法按单位编辑枪械。',
-    igLoadFail: '读取该步兵枪械数据失败',
   },
   en: {
     title: 'WT-Offline Vehicle Parameter Editor',
@@ -1312,17 +1307,12 @@ const UI_TEXT = {
     onlyModBlk: 'Modified Only', pinModBlk: 'Pin Modified', allSections: 'All Sections', swapWep: '🔄 Swap', swapSensor: '📡 Swap Sensor', addSensorBtn: '+ Add Sensor', addCmSysBtn: '+ Add Countermeasure System',
     syncSkipped: 'Patch sync skipped: stock pack unreadable, client patches keep the last result',
     modDegraded: 'Mod degraded: a startup hook failed, patches keep the last result',
-    tabInfGun: 'Infantry Weapon (per unit)',
-    igGunLabel: 'Gun template',
-    igBulletLabel: 'Bullet parameters (damage / muzzle velocity / penetration)',
-    igResetBtn: 'Revert gun edits',
     igIsolationOn: 'Per-unit isolation is ON: your gun and bullet edits are saved into a private copy that only this unit reads, while every other unit and AI infantry keep the stock values.',
     igIsolationOff: 'Private weapon cloning is OFF: damage and muzzle velocity cannot be isolated per unit; only the gun body parameters are saved per unit.',
-    igGlobalHint: 'The global template page still exposes every infantry template, and edits there affect all units and AI. This page lists common fields only and affects this unit alone.',
-    igAiNote: 'Edits here never leak into AI infantry: AI units keep the stock gun and bullet, so the change applies only to the unit you play.',
+    igGlobalHint: 'The global template page still exposes every infantry template, and edits there affect all units and AI. These tabs only touch this unit, through a private copy of its gun and ammo.',
+    igAiNote: 'Your edits never leak into AI infantry: AI units keep the stock gun and bullet, so the change applies only to the unit you play.',
     igChainLine: 'Primary weapon and ammunition of this unit (hover for the internal template chain):',
     igUnsupported: 'This unit has no isolatable infantry template chain (squad_spawner+<unit>_unit), so its gun cannot be edited per unit.',
-    igLoadFail: 'Failed to read infantry gun data',
   },
 };
 
@@ -1363,10 +1353,6 @@ function applyUiLanguage() {
   document.getElementById('t_tabCommonPhys').textContent = t('tabCommon');
   document.getElementById('t_tabAces').textContent = t('tabAces');
   document.getElementById('t_tabWpcostRaw').textContent = t('tabWpRaw');
-  document.getElementById('t_tabInfGun').textContent = t('tabInfGun');
-  document.getElementById('btnIgReset').textContent = t('igResetBtn');
-  document.getElementById('igGunLabel').textContent = t('igGunLabel');
-  document.getElementById('igBulletLabel').textContent = t('igBulletLabel');
   document.getElementById('footerHint').textContent = t('footerHint');
   document.getElementById('btnResetVehicle').textContent = t('resetVeh');
   document.getElementById('btnSaveVehicle').textContent = t('saveVeh');
@@ -1390,8 +1376,6 @@ function applyUiLanguage() {
   setPh('commonSearchInput', '搜索常用参数中英文名（如 装填、马力、推力、过载、炮塔，数值框支持 *2 / /1.5 / +50）...', 'Search common params (e.g. reload, horsePowers, thrust; inputs support *2 / /1.5 / +50)...');
   setPh('acesSearchInput', '搜索中文含义 / 英文参数名 / 块路径（如 马力、齿比、装填、推力、马赫、horsePowers）...', 'Search parameter name or path (e.g. horsePowers, speedYaw, rangeMax)...');
   setPh('wpSearchInput', '搜索中文含义 / 参数名（如 训练费、维修、改装件、trainCost、repairCost）...', 'Search wpcost.blk params (e.g. repair, reward, rank, weapons)...');
-  setPh('igSearchInput', '搜索中文含义 / 英文参数名（如 射速、后坐力、散布、装填，数值框支持 *2 / /1.5 / +50）...', 'Search gun params (e.g. fire rate, recoil, spread; inputs support *2 / /1.5 / +50)...');
-  setPh('igBulletSearchInput', '搜索中文含义 / 英文参数名（如 初速、穿深、伤害、弹道）...', 'Search bullet params (e.g. muzzle velocity, penetration, damage)...');
   setTxt('profilesTitle', '多方案预设管理', 'Config Profiles');
   setTxt('profilesDesc', '在不同配置方案之间一键切换（例如「原版微调」与「娱乐强化」），切换后立即同步客户端补丁。', 'Switch between named presets instantly; client patches sync automatically on switch.');
   setPh('newProfileName', '新方案名称（如 娱乐强化）...', 'New profile name...');
@@ -1466,11 +1450,12 @@ let draftWpcostRawText = null;
 let infantryGunData = null;
 let draftInfGunOps = new Map();
 let draftInfBulletOps = new Map();
-let igPage = 0;
-let igBulletPage = 0;
-let igSectionFilter = '';
-let igBulletSectionFilter = '';
-let igAllOpen = true;
+// The gun template and the bullet BLK are not files of their own on disk (the gun lives inside a
+// shared template file, the bullet inside a shared weapons folder), so the three tabs address them
+// through these two virtual keys. Everything else — sections, search, paging, revert — is the
+// ordinary BLK explorer; only the override map and the blkPath differ.
+const INF_GUN_SRC = '__inf_gun__';
+const INF_BULLET_SRC = '__inf_bullet__';
 
 let acesCurrentBlkPath = '';
 let acesInspected = null;
@@ -1959,28 +1944,19 @@ async function selectVehicle(id, skipDirtyCheck) {
   wpInspected = null;
   acesSectionFilter = '';
   wpSectionFilter = '';
-  acesCurrentBlkPath = (currentDetail.availableAcesBlks && currentDetail.availableAcesBlks[0]) || currentDetail.defaultAcesTarget || '';
   acesPage = 0;
   wpPage = 0;
 
   infantryGunData = null;
   draftInfGunOps = new Map();
   draftInfBulletOps = new Map();
-  igPage = 0;
-  igBulletPage = 0;
-  igSectionFilter = '';
-  igBulletSectionFilter = '';
-  const infantryTabBtn = document.getElementById('t_tabInfGun');
-  const infantryTabBody = document.getElementById('tabInfGun');
+  // Infantry units have no vehicle gun BLK: opening the full editor on their own ECS gun template
+  // (the field set the per-unit isolation actually writes) is what a player expects to see.
   const isInfantry = isInfantryUnitClass(currentDetail.unitClass);
-  if (infantryTabBtn) infantryTabBtn.style.display = isInfantry ? '' : 'none';
-  if (!isInfantry && activeTab === 'infGun') {
-    // Only exp_human units reach a gun template chain; fall back to the default tab.
-    activeTab = 'tuning';
-    for (const b of document.querySelectorAll('.tab-btn')) b.classList.toggle('active', b.getAttribute('data-tab') === 'tuning');
-    if (infantryTabBody) infantryTabBody.style.display = 'none';
-    document.getElementById('tabTuning').style.display = 'block';
-  }
+  if (isInfantry) await loadInfantryGun();
+  acesCurrentBlkPath = (isInfantry && infantryGunReady())
+    ? INF_GUN_SRC
+    : ((currentDetail.availableAcesBlks && currentDetail.availableAcesBlks[0]) || currentDetail.defaultAcesTarget || '');
 
   renderEditor();
   syncAcesRawModeUi();
@@ -1988,7 +1964,6 @@ async function selectVehicle(id, skipDirtyCheck) {
   if (activeTab === 'commonPhys' || activeTab === 'tuning') await loadCommonPhysBundle();
   if (activeTab === 'aces') await loadAcesBlk(acesCurrentBlkPath);
   if (activeTab === 'wpcostRaw') await loadWpcostRawBlk();
-  if (activeTab === 'infGun') await loadInfantryGun();
 }
 
 function updateModSummaryBadges() {
@@ -2051,6 +2026,12 @@ function renderEditor() {
   const sel = document.getElementById('acesFileSelect');
   const seenFiles = new Set();
   const files = [];
+  // Per-unit infantry gun/bullet come first: for a soldier they are the files with the real numbers.
+  const infSources = infantrySourceList();
+  for (const src of infSources) {
+    files.push(src.key);
+    seenFiles.add(src.key.toLowerCase());
+  }
   for (const f of [...(v.availableAcesBlks || []), ...draftAcesByFile.keys()]) {
     const low = String(f).toLowerCase();
     if (!low || seenFiles.has(low)) continue;
@@ -2058,10 +2039,16 @@ function renderEditor() {
     files.push(f);
   }
   if (files.length === 0 && v.defaultAcesTarget) files.push(v.defaultAcesTarget);
-  sel.innerHTML = files.map((f) => '<option value="' + esc(f) + '"' + (f.toLowerCase() === acesCurrentBlkPath.toLowerCase() ? ' selected' : '') + '>' + esc(f) + '</option>').join('');
-  document.getElementById('acesManualPath').value = acesCurrentBlkPath;
+  const labels = infantrySourceLabels();
+  sel.innerHTML = files.map((f) => {
+    const label = isInfantrySourceKey(f) ? (labels[f] || f) : f;
+    return '<option value="' + esc(f) + '"' + (f.toLowerCase() === acesCurrentBlkPath.toLowerCase() ? ' selected' : '') + '>' + esc(label) + '</option>';
+  }).join('');
+  // A virtual infantry source has no path a player could type: leave the manual box empty.
+  document.getElementById('acesManualPath').value = isInfantrySourceKey(acesCurrentBlkPath) ? '' : acesCurrentBlkPath;
 
   renderWpcostFields();
+  syncInfantryHints();
   updateModSummaryBadges();
 }
 
@@ -2165,8 +2152,15 @@ function renderCommonPhysView() {
   }
 
   const domain = detectVehicleDomain(currentDetail.unitClass, currentDetail.defaultAcesTarget || '');
-  const groups = COMMON_PARAM_GROUPS[domain] || COMMON_PARAM_GROUPS.ground;
-  const files = commonBundle.files || [];
+  // Infantry: the vehicle groups still cover the soldier BLK, and the unit's own gun template plus
+  // bullet BLK join as two extra "files" so a rifle's fire rate, recoil and ballistics are editable
+  // here instead of on a page of their own.
+  const infFiles = infantrySourceFiles();
+  const groups = [
+    ...(COMMON_PARAM_GROUPS[domain] || COMMON_PARAM_GROUPS.ground),
+    ...(infFiles.length > 0 ? (COMMON_PARAM_GROUPS.infantry_weapon || []) : []),
+  ];
+  const files = [...(commonBundle.files || []), ...infFiles];
 
   const isNonGunWeaponBlk = (blkPathStr) => {
     const bl = String(blkPathStr || '').replace(/\\/g, '/').toLowerCase();
@@ -2177,13 +2171,16 @@ function renderCommonPhysView() {
   const allEntries = [];
   for (const file of files) {
     const blkPath = file.blkPath;
-    const blkShort = blkPath.split('/').pop();
-    const isWeaponFile = blkPath.toLowerCase().includes('/weapons/');
+    const isInfantryWeapon = Boolean(file.isInfantryWeapon);
+    const blkShort = isInfantryWeapon ? (file.label || blkPath) : blkPath.split('/').pop();
+    const isWeaponFile = !isInfantryWeapon && blkPath.toLowerCase().includes('/weapons/');
     const isNonGunWeapon = isWeaponFile && isNonGunWeaponBlk(blkPath);
-    const blockLabels = isWeaponFile ? new Map() : buildWeaponBlockLabels(file.params);
+    const blockLabels = (isWeaponFile || isInfantryWeapon) ? new Map() : buildWeaponBlockLabels(file.params);
     // Modifications such as the smoke-grenade launcher carry a full copy of commonWeapons; those copies
     // are hidden here and edited together with their main weapon (see buildWeaponIndex in panel-tuning.ts).
-    const weaponIndex = isWeaponFile ? null : buildWeaponIndex(file.params, getOrCreateAcesFileMap(file.blkPath));
+    const weaponIndex = (isWeaponFile || isInfantryWeapon) ? null : buildWeaponIndex(file.params, ovMapForFile(file));
+    // Infantry sources keep their own draft map: a gun/bullet edit must never turn into an aces patch.
+    const entryDomain = isInfantryWeapon ? file.domain : (isWeaponFile ? 'weapon' : domain);
     const stockByKey = new Map(file.params.map((q) => [paramKey(q.pathStr, q.name), q]));
     for (const p of file.params) {
       const pl = (p.pathStr || '').toLowerCase();
@@ -2200,17 +2197,20 @@ function renderCommonPhysView() {
         const parentPath = p.pathStr.slice(0, p.pathStr.lastIndexOf('/'));
         wepTag = blockLabels.get(parentPath) || '';
       }
-      allEntries.push({ file, blkPath, blkShort, isWeaponFile, isNonGunWeapon, wepTag, p, mirrors });
+      allEntries.push({
+        file, blkPath, blkShort, isWeaponFile, isNonGunWeapon, wepTag, p, mirrors,
+        ov: ovMapForFile(file), domain: entryDomain, isInfantryWeapon,
+      });
     }
     // Also surface newly added custom sensor BLK overrides (e.g. sensors/sensor[2]/blk for MLWS/MAWS)
-    if (!isWeaponFile && !blkPath.toLowerCase().includes('/fm/')) {
-      const ovMap = getOrCreateAcesFileMap(blkPath);
+    if (!isWeaponFile && !isInfantryWeapon && !blkPath.toLowerCase().includes('/fm/')) {
+      const ovMap = ovMapForFile(file);
       for (const [k, op] of ovMap.entries()) {
         if (stockByKey.has(k)) continue;
         const pStr = (op.path || []).join('/');
         if (pStr.toLowerCase().startsWith('sensors/') && op.name.toLowerCase() === 'blk' && op.type === 'string') {
           const cp = { path: op.path, pathStr: pStr, name: op.name, type: op.type, value: undefined, repeated: false, count: 1, isCustom: true };
-          allEntries.push({ file, blkPath, blkShort, isWeaponFile: false, isNonGunWeapon: false, wepTag: '', p: cp, mirrors: [] });
+          allEntries.push({ file, blkPath, blkShort, isWeaponFile: false, isNonGunWeapon: false, wepTag: '', p: cp, mirrors: [], ov: ovMap, domain: entryDomain });
         }
       }
     }
@@ -2218,6 +2218,7 @@ function renderCommonPhysView() {
 
   // Locate primary unit BLK for "+ Add Sensor" action
   const primaryUnitFile = files.find((f) => {
+    if (f.isInfantryWeapon) return false;
     const l = (f.blkPath || '').toLowerCase();
     return !l.includes('/weapons/') && !l.includes('/fm/') && !l.includes('/sensors/') && !l.includes('/weaponpresets/');
   });
@@ -2233,7 +2234,11 @@ function renderCommonPhysView() {
     const isSwapGroup = grp.id.endsWith('_weapon_swap');
     const isSensorSwapGroup = grp.id.endsWith('_sensor_swap');
 
-    const matched = allEntries.filter(({ blkPath, blkShort, isWeaponFile, isNonGunWeapon, wepTag, p }) => {
+    const matched = allEntries.filter(({ blkPath, blkShort, isWeaponFile, isNonGunWeapon, wepTag, p, isInfantryWeapon, ov, domain: entryDomain }) => {
+      // Infantry groups only see the unit's gun/bullet, and vehicle groups never see them: a rifle's
+      // `mass` is a bullet, not a tank's component mass, and a cannon's `reloadTime` is another thing.
+      if (grp.fileScope === 'infantry') { if (!isInfantryWeapon) return false; }
+      else if (isInfantryWeapon) return false;
       if (grp.fileScope === 'weapon' && (!isWeaponFile || isNonGunWeapon)) return false;
       if (grp.fileScope === 'unit' && isWeaponFile) return false;
       const pl = (p.pathStr || '').toLowerCase();
@@ -2247,21 +2252,22 @@ function renderCommonPhysView() {
       if (!nameHit) return false;
       if (isSwapGroup) {
         if (p.type !== 'string' || p.repeated) return false;
-        const ov = getOrCreateAcesFileMap(blkPath).get(paramKey(p.pathStr, p.name));
-        const valLower = String(ov ? ov.value : p.value || '').trim().replace(/\\/g, '/').toLowerCase();
+        const swapOv = ov.get(paramKey(p.pathStr, p.name));
+        const valLower = String(swapOv ? swapOv.value : p.value || '').trim().replace(/\\/g, '/').toLowerCase();
         if (!valLower.includes('gamedata/weapons/') || valLower.includes('/weaponpresets/') || /dummy|empty_weapon/.test(valLower)) return false;
       }
       if (isSensorSwapGroup) {
         if (p.type !== 'string' || p.repeated) return false;
       }
       if (commonQ) {
-        const desc = describeParam(p, isWeaponFile ? 'weapon' : domain);
+        const desc = describeParam(p, entryDomain);
         const hay = (p.name + ' ' + p.pathStr + ' ' + blkShort + ' ' + wepTag + ' ' + desc.zh + ' ' + desc.effect).toLowerCase();
         if (!commonQ.split(/\s+/).filter(Boolean).every((tk) => hay.includes(tk))) return false;
       }
       return true;
     });
-    if (matched.length === 0 && !(isSensorSwapGroup && primaryUnitFile && !commonQ)) continue;
+    const sensorAddRow = isSensorSwapGroup && Boolean(primaryUnitFile) && !isInfantryUnitClass(currentDetail.unitClass);
+    if (matched.length === 0 && !(sensorAddRow && !commonQ)) continue;
 
     matched.sort((a, b) => (a.isWeaponFile === b.isWeaponFile ? 0 : a.isWeaponFile ? -1 : 1));
     const capped = (isSwapGroup || isSensorSwapGroup) ? matched : matched.slice(0, 60);
@@ -2269,8 +2275,7 @@ function renderCommonPhysView() {
 
     let modInGrp = 0;
     for (const item of capped) {
-      const ovMap = getOrCreateAcesFileMap(item.blkPath);
-      if (ovMap.has(paramKey(item.p.pathStr, item.p.name))) modInGrp++;
+      if (item.ov.has(paramKey(item.p.pathStr, item.p.name))) modInGrp++;
     }
 
     html += '<details class="blk-section"' + (commonAllOpen ? ' open' : '') + '>'
@@ -2290,15 +2295,15 @@ function renderCommonPhysView() {
     for (const item of capped) {
       const rowIdx = renderedRows.length;
       renderedRows.push(item);
-      const { blkPath, blkShort, isWeaponFile, wepTag, p } = item;
-      const ovMap = getOrCreateAcesFileMap(blkPath);
+      const { blkPath, blkShort, isWeaponFile, isInfantryWeapon, wepTag, p, domain: entryDomain } = item;
+      const ovMap = item.ov;
       const k = paramKey(p.pathStr, p.name);
       const ov = ovMap.get(k);
       const changed = Boolean(ov);
       const curVal = changed ? ov.value : p.value;
       const stockStr = p.isCustom ? (lang === 'zh' ? '(新增字段)' : '(Custom)') : (formatBlkVal(p.value, p.type, p.repeated) + formatReadableHint(p.name, p.value));
       const curHint = changed ? formatReadableHint(p.name, curVal) : '';
-      const desc = describeParam(p, isWeaponFile ? 'weapon' : domain);
+      const desc = describeParam(p, entryDomain);
 
       let inputHtml = '';
       if (p.type === 'bool' && !p.repeated) {
@@ -2334,11 +2339,15 @@ function renderCommonPhysView() {
         }
       }
 
-      const sharedBadge = (isWeaponFile
-        ? (privateWeaponsEnabled
-          ? '<span class="badge ok" style="font-size:10px;padding:1px 5px" title="已开启私有武器克隆：保存时将自动为本车克隆独立武器 BLK，不影响其他载具与 AI">' + (lang === 'zh' ? '私有克隆' : 'Private Clone') + '</span>'
-          : '<span class="shared-tag" title="' + esc(t('sharedTip')) + '">' + esc(t('sharedTag')) + '</span>')
-        : '')
+      const privateBadge = (privateWeaponsEnabled
+        ? '<span class="badge ok" style="font-size:10px;padding:1px 5px" title="' + (lang === 'zh'
+          ? '保存时写入该单位专属的枪械模板与弹药副本：其他单位与 AI 步兵继续使用原版数值'
+          : 'Saved into a gun template and bullet copy private to this unit: other units and AI infantry keep the stock values')
+          + '">' + (lang === 'zh' ? '单位私有' : 'Unit-private') + '</span>'
+        : '<span class="shared-tag" title="' + esc(t('sharedTip')) + '">' + esc(t('sharedTag')) + '</span>');
+      const sharedBadge = (isWeaponFile || isInfantryWeapon)
+        ? privateBadge
+        : ''
         + (item.mirrors.length ? '<span class="sync-tag" title="' + esc(t('copySyncTip')) + '">' + esc(t('copySyncTag')) + ' ×' + item.mirrors.length + '</span>' : '');
       const locHint = (wepTag ? '[' + wepTag + '] ' : '') + blkShort + (p.pathStr ? ' · ' + p.pathStr : '');
       html += '<tr class="' + (changed ? 'changed' : '') + '">'
@@ -2354,7 +2363,8 @@ function renderCommonPhysView() {
         + '<td>' + (changed ? '<button class="small danger" data-crevert="' + rowIdx + '">' + esc(t('revert')) + '</button>' : '<span style="color:var(--muted);font-size:11px">' + esc(t('stock')) + '</span>') + '</td>'
         + '</tr>';
     }
-    if (isSensorSwapGroup && primaryUnitFile) {
+    // A soldier takes no sensors: the "+ add sensor" row would write into the unit BLK's sensors block.
+    if (sensorAddRow) {
       const isAirDomain = domain === 'aircraft' || domain === 'helicopter';
       const hasStockCm = primaryUnitFile.params.some((p) => (p.pathStr || '').toLowerCase() === 'countermeasure' || (p.pathStr || '').toLowerCase().startsWith('countermeasure/'));
       const hasDraftCm = [...getOrCreateAcesFileMap(primaryUnitFile.blkPath).values()].some((op) => ((op.path || [])[0] || '').toLowerCase() === 'countermeasure');
@@ -2377,9 +2387,9 @@ function renderCommonPhysView() {
 
   for (const el of container.querySelectorAll('[data-ci]')) {
     const idx = Number(el.getAttribute('data-ci'));
-    const { blkPath, p, mirrors } = renderedRows[idx];
+    const { p, mirrors } = renderedRows[idx];
     el.addEventListener('change', () => {
-      const ovMap = getOrCreateAcesFileMap(blkPath);
+      const ovMap = renderedRows[idx].ov;
       const prevOv0 = ovMap.get(paramKey(p.pathStr, p.name));
       const curBase = prevOv0 ? prevOv0.value : p.value;
       const parsed = parseInputToBlkValue(el.value, p.type, p.repeated, curBase);
@@ -2407,8 +2417,9 @@ function renderCommonPhysView() {
   }
   for (const btn of container.querySelectorAll('[data-cpickwep]')) {
     btn.addEventListener('click', () => {
-      const { file, blkPath, p } = renderedRows[Number(btn.getAttribute('data-cpickwep'))];
-      const ovMap = getOrCreateAcesFileMap(blkPath);
+      const row = renderedRows[Number(btn.getAttribute('data-cpickwep'))];
+      const { file, p } = row;
+      const ovMap = row.ov;
       openWeaponPickerModal(p, file, ovMap, () => {
         setDirty(true);
         updateModSummaryBadges();
@@ -2419,8 +2430,9 @@ function renderCommonPhysView() {
   }
   for (const btn of container.querySelectorAll('[data-cpicksensor]')) {
     btn.addEventListener('click', () => {
-      const { blkPath, p } = renderedRows[Number(btn.getAttribute('data-cpicksensor'))];
-      const ovMap = getOrCreateAcesFileMap(blkPath);
+      const row = renderedRows[Number(btn.getAttribute('data-cpicksensor'))];
+      const { p } = row;
+      const ovMap = row.ov;
       openSensorPickerModal(p, ovMap, () => {
         setDirty(true);
         updateModSummaryBadges();
@@ -2550,8 +2562,9 @@ function renderCommonPhysView() {
   }
   for (const btn of container.querySelectorAll('[data-crevert]')) {
     btn.addEventListener('click', () => {
-      const { blkPath, p, mirrors } = renderedRows[Number(btn.getAttribute('data-crevert'))];
-      const ovMap = getOrCreateAcesFileMap(blkPath);
+      const row = renderedRows[Number(btn.getAttribute('data-crevert'))];
+      const { p, mirrors } = row;
+      const ovMap = row.ov;
       for (const target of [p, ...mirrors]) ovMap.delete(paramKey(target.pathStr, target.name));
       setDirty(true);
       updateModSummaryBadges();
@@ -2567,7 +2580,16 @@ async function loadAcesBlk(blkPath) {
   const reqSeq = ++acesLoadSeq;
   const reqVehId = currentDetail.id;
   acesCurrentBlkPath = (blkPath || '').trim();
-  document.getElementById('acesManualPath').value = acesCurrentBlkPath;
+  document.getElementById('acesManualPath').value = isInfantrySourceKey(acesCurrentBlkPath) ? '' : acesCurrentBlkPath;
+  const infSrc = infantrySourceFor(acesCurrentBlkPath);
+  if (isInfantrySourceKey(acesCurrentBlkPath) && !infSrc) {
+    // The chain may not be resolved yet (first open, or the unit page was never visited).
+    await loadInfantryGun();
+    if (selectedId !== reqVehId) return;
+    renderInfantryAcesSource(acesCurrentBlkPath);
+    return;
+  }
+  if (infSrc) { renderInfantryAcesSource(acesCurrentBlkPath); return; }
   document.getElementById('acesSectionsContainer').innerHTML = '<div class="section" style="text-align:center;color:var(--muted);padding:20px">'
     + (lang === 'zh' ? '正在从 aces.vromfs.bin 解码载具完整 BLK 参数...' : 'Decoding full BLK parameters from aces.vromfs.bin...')
     + '</div>';
@@ -3162,11 +3184,42 @@ function renderGroupedBlkExplorer(opts) {
   if (scrollEl) scrollEl.scrollTop = prevScroll;
 }
 
+/**
+ * Show a virtual infantry source (the unit's own gun template or bullet BLK) in the full editor.
+ * Nothing is fetched and no raw text exists to edit: the bytes belong to a shared file, and the
+ * per-unit isolation is what makes the edit private.
+ */
+function renderInfantryAcesSource(key) {
+  const src = infantrySourceFor(key);
+  if (!src) {
+    document.getElementById('acesSourceBadge').textContent = lang === 'zh' ? '未解析到步兵枪械链' : 'No infantry gun chain';
+    document.getElementById('acesSectionsContainer').innerHTML = '<div class="section" style="text-align:center;color:#ffb4ae;padding:20px">'
+      + esc(infantryHintHtml().replace(/<[^>]+>/g, '')) + '</div>';
+    return;
+  }
+  acesInspected = { ...src.inspected, blkPath: key };
+  acesPage = 0;
+  acesRawPreviewInspected = null;
+  document.getElementById('acesSourceBadge').textContent = src.label + ' · ' + src.params.length + (lang === 'zh' ? ' 项' : ' params');
+  const bSel = document.getElementById('acesBlockSelect');
+  const blocks = (src.inspected.blockPaths || []).filter(Boolean);
+  bSel.innerHTML = '<option value="">' + (lang === 'zh' ? '全部数据块' : 'All Blocks') + ' (' + blocks.length + ')</option>'
+    + blocks.map((bp) => '<option value="' + esc(bp) + '">' + esc(bp) + '</option>').join('');
+  if (!blocks.includes(bSel.value)) bSel.value = '';
+  renderAcesBlkView();
+  syncAcesRawModeUi();
+}
+
 function renderAcesBlkView() {
-  const ovMap = acesCurrentBlkPath ? getOrCreateAcesFileMap(acesCurrentBlkPath) : new Map();
-  const domain = currentDetail ? detectVehicleDomain(currentDetail.unitClass, acesCurrentBlkPath) : 'ground';
+  const infSrc = infantrySourceFor(acesCurrentBlkPath);
+  const ovMap = infSrc ? infSrc.ov : (acesCurrentBlkPath ? getOrCreateAcesFileMap(acesCurrentBlkPath) : new Map());
+  const domain = infSrc ? infSrc.domain : (currentDetail ? detectVehicleDomain(currentDetail.unitClass, acesCurrentBlkPath) : 'ground');
   const rules = DOMAIN_SECTION_RULES[domain] || DOMAIN_SECTION_RULES.ground;
-  const activeInspected = (acesRawPreviewInspected && acesRawPreviewInspected.ok) ? acesRawPreviewInspected : acesInspected;
+  // A section id from another domain would filter everything out; drop it when the source changes.
+  if (acesSectionFilter && !rules.some((r) => r.id === acesSectionFilter)) acesSectionFilter = '';
+  const activeInspected = infSrc
+    ? infSrc.inspected
+    : ((acesRawPreviewInspected && acesRawPreviewInspected.ok) ? acesRawPreviewInspected : acesInspected);
   renderGroupedBlkExplorer({
     inspected: activeInspected,
     stockBaseline: (acesRawPreviewInspected && acesRawPreviewInspected.ok) ? acesInspected : null,
@@ -3221,12 +3274,26 @@ function renderWpcostRawView() {
 
 
 // ---------------------------------------------------------------------------
-// Per-unit infantry weapon isolation: the unit page edits only the fields the
-// server allowlists, and they are written into unit-private ECS templates.
+// Per-unit infantry weapon isolation.
+//
+// A soldier's gun is an ECS template inside a shared template file and its bullet is a BLK inside a
+// shared weapons folder, so neither is a vehicle file the three tabs could address directly. The
+// unit page therefore resolves the chain once (GET /blk/infantry-gun) and exposes the two editable
+// layers as virtual BLK sources: the same explorer, the same overrides map mechanics and the same
+// infantry_weapon domain wording the rest of the panel uses.
 // ---------------------------------------------------------------------------
 function isInfantryUnitClass(unitClass) {
   const c = String(unitClass || '').toLowerCase();
   return c.includes('human') || c.includes('soldier') || c.includes('infantry');
+}
+
+function isInfantrySourceKey(key) {
+  const k = String(key || '');
+  return k === INF_GUN_SRC || k === INF_BULLET_SRC;
+}
+
+function infantryGunReady() {
+  return Boolean(currentDetail && isInfantryUnitClass(currentDetail.unitClass) && infantryGunData && infantryGunData.ok);
 }
 
 function seedInfGunDrafts() {
@@ -3242,12 +3309,18 @@ function seedInfGunDrafts() {
   }
 }
 
+/**
+ * Load the unit's gun/bullet chain and seed the drafts from whatever was saved before (including
+ * edits written by the older dedicated tab), so opening any tab shows the stored values.
+ */
 async function loadInfantryGun() {
   if (!currentDetail) return;
   const reqVehId = currentDetail.id;
-  const box = document.getElementById('igInfoBox');
-  if (box) {
-    box.innerHTML = '<span style="color:var(--muted)">' + (lang === 'zh' ? '正在解析步兵单位模板链...' : 'Resolving the infantry template chain...') + '</span>';
+  if (!isInfantryUnitClass(currentDetail.unitClass)) {
+    infantryGunData = null;
+    draftInfGunOps = new Map();
+    draftInfBulletOps = new Map();
+    return;
   }
   let data;
   try {
@@ -3258,110 +3331,130 @@ async function loadInfantryGun() {
   if (selectedId !== reqVehId) return;
   infantryGunData = data;
   seedInfGunDrafts();
-  igPage = 0;
-  igBulletPage = 0;
-  igSectionFilter = '';
-  igBulletSectionFilter = '';
-  renderInfantryGunView();
 }
 
-function renderInfantryGunView() {
-  const box = document.getElementById('igInfoBox');
-  if (!box) return;
-  const gunBadge = document.getElementById('igGunBadge');
-  const bulletBadge = document.getElementById('igBulletBadge');
-  const bulletBar = document.getElementById('igBulletPagerBar');
-  const gunContainer = document.getElementById('igSectionsContainer');
-  const bulletContainer = document.getElementById('igBulletSectionsContainer');
-  if (!infantryGunData || !infantryGunData.ok) {
-    box.innerHTML = '<span style="color:#ffb4ae">' + esc(t('igUnsupported')) + '</span>'
+/** Human label for a virtual source, e.g. "步兵枪械 · sig_xm5_gun / 步兵弹药 · 6.8x51_m1186_ep". */
+function infantrySourceLabels() {
+  const res = (infantryGunData && infantryGunData.resolution) || {};
+  const gunTpl = String(res.gunTemplate || '').trim();
+  const bullet = String(res.bulletBlk || '').split('/').pop().replace(/\.blk$/i, '');
+  return {
+    [INF_GUN_SRC]: (lang === 'zh' ? '步兵枪械（本单位）' : 'Infantry Gun (this unit)') + (gunTpl ? ' · ' + gunTpl : ''),
+    [INF_BULLET_SRC]: (lang === 'zh' ? '步兵弹药（本单位）' : 'Infantry Ammo (this unit)') + (bullet ? ' · ' + bullet : ''),
+  };
+}
+
+/**
+ * The gun and bullet of the current unit as virtual files: { key, kind, domain, params, ov, inspected }.
+ * `ov` is the live draft map the tab edits, so every tab writes through to the same per-unit ops.
+ */
+function infantrySourceList() {
+  if (!infantryGunReady()) return [];
+  const labels = infantrySourceLabels();
+  const res = infantryGunData.resolution || {};
+  const list = [];
+  const gun = infantryGunData.gun;
+  if (gun && gun.ok) {
+    list.push({
+      key: INF_GUN_SRC,
+      kind: 'gun',
+      domain: 'infantry_weapon',
+      label: labels[INF_GUN_SRC],
+      sub: res.gunTemplate || '',
+      params: gun.params || [],
+      inspected: gun,
+      ov: draftInfGunOps,
+    });
+  }
+  const bullet = infantryGunData.bullet;
+  if (bullet && bullet.ok) {
+    list.push({
+      key: INF_BULLET_SRC,
+      kind: 'bullet',
+      domain: 'infantry_weapon',
+      label: labels[INF_BULLET_SRC],
+      sub: String(res.bulletBlk || '').split('/').pop() || '',
+      params: bullet.params || [],
+      inspected: bullet,
+      ov: draftInfBulletOps,
+    });
+  }
+  return list;
+}
+
+function infantrySourceFor(key) {
+  if (!isInfantrySourceKey(key)) return null;
+  return infantrySourceList().find((src) => src.key === key) || null;
+}
+
+/** Virtual sources of one kind ('gun' | 'bullet'), in the shape the quick-tuning cards take. */
+function infantrySourcesByKind(kind) {
+  return infantrySourceList().filter((src) => src.kind === kind);
+}
+
+/** The virtual sources in the plain "file" shape the common-parameters tab walks. */
+function infantrySourceFiles() {
+  return infantrySourceList().map((src) => ({
+    blkPath: src.key,
+    params: src.params,
+    ov: src.ov,
+    domain: src.domain,
+    isInfantryWeapon: true,
+    infantryKind: src.kind,
+    label: src.label,
+  }));
+}
+
+/** Override map of a tab file: infantry sources carry their own map, real BLKs use the aces draft. */
+function ovMapForFile(file) {
+  if (file && file.ov) return file.ov;
+  return getOrCreateAcesFileMap(file.blkPath);
+}
+
+/** Override map of whatever the full editor currently shows (real BLK or virtual infantry source). */
+function acesOvMapForCurrent() {
+  const src = infantrySourceFor(acesCurrentBlkPath);
+  return src ? src.ov : getOrCreateAcesFileMap(acesCurrentBlkPath);
+}
+
+/** Short inline explanation of what the per-unit isolation does, shown in the shared tabs. */
+function infantryHintHtml() {
+  if (!infantryGunReady()) {
+    return '<span style="color:#ffb4ae">' + esc(t('igUnsupported')) + '</span>'
       + (infantryGunData && infantryGunData.error ? ' <span class="mono">(' + esc(infantryGunData.error) + ')</span>' : '');
-    document.getElementById('igSectionChips').innerHTML = '';
-    document.getElementById('igBulletSectionChips').innerHTML = '';
-    gunContainer.innerHTML = '';
-    bulletContainer.innerHTML = '';
-    gunBadge.textContent = '-';
-    bulletBadge.textContent = '-';
-    return;
   }
   const res = infantryGunData.resolution || {};
   const privateOn = infantryGunData.privateWeaponsEnabled !== false;
-  // Internal template names stay in the hover title; the visible line speaks about the gun and the
-  // round a player can recognise. Nothing on this page should read like a file path.
-  const gunDisplay = String(res.gunTemplate || '').replace(/_(gun|weapon|rifle)$/i, '') || res.gunTemplate || '-';
-  const bulletDisplay = String(res.bulletBlk || '').split('/').pop().replace(/\.blk$/i, '');
-  const unitDisplay = String(res.unitTemplate || '').replace(/_unit$/i, '') || (currentDetail && currentDetail.id) || '-';
+  const labels = infantrySourceLabels();
   const chainTitle = [res.unitBlkPath, res.ecsTemplate, res.gunTemplate, res.bulletBlk].filter(Boolean).join(' → ');
-  box.innerHTML = [
-    '<div>' + esc(privateOn ? t('igIsolationOn') : t('igIsolationOff')) + '</div>',
-    '<div style="color:var(--muted)">' + esc(t('igGlobalHint')) + '</div>',
-    '<div style="color:var(--muted)">' + esc(t('igAiNote')) + '</div>',
-    '<div style="margin-top:6px" title="' + esc(chainTitle) + '">' + esc(t('igChainLine'))
-      + ' <span class="mono">' + esc(unitDisplay) + '</span>'
-      + ' · ' + '<span class="mono">' + esc(gunDisplay) + '</span>'
-      + (bulletDisplay ? ' · ' + '<span class="mono">' + esc(bulletDisplay) + '</span>' : '') + '</div>',
-  ].join('');
-  gunBadge.textContent = gunDisplay;
-  gunBadge.title = res.gunTemplate || '';
-  bulletBadge.textContent = bulletDisplay || '-';
-  bulletBadge.title = res.bulletBlk || '';
+  return '<span>' + esc(privateOn ? t('igIsolationOn') : t('igIsolationOff')) + '</span>'
+    + '<br><span style="color:var(--muted)">' + esc(t('igAiNote')) + '</span>'
+    + '<br><span style="color:var(--muted)">' + esc(t('igGlobalHint')) + '</span>'
+    + '<br><span style="color:var(--muted)" title="' + esc(chainTitle) + '">' + esc(t('igChainLine')) + '</span> '
+    + '<span class="mono">' + esc(labels[INF_GUN_SRC]) + '</span>'
+    + (infantrySourceFor(INF_BULLET_SRC) ? ' · <span class="mono">' + esc(labels[INF_BULLET_SRC]) + '</span>' : '');
+}
 
-  renderGroupedBlkExplorer({
-    inspected: infantryGunData.gun,
-    stockBaseline: null,
-    overridesMap: draftInfGunOps,
-    rules: DOMAIN_SECTION_RULES.infantry_weapon || DOMAIN_SECTION_RULES.weapon,
-    domain: 'infantry_weapon',
-    sectionFilter: igSectionFilter,
-    setSectionFilter: (secId) => { igSectionFilter = secId; igPage = 0; renderInfantryGunView(); },
-    searchText: document.getElementById('igSearchInput').value,
-    blockFilter: '',
-    onlyMod: false,
-    pinMod: true,
-    pageNum: igPage,
-    onPageClamp: (p) => { igPage = p; },
-    allOpen: igAllOpen,
-    chipsId: 'igSectionChips',
-    containerId: 'igSectionsContainer',
-    statsId: 'igParamStats',
-    pageLabelId: 'igPageLabel',
-    prevBtnId: 'igPrevBtn',
-    nextBtnId: 'igNextBtn',
-    onMutate: () => { setDirty(true); updateModSummaryBadges(); renderInfantryGunView(); },
-  });
-
-  const hasBullet = Boolean(infantryGunData.bullet && infantryGunData.bullet.ok);
-  document.getElementById('igBulletBox').style.display = hasBullet ? 'block' : 'none';
-  if (bulletBar) bulletBar.style.display = hasBullet ? 'flex' : 'none';
-  if (!hasBullet) {
-    document.getElementById('igBulletSectionChips').innerHTML = '';
-    bulletContainer.innerHTML = '';
-    bulletBadge.textContent = '-';
-    return;
+/** Fill the per-unit infantry hint strip of the shared tabs (or hide it for other vehicles). */
+function syncInfantryHints() {
+  const show = Boolean(currentDetail && isInfantryUnitClass(currentDetail.unitClass));
+  for (const id of ['acesInfHint', 'commonInfHint']) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.style.display = show ? 'block' : 'none';
+    el.innerHTML = show ? infantryHintHtml() : '';
   }
-  renderGroupedBlkExplorer({
-    inspected: infantryGunData.bullet,
-    stockBaseline: null,
-    overridesMap: draftInfBulletOps,
-    rules: DOMAIN_SECTION_RULES.infantry_weapon || DOMAIN_SECTION_RULES.weapon,
-    domain: 'infantry_weapon',
-    sectionFilter: igBulletSectionFilter,
-    setSectionFilter: (secId) => { igBulletSectionFilter = secId; igBulletPage = 0; renderInfantryGunView(); },
-    searchText: document.getElementById('igBulletSearchInput').value,
-    blockFilter: '',
-    onlyMod: false,
-    pinMod: true,
-    pageNum: igBulletPage,
-    onPageClamp: (p) => { igBulletPage = p; },
-    allOpen: igAllOpen,
-    chipsId: 'igBulletSectionChips',
-    containerId: 'igBulletSectionsContainer',
-    statsId: 'igBulletParamStats',
-    pageLabelId: 'igBulletPageLabel',
-    prevBtnId: 'igBulletPrevBtn',
-    nextBtnId: 'igBulletNextBtn',
-    onMutate: () => { setDirty(true); updateModSummaryBadges(); renderInfantryGunView(); },
-  });
+}
+
+/** Reset gun + bullet drafts of the current unit (the "revert all gun edits" action). */
+function revertInfantryDrafts() {
+  if (!infantryGunReady()) return false;
+  if (draftInfGunOps.size === 0 && draftInfBulletOps.size === 0) return false;
+  draftInfGunOps = new Map();
+  draftInfBulletOps = new Map();
+  setDirty(true);
+  updateModSummaryBadges();
+  return true;
 }
 let isSavingVehicle = false;
 async function saveCurrentVehicle() {
@@ -3441,7 +3534,6 @@ async function saveCurrentVehicle() {
       if (infantryGunData && infantryGunData.ok) {
         infantryGunData.saved = res.infantryGun || null;
         seedInfGunDrafts();
-        renderInfantryGunView();
       }
       setDirty(false);
       renderWpcostFields();
@@ -3521,7 +3613,6 @@ for (const btn of document.querySelectorAll('.tab-btn')) {
     document.getElementById('tabCommonPhys').style.display = activeTab === 'commonPhys' ? 'block' : 'none';
     document.getElementById('tabAces').style.display = activeTab === 'aces' ? 'block' : 'none';
     document.getElementById('tabWpcostRaw').style.display = activeTab === 'wpcostRaw' ? 'block' : 'none';
-    document.getElementById('tabInfGun').style.display = activeTab === 'infGun' ? 'block' : 'none';
     // Economy presets only make sense next to the economy fields
     document.querySelector('.quick-bar').style.display = activeTab === 'wpcost' ? 'flex' : 'none';
     if (!currentDetail) return;
@@ -3539,10 +3630,6 @@ for (const btn of document.querySelectorAll('.tab-btn')) {
       if (!wpInspected) await loadWpcostRawBlk();
       else renderWpcostRawView();
     }
-    if (activeTab === 'infGun') {
-      if (!infantryGunData) await loadInfantryGun();
-      else renderInfantryGunView();
-    }
   });
 }
 document.getElementById('btnCommonToggleAll').addEventListener('click', () => { commonAllOpen = !commonAllOpen; renderCommonPhysView(); });
@@ -3550,27 +3637,6 @@ document.getElementById('btnCommonToggleAll').addEventListener('click', () => { 
 document.getElementById('acesFileSelect').addEventListener('change', (e) => loadAcesBlk(e.target.value));
 document.getElementById('btnLoadAcesPath').addEventListener('click', () => loadAcesBlk(document.getElementById('acesManualPath').value));
 
-// Per-unit infantry gun tab: search, section reset and "revert this page" controls
-document.getElementById('igSearchInput').addEventListener('input', () => { igPage = 0; renderInfantryGunView(); });
-document.getElementById('igBulletSearchInput').addEventListener('input', () => { igBulletPage = 0; renderInfantryGunView(); });
-document.getElementById('btnIgToggleAll').addEventListener('click', () => { igAllOpen = !igAllOpen; renderInfantryGunView(); });
-document.getElementById('igPrevBtn').addEventListener('click', () => { if (igPage > 0) { igPage--; renderInfantryGunView(); } });
-document.getElementById('igNextBtn').addEventListener('click', () => { igPage++; renderInfantryGunView(); });
-document.getElementById('igBulletPrevBtn').addEventListener('click', () => { if (igBulletPage > 0) { igBulletPage--; renderInfantryGunView(); } });
-document.getElementById('igBulletNextBtn').addEventListener('click', () => { igBulletPage++; renderInfantryGunView(); });
-document.getElementById('btnIgReset').addEventListener('click', async () => {
-  if (!infantryGunData || !infantryGunData.ok) return;
-  if (draftInfGunOps.size === 0 && draftInfBulletOps.size === 0) {
-    showToast(lang === 'zh' ? '本页没有待还原的枪械修改' : 'No gun edits to revert on this page', 'ok');
-    return;
-  }
-  draftInfGunOps = new Map();
-  draftInfBulletOps = new Map();
-  setDirty(true);
-  updateModSummaryBadges();
-  renderInfantryGunView();
-  showToast(lang === 'zh' ? '已还原本页枪械修改（保存后生效）' : 'Gun edits reverted on this page (apply on save)', 'ok');
-});
 document.getElementById('acesSearchInput').addEventListener('input', () => { acesPage = 0; renderAcesBlkView(); });
 document.getElementById('acesBlockSelect').addEventListener('change', () => { acesPage = 0; renderAcesBlkView(); });
 document.getElementById('acesOnlyModCheck').addEventListener('change', () => { acesPage = 0; renderAcesBlkView(); });
@@ -3591,8 +3657,9 @@ document.getElementById('btnAddCustomAces').addEventListener('click', () => {
   const pathArr = p ? p.split('/').map((s) => s.trim()).filter(Boolean) : [];
   const parsed = isRep ? parseInputToBlkValue(v, t, true) : parseSingleVal(v, t);
   if (!isValidParsedBlkValue(parsed, t, isRep)) { showToast(lang === 'zh' ? '数值格式或维度与所选类型不匹配，请检查后重试' : 'Invalid value format or dimension for selected type', 'err'); return; }
-  const ovMap = getOrCreateAcesFileMap(acesCurrentBlkPath);
+  const ovMap = acesOvMapForCurrent();
   const fullPathStr = pathArr.join('/');
+  // eslint-disable-next-line no-unused-expressions
   ovMap.set(paramKey(fullPathStr, n), {
     path: pathArr, name: n, type: t, value: parsed,
     ...(isRep ? { repeated: true } : {}),
@@ -4357,6 +4424,30 @@ function openDiffModal() {
     }
   }
 
+  // 4. Per-unit infantry gun / bullet edits: they never appear as aces patches, so list them here
+  // against the stock gun template / bullet BLK the unit chain resolved.
+  for (const [kind, ops, src] of [
+    ['gun', draftInfGunOps, infantrySourceFor(INF_GUN_SRC)],
+    ['bullet', draftInfBulletOps, infantrySourceFor(INF_BULLET_SRC)],
+  ]) {
+    for (const [key, op] of ops.entries()) {
+      const stock = src ? (src.params || []).find((q) => paramKey(q.pathStr, q.name) === key) : undefined;
+      const name = ((op.path && op.path.length) ? op.path.join('/') + '/' : '') + op.name;
+      const desc = describeParam(stock || { name: op.name, pathStr: (op.path || []).join('/'), type: op.type }, 'infantry_weapon');
+      rows.push({
+        kind: kind === 'gun' ? 'infGun' : 'infBullet',
+        path: key,
+        group: (kind === 'gun'
+          ? (lang === 'zh' ? '步兵枪械 · 本单位私有模板' : 'Infantry gun · unit-private template')
+          : (lang === 'zh' ? '步兵弹药 · 本单位私有副本' : 'Infantry ammo · unit-private copy')),
+        key,
+        label: desc.zh + ' (' + name + ')',
+        from: stock ? formatBlkVal(stock.value, stock.type, stock.repeated) : (lang === 'zh' ? '(新增字段)' : '(new field)'),
+        to: formatBlkVal(op.value, op.type, op.repeated),
+      });
+    }
+  }
+
   document.getElementById('diffSummaryText').textContent = lang === 'zh'
     ? ('共 ' + rows.length + ' 项自定义修改（可点击单项「↺ 还原」撤回）：')
     : (rows.length + ' custom overrides (click Revert on any item to undo):');
@@ -4410,6 +4501,12 @@ function openDiffModal() {
         } else if (r.kind === 'aces') {
           const m = draftAcesByFile.get(r.blkPath);
           if (m) m.delete(r.key);
+          if (activeTab === 'aces') renderAcesBlkView();
+          if (activeTab === 'commonPhys') renderCommonPhysView();
+          if (activeTab === 'tuning') { tuneState.clear(); renderTuningView(); }
+        } else if (r.kind === 'infGun' || r.kind === 'infBullet') {
+          if (r.kind === 'infGun') draftInfGunOps.delete(r.path);
+          else draftInfBulletOps.delete(r.path);
           if (activeTab === 'aces') renderAcesBlkView();
           if (activeTab === 'commonPhys') renderCommonPhysView();
           if (activeTab === 'tuning') { tuneState.clear(); renderTuningView(); }
@@ -4709,9 +4806,12 @@ function bindRawTextareaTabKey(textarea) {
 }
 
 function syncAcesRawModeUi() {
+  const virtual = isInfantrySourceKey(acesCurrentBlkPath);
   const blkKey = (acesCurrentBlkPath || '').trim().toLowerCase();
-  const hasRaw = Boolean(blkKey && draftAcesRawTexts.has(blkKey));
+  // A virtual infantry source has no file of its own, so there is nothing to edit verbatim.
+  const hasRaw = Boolean(!virtual && blkKey && draftAcesRawTexts.has(blkKey));
   const btn = document.getElementById('btnAcesRawMode');
+  if (virtual && acesRawMode) acesRawMode = false;
   const box = document.getElementById('acesRawEditorBox');
   const banner = document.getElementById('acesRawOverrideBanner');
   const filterRow = document.getElementById('acesTableFilterRow');
@@ -4720,6 +4820,8 @@ function syncAcesRawModeUi() {
   const pager = document.getElementById('acesPagerBar');
   const customBox = document.getElementById('acesCustomParamBox');
   const badge = document.getElementById('acesRawStatusBadge');
+  if (btn) btn.style.display = virtual ? 'none' : '';
+  if (customBox) customBox.style.display = (virtual || acesRawMode) ? 'none' : '';
   if (btn) {
     btn.textContent = acesRawMode
       ? (lang === 'zh' ? '返回参数表格' : 'Back to Table')
@@ -4732,7 +4834,6 @@ function syncAcesRawModeUi() {
   if (chips) chips.style.display = acesRawMode ? 'none' : '';
   if (sections) sections.style.display = acesRawMode ? 'none' : '';
   if (pager) pager.style.display = acesRawMode ? 'none' : '';
-  if (customBox) customBox.style.display = acesRawMode ? 'none' : '';
   if (badge) {
     badge.textContent = hasRaw
       ? (lang === 'zh' ? '已启用原始文本覆盖（原样保存，不格式化）' : 'Raw override active (verbatim)')

@@ -312,6 +312,7 @@ export const INFANTRY_GUN_PARAM_ALLOWLIST: ReadonlySet<string> = new Set([
   'gun__recoilamount', 'gun__recoildiramount', 'gun__recoildir', 'gun__recoilrisemult', 'gun__recoilcontrolmult',
   'gun__visualrecoilmult', 'gun__recoilspinmult', 'gun__rotationspringmult', 'gun__crouchrecoilmult', 'gun__crawlrecoilmult',
   'gun__adsspeedmult', 'gun__spreadmult', 'gun_spread__maxdeltaangle', 'gun_spread__maxdeltaanglevertical',
+  'gun__deviationinfireready',
   'gun__sightsdistance', 'gun__magnification', 'gun__zeroingdistance', 'gun__length', 'gun__inertialmass', 'item__weight',
   'weapon__holstertime', 'weapon__equiptime', 'combatfiringrange', 'combatshoottime',
   'gun__kineticdamagemult', 'gun__armorpowermult', 'gun__projectilevelocitymult',
@@ -3077,6 +3078,8 @@ export default {
                 + (entry.wpcostRawText ? 1 : 0)
                 + entry.aces.reduce((acc, p) => acc + p.ops.length, 0)
                 + (entry.acesRawTexts ? Object.keys(entry.acesRawTexts).length : 0)
+                // Per-unit gun/bullet edits are stored outside the aces patches but are still edits.
+                + (entry.infantryGun ? entry.infantryGun.gunOps.length + entry.infantryGun.bulletOps.length : 0)
               : 0,
           });
         }
