@@ -1220,6 +1220,9 @@ function resolvePrimaryStockUnitBlk(vehId: string, inspector: VehicleBlkInspecto
   const candidates = [
     `gamedata/units/tankmodels/${low}.blk`,
     `gamedata/flightmodels/${low}.blk`,
+    // Infantry (`exp_human`) unit BLKs live in units/humans; without this an edited squad
+    // never gets a stock __wto_ai clone and AI keeps flying the player's modified stats.
+    `gamedata/units/humans/${low}.blk`,
     `gamedata/units/ships/${low}.blk`,
   ];
   for (const c of candidates) {
@@ -1235,6 +1238,7 @@ function scanBootReadyAiClones(modDir: string): Set<string> {
     join(acesRoot, 'gamedata', 'units', 'tankmodels'),
     join(acesRoot, 'gamedata', 'flightmodels'),
     join(acesRoot, 'gamedata', 'units', 'ships'),
+    join(acesRoot, 'gamedata', 'units', 'humans'),
   ];
   const suffixBlk = `${AI_CLONE_SUFFIX}.blk`;
   for (const d of dirs) {
