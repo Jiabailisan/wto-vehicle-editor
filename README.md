@@ -1,7 +1,7 @@
 # WT-Offline 载具参数修改器 / Vehicle Parameter Editor
 
 - Mod ID: `jiabailisan.vehicle-editor`
-- Version: `1.6.7`
+- Version: `1.6.8`
 - Author: `Jiabailisan`
 - Target: `WT-Offline` (`format: 1`, `api_version: "0.1-experimental"`, `2.61.0.*`)
 - License: [AGPL-3.0](LICENSE)（`server/lib/blk`、`server/lib/vromfs` 原样复制自 [WT-Offline](https://git.wto-project.net/Sh3ll_in_Sh3ll/WT-Offline) 的 `packages/blk/src` 与 `packages/vromfs/src`；上游以 AGPL-3.0-or-later 发布，复制件未修改）
@@ -16,7 +16,7 @@
 - **多配置方案管理（`🗂 方案`）与全局参数页（`🌐 全局参数`）**：支持新建、克隆、切换、重命名与删除多套独立调参方案；顶栏独立提供 **「🌐 全局参数」** 工作区，收录 `aces.vromfs.bin` / `char.vromfs.bin` 共 **211 个全游全局文件**（5 大分类：`explosive.blk`、`armor_classes.blk`、`secondary_shatter_presets.blk`、`ricochet*.blk`、`slope_effect.blk`、`gameparams.blk`、`crew_skills.blk`、`warpoints.blk`、`modifications.blk`、`rank.blk`、2 个 `templates/inf` 步兵 ECS 模板与全部 179 个 `projectile_types/*.blk` 弹种预设，并支持打开任意自定义全局路径）。
 - **同型载具一键复制（`📋 复制给其他载具`）与单车分享（`📤 分享本车`）**：可将当前载具的 `wpcost` 与 `aces` 修改一键复制到另一辆载具（自动智能重映射车体与气动 `fm/` BLK 路径），也支持单车精简 JSON 分享码导出与自动识别导入。
 
-### 五大编辑视图（由浅入深）
+### 六大编辑视图（由浅入深）
 1. **快速调校**（默认页）：覆盖**陆战、固定翼、直升机、海战四大类**共 13 类调校卡片，支持「全部应用到草稿」与多卡片并发编辑：
    - **陆战**：传动极速/马力/最高转速、待发弹架与自动装弹机容量（联动总备弹与 `wpcost` 弹链上限）、炮塔转速/俯仰（自动同步 `limitsTable` 与改装件武器副本）/稳定器/射速/弹匣、两栖喷水推进与水阻。
    - **固定翼与直升机**：推力/功率/空重/内油（含油耗反比例补偿、独立油耗倍率与分油箱同步）、VNE/MNE/过载 G 值/襟翼起落架限速、发动机温控、`WeaponSlots` 机炮与热诱/箔条干扰物、导弹/火箭调校。
@@ -26,6 +26,7 @@
 3. **常用经济分房参数修改**：修改科技树等级、街机/历史/全真/陆战对地分房权重（`mrank ↔ BR` 自动换算）、研发点、银狮/金鹰价格、收益倍率、维修费与免费维修次数，提供 4 个顶部经济快捷预设，保存后服务端收益实时生效。
 4. **完整载具参数修改**：读取并编辑 `aces.vromfs.bin`（车体、气动 FM、武器/导弹/航弹、挂架容器、雷达/传感器）全部参数，支持自定义新增字段（含 `多值列表` `repeated: true` 与全 BLK 类型）、自然数字逐段排序、**「以原始格式编辑」**（不格式化原文，切回表格实时同步高亮预览并支持叠加微调）与单键还原。
 5. **完整经济分房参数修改**：直接浏览并编辑 `char.vromfs.bin -> config/wpcost.blk` 下该载具的完整参数，同样支持 **「以原始格式编辑」** 与表格实时联动。
+6. **步兵枪械（按单位）**（步兵载具专属，步兵页签仅在 `exp_human` 单位上出现）：按单位编辑该步兵的枪械与弹药常用字段——射速、后坐力、散布、装填时间、枪重、瞄准倍率，以及**弹速（初速）、穿深系数（德马尔 K）、伤害曲线（HitPower）**。保存时为本单位生成私有 ECS 模板（`<枪械>__ve_<单位>` 以 `_use` 继承原版枪械模板，只覆写改动字段；单位模板 `<单位>_ve_unit` 继承原版单位模板并只替换主武器槽），弹药则克隆为该单位私有 BLK 并重定向 `gun__shells`——**其他步兵单位、AI 步兵与全局模板均不受影响**。还原/取消编辑会自动删除私有模板与克隆，无孤儿残留。
 
 ### 安全隔离、本地化与工具链
 - **AI 原版副本与分房权重双隔离（`AI 原版隔离`）**：默认开启。修改物理/武器/传感器 BLK（含原始格式编辑）自动克隆原版 `<id>__wto_ai` 副本（不写入科技树与商店）；修改分房权重（`economicRank*`）时自动按原版权重窗口过滤 AI 匹配池——**无论大改性能还是调整权重，AI 均保持原版性能与正确分房**（重启游戏生效）。
@@ -35,7 +36,7 @@
 - **批量操作与工程保障**：支持按筛选条件（含 BR 区间）批量调整经济/分房预设与实战性能倍率、`Ctrl+S` 快捷保存、原版基线读取防存档污染、本地写接口 CSRF 校验、原子写入与内置零依赖 `node scripts/self-check.mjs` 自动化自检套件。
 - **原版数据包不可读时安全跳过**：无法打开 `wtoffline/stock/aces.vromfs.bin` 或 `char.vromfs.bin` 时不再写入/删除任何客户端补丁（否则启动器会因目标文件不存在而整包打包失败），保留上次产物、在日志与面板明确提示，原版包恢复后自动重试；补丁写入改为「先算后写、失败回滚」，单条异常不会留下写了一半的数据包目录。
 - **启动钩子失败只降级不中断**：钩子内的异常（含补丁同步失败）记录为错误并通过 `/status`、`/api/vehicles` 与面板提示「模组功能降级」，服务端继续启动，不会静默当作成功。
-- **步兵（`exp_human`）支持范围**：可编辑步兵单位的 `wpcost` 经济/分房与 `gamedata/units/humans/*.blk` 单位参数（移动、体力、视野、武器操控、`DamageParts` 等），并为 AI 生成原版克隆；步兵枪械的真实数值位于 `templates/inf/weapons.blk` ECS 模板（全局生效、玩家与 AI 步兵共用，无法按单位隔离），已收入「全局参数」页的步兵模板分类。
+- **步兵（`exp_human`）支持范围**：可编辑步兵单位的 `wpcost` 经济/分房与 `gamedata/units/humans/*.blk` 单位参数（移动、体力、视野、武器操控、`DamageParts` 等），并为 AI 生成原版克隆；新增 **「步兵枪械（按单位）」** 页签，把枪械与弹药数值真正按单位隔离：玩家单位走私有 `<枪械>__ve_<单位>` / `<单位>_ve_unit` 模板与私有弹药克隆，AI 单位走 `<单位>__wto_ai` + `<单位>__wto_ai_unit` 沿用原版枪械模板，二者互不影响。「全局参数」页的 2 个 `templates/inf` 模板仍是全局编辑入口（对所有单位与 AI 生效），文案已明确标注「全局」。
 
 ## 安装与使用
 
@@ -54,12 +55,13 @@
 - **Multi-Profile Presets (`🗂 Profile`) & Global Parameters (`🌐 Global BLKs`)**: create, clone, switch, rename, and delete independent profiles; top-bar **Global BLKs** workspace exposes **211 game-wide BLK files** across `aces.vromfs.bin` and `char.vromfs.bin` (5 categories: `explosive.blk`, `armor_classes.blk`, `secondary_shatter_presets.blk`, `ricochet*.blk`, `slope_effect.blk`, `gameparams.blk`, `crew_skills.blk`, `warpoints.blk`, `modifications.blk`, `rank.blk`, 2 infantry ECS templates under `templates/inf`, plus all 179 `projectile_types/*.blk` presets and custom paths).
 - **Copy Vehicle Config & Single-Vehicle Share**: copy `wpcost` + `aces` edits to another vehicle with automatic unit/FM BLK path remapping, or export/import compact single-vehicle share JSON.
 
-### Five Editor Tabs (From Simple to Raw)
+### Six Editor Tabs (From Simple to Raw)
 1. **Quick Tuning** (default): 13 target-value tuning cards across **Ground, Fixed-Wing, Helicopter, Naval**, plus **Shell/Ammo** and **Radar/Sensor** cards, with Apply-All and multi-card editing.
 2. **Common Vehicle Params**: curated high-impact parameters per domain (non-cannon weapons filtered out), featuring **in-tab search**, **relative math expressions** (`*2`, `/1.5`, `+100`, `-=10`), **Weapon Replacement** (`🔄 Swap` across 4,600+ weapons), and **Radar/Sensor Mounts & Replacement** (`📡 Swap Sensor` across 626 sensors, `+ Add Sensor`, and 1-click `+ Add Countermeasure System` for aircraft/helicopters).
 3. **Common Economy & BR**: edit rank, AB/RB/SB/Ground-RB BR (`mrank ↔ BR`), RP/SL/GE costs, reward multipliers, repair costs, and free repairs with 4 quick presets and live server sync.
 4. **Full Vehicle BLK**: inspect and edit all `aces.vromfs.bin` files (unit, FM, weapons, containers, sensors) with custom fields (including `repeated` multi-value lists), natural segment sorting, **Edit Raw BLK** mode (verbatim without reformatting, live-synced back to table preview with stacked editing), and per-field revert.
 5. **Full `wpcost.blk`**: inspect and edit all `wpcost.blk` parameters for the selected vehicle, also supporting **Edit Raw BLK** mode with live table preview.
+6. **Infantry Weapon (per unit)** (only shown on `exp_human` units): edit this soldier's own gun and bullet numbers — fire rate, recoil, spread, reload times, gun weight, sight magnification, plus **muzzle velocity, penetration factor (de Marre K) and the HitPower damage curve**. Saving generates unit-private ECS templates (`<gun>__ve_<unit>` inherits the stock gun via `_use` and only overrides the edited fields; `<unit>_ve_unit` inherits the stock unit template and swaps the primary slot only) and clones the bullet BLK privately, redirecting `gun__shells` — **every other infantry unit, AI infantry and the global templates stay untouched**. Reverting or clearing the edit deletes the private templates and clones, leaving no orphans.
 
 ### Isolation, Localization & Reliability
 - **AI Stock-Clone & BR Isolation (`AI Stock Clone`)**: enabled by default. Automatically clones untouched stock `<id>__wto_ai` units for vehicles with modified `aces` parameters (table or raw) and filters AI bot pools by stock BR when `economicRank*` is modified — **preserving stock AI performance and accurate matchmaking BRs** (takes effect on restart).
@@ -69,7 +71,7 @@
 - **Batch Operations & Self-Check**: batch economy/BR presets & combat multipliers over filtered results (including BR range), `Ctrl+S` save, stock baseline protection, CSRF write guard, atomic file writes, and zero-dependency `node scripts/self-check.mjs`.
 - **Safe Skip When Stock Packs Are Unreadable**: if `wtoffline/stock/aces.vromfs.bin` or `char.vromfs.bin` cannot be opened, no client patch is written or deleted (a patch for a target the pack does not hold makes the launcher fail the whole pack build); the previous artifact set stays in place, the reason is logged and shown in the panel, and the sync retries once the packs are back. Patch writing is now plan-then-commit with rollback, so one bad edit cannot leave a half-synced pack folder.
 - **Startup Hooks Degrade Instead of Aborting**: exceptions inside a lifecycle hook (including a failed patch sync) are logged at error level and reported as degraded through `/status`, `/api/vehicles` and the panel, while the server keeps starting — never turned into a silent success.
-- **Infantry (`exp_human`) Coverage**: infantry units support `wpcost` economy/BR editing and their `gamedata/units/humans/*.blk` unit parameters (movement, stamina, vision, weapon handling, `DamageParts`, ...) plus untouched stock AI clones; the actual firearm numbers live in the `templates/inf/weapons.blk` ECS templates (game-wide, shared by player and AI infantry, no per-unit isolation) and are now offered by the Global BLKs page.
+- **Infantry (`exp_human`) Coverage**: infantry units support `wpcost` economy/BR editing and their `gamedata/units/humans/*.blk` unit parameters (movement, stamina, vision, weapon handling, `DamageParts`, ...) plus untouched stock AI clones; the new **Infantry Weapon (per unit)** tab isolates gun and bullet numbers per unit: the player's unit uses private `<gun>__ve_<unit>` / `<unit>_ve_unit` templates and a private bullet clone, while AI squads use `<unit>__wto_ai` + `<unit>__wto_ai_unit` against the stock gun templates. The two `templates/inf` entries on the Global BLKs page remain game-wide editors (affecting all units and AI) and are labelled as such.
 
 ## Installation & Usage
 
