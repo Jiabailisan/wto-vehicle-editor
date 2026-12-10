@@ -886,40 +886,19 @@ function readStore(storage: ServerModContextView['storage']): VehicleEditorStore
   return store;
 }
 
-function writeFileAtomicIfChanged(filePath: string, content: string): void {
-  // On case-insensitive filesystems (Windows NTFS), remove any existing mixed-case file so VROMFS
-  // always sees the exact lowercase filename required by putFile().
-  const dir = dirname(filePath);
-  const base = basename(filePath);
-  if (existsSync(dir)) {
-    try {
-      const sameCi = readdirSync(dir).find((e) => e.toLowerCase() === base.toLowerCase());
-      if (sameCi && sameCi !== base) {
-        rmSync(join(dir, sameCi), { force: true });
-      }
-    } catch {
-      // Ignore directory scan failure
-    }
-  }
-  if (existsSync(filePath)) {
-    try {
-      if (readFileSync(filePath, 'utf8') === content) return;
-    } catch {
-      // Fall through to rewrite
-    }
-  }
-  mkdirSync(dirname(filePath), { recursive: true });
-  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.${randomBytes(4).toString('hex')}.tmp`;
-  try {
-    writeFileSync(tmpPath, content, 'utf8');
-    renameSync(tmpPath, filePath);
-  } catch (err) {
-    try { rmSync(tmpPath, { force: true }); } catch { /* ignore */ }
-    throw err;
-  }
+/** Compare a file already on disk with the text/binary payload about to be written. */
+function fileContentEquals(filePath: string, content: string | Uint8Array): boolean {
+  const existing = readFileSync(filePath);
+  return typeof content === 'string'
+    ? Buffer.from(content, 'utf8').equals(existing)
+    : Buffer.compare(existing, content) === 0;
 }
 
-function writeFileAtomicIfChangedBinary(filePath: string, content: Uint8Array): void {
+/**
+ * Write `content` (BLK text or encoded BLK bytes) unless the file already holds exactly that,
+ * via a temp file + rename so a crash never leaves a half-written pack file behind.
+ */
+function writeFileAtomicIfChanged(filePath: string, content: string | Uint8Array): void {
   // On case-insensitive filesystems (Windows NTFS), remove any existing mixed-case file so VROMFS
   // always sees the exact lowercase filename required by putFile().
   const dir = dirname(filePath);
@@ -936,8 +915,7 @@ function writeFileAtomicIfChangedBinary(filePath: string, content: Uint8Array): 
   }
   if (existsSync(filePath)) {
     try {
-      const existing = readFileSync(filePath);
-      if (existing.length === content.length && Buffer.compare(existing, content) === 0) return;
+      if (fileContentEquals(filePath, content)) return;
     } catch {
       // Fall through to rewrite
     }
@@ -1211,6 +1189,18 @@ export function toAiCloneId(vehId: string): string {
   return `${vehId}${AI_CLONE_SUFFIX}`;
 }
 
+/**
+ * The vehicle's own unit / FM-model BLK among `blks`: the first entry that is not a weapon,
+ * flight-model (`fm/`), sensor or legacy weapon-preset file. Shared by the private-weapon host
+ * lookup, the swapped-gun belt injection and the copy-to-another-vehicle remapping.
+ */
+function findPrimaryUnitBlk(blks: readonly string[]): string | undefined {
+  return blks.find((b) => {
+    const l = b.toLowerCase();
+    return !l.includes('/weapons/') && !l.includes('/fm/') && !l.includes('/sensors/') && !l.includes('/weaponpresets/');
+  });
+}
+
 function escapeCsvCell(text: string): string {
   return `"${text.replaceAll('"', '""')}"`;
 }
@@ -1340,10 +1330,7 @@ function syncClientBlkPatches(
       || Object.keys(entry.acesRawTexts ?? {}).some((k) => k.toLowerCase().startsWith('gamedata/weapons/'));
     if (usePrivateWeapons && hasWeaponEdit) {
       const blks = inspector.findVehicleAcesBlks(vehId);
-      const primaryUnitBlk = blks.find((b) => {
-        const l = b.toLowerCase();
-        return !l.includes('/weapons/') && !l.includes('/fm/') && !l.includes('/sensors/') && !l.includes('/weaponpresets/');
-      });
+      const primaryUnitBlk = findPrimaryUnitBlk(blks);
       if (primaryUnitBlk) weaponHostBlks.push(primaryUnitBlk);
       for (const b of blks) {
         if (b.toLowerCase().includes('/weaponpresets/')) weaponHostBlks.push(b);
@@ -1497,7 +1484,7 @@ function syncClientBlkPatches(
           if (rawWeaponText && patch.ops.length === 0) {
             writeFileAtomicIfChanged(absPrivatePath, rawWeaponText);
           } else {
-            writeFileAtomicIfChangedBinary(absPrivatePath, encodeBlk(stockTree));
+            writeFileAtomicIfChanged(absPrivatePath, encodeBlk(stockTree));
           }
           if (rawWeaponText) {
             privatelyHandledRawWeapons.add(`${vehId}::${targetLower}`);
@@ -1586,7 +1573,7 @@ function syncClientBlkPatches(
           if (rawContainerText && explicitOps.length === 0 && childRedirs.length === 0) {
             writeFileAtomicIfChanged(absPrivateContainerPath, rawContainerText);
           } else {
-            writeFileAtomicIfChangedBinary(absPrivateContainerPath, encodeBlk(cTree));
+            writeFileAtomicIfChanged(absPrivateContainerPath, encodeBlk(cTree));
           }
           if (rawContainerText) {
             privatelyHandledRawWeapons.add(`${vehId}::${cLower}`);
@@ -1640,10 +1627,7 @@ function syncClientBlkPatches(
     if (swappedGunPaths.size > 0 && validVehicleIds.has(vehId)) {
       if (!primaryUnitHost) {
         const vehBlks = inspector.findVehicleAcesBlks(vehId);
-        const foundUnit = vehBlks.find((b) => {
-          const l = b.toLowerCase();
-          return !l.includes('/weapons/') && !l.includes('/fm/') && !l.includes('/sensors/') && !l.includes('/weaponpresets/');
-        });
+        const foundUnit = findPrimaryUnitBlk(vehBlks);
         if (foundUnit) primaryUnitHost = foundUnit.toLowerCase();
       }
       const stockWp = inspector.inspectWpcostVehicle(vehId);
@@ -1733,7 +1717,7 @@ function syncClientBlkPatches(
         if (fmTree) {
           const aiFmRel = `gamedata/flightmodels/fm/${aiIdLow}.blk`;
           desiredAiCloneRelPaths.add(aiFmRel);
-          writeFileAtomicIfChangedBinary(join(acesRoot, ...aiFmRel.split('/')), encodeBlk(fmTree));
+          writeFileAtomicIfChanged(join(acesRoot, ...aiFmRel.split('/')), encodeBlk(fmTree));
           setParam(unitTree, fmParam ? fmParam.name : 'fmFile', { type: 'string', value: `fm/${aiIdLow}.blk` });
         }
       }
@@ -1752,7 +1736,7 @@ function syncClientBlkPatches(
             if (!refTree) continue;
             const aiRefRel = `${outSubDir}/${aiIdLow}_${basename(refNorm)}`;
             desiredAiCloneRelPaths.add(aiRefRel);
-            writeFileAtomicIfChangedBinary(join(acesRoot, ...aiRefRel.split('/')), encodeBlk(refTree));
+            writeFileAtomicIfChanged(join(acesRoot, ...aiRefRel.split('/')), encodeBlk(refTree));
             blkP.value = { type: 'string', value: aiRefRel };
           }
         }
@@ -1763,7 +1747,7 @@ function syncClientBlkPatches(
       const unitDir = stockUnitBlk.slice(0, stockUnitBlk.lastIndexOf('/'));
       const aiUnitRel = `${unitDir}/${aiIdLow}.blk`;
       desiredAiCloneRelPaths.add(aiUnitRel);
-      writeFileAtomicIfChangedBinary(join(acesRoot, ...aiUnitRel.split('/')), encodeBlk(unitTree));
+      writeFileAtomicIfChanged(join(acesRoot, ...aiUnitRel.split('/')), encodeBlk(unitTree));
       aiClonedVehicleIds.push(vehId);
     }
   }
@@ -2206,6 +2190,30 @@ export function filterCustomBotsForAiIsolation(
 
 function isRepairRules(value: unknown): value is RepairRulesView {
   return typeof value === 'object' && value !== null && typeof (value as Record<string, unknown>).vehicle === 'function';
+}
+
+/**
+ * Every BLK the panel may open for one vehicle: the discovered stock files plus any weapon BLK the
+ * player swapped in that is not reachable from the stock unit (so a swapped gun/missile stays editable).
+ */
+function collectVehicleAcesBlks(
+  inspector: VehicleBlkInspector,
+  id: string,
+  saved: StoredVehicleOverrides | undefined,
+): string[] {
+  const blks = [...inspector.findVehicleAcesBlks(id)];
+  if (!saved) return blks;
+  const seen = new Set(blks.map((b) => b.toLowerCase()));
+  for (const patch of saved.aces) {
+    for (const op of patch.ops) {
+      if (op.name.toLowerCase() !== 'blk' || op.type !== 'string' || typeof op.value !== 'string') continue;
+      const norm = op.value.trim().replaceAll('\\', '/').replace(/^\/+/, '').toLowerCase();
+      if (!norm.startsWith('gamedata/weapons/') || !norm.endsWith('.blk') || seen.has(norm)) continue;
+      seen.add(norm);
+      blks.push(norm);
+    }
+  }
+  return blks;
 }
 
 // ---------------------------------------------------------------------------
@@ -2651,21 +2659,7 @@ export default {
         const item = indexedById.get(id);
         if (!item) return jsonResponse({ ok: false, error: 'VEHICLE_NOT_FOUND' }, 404);
         const saved = store.vehicles[id];
-        const discoveredBlks = [...inspector.findVehicleAcesBlks(id)];
-        const discoveredSet = new Set(discoveredBlks.map((b) => b.toLowerCase()));
-        if (saved) {
-          for (const patch of saved.aces) {
-            for (const op of patch.ops) {
-              if (op.name.toLowerCase() === 'blk' && op.type === 'string' && typeof op.value === 'string') {
-                const norm = op.value.trim().replaceAll('\\', '/').replace(/^\/+/, '').toLowerCase();
-                if (norm.startsWith('gamedata/weapons/') && norm.endsWith('.blk') && !discoveredSet.has(norm)) {
-                  discoveredSet.add(norm);
-                  discoveredBlks.push(norm);
-                }
-              }
-            }
-          }
-        }
+        const discoveredBlks = collectVehicleAcesBlks(inspector, id, saved);
         const defaultAcesTarget = discoveredBlks[0] ?? suggestAcesTargetBlk(item.id, item.unitClass);
         return jsonResponse({
           ok: true,
@@ -2697,22 +2691,8 @@ export default {
       if (req.method === 'GET' && apiPath === '/blk/aces') {
         const id = (req.query.id ?? '').trim();
         const requestedPath = (req.query.path ?? '').trim();
-        const availableBlks = id ? [...inspector.findVehicleAcesBlks(id)] : [];
         const saved = id ? store.vehicles[id] : undefined;
-        if (saved) {
-          const availSet = new Set(availableBlks.map((b) => b.toLowerCase()));
-          for (const patch of saved.aces) {
-            for (const op of patch.ops) {
-              if (op.name.toLowerCase() === 'blk' && op.type === 'string' && typeof op.value === 'string') {
-                const norm = op.value.trim().replaceAll('\\', '/').replace(/^\/+/, '').toLowerCase();
-                if (norm.startsWith('gamedata/weapons/') && norm.endsWith('.blk') && !availSet.has(norm)) {
-                  availSet.add(norm);
-                  availableBlks.push(norm);
-                }
-              }
-            }
-          }
-        }
+        const availableBlks = id ? collectVehicleAcesBlks(inspector, id, saved) : [];
         const targetPath = requestedPath
           ? sanitizeTargetBlkPath(requestedPath)
           : availableBlks[0];
@@ -3059,10 +3039,7 @@ export default {
         if (includeAces && src.aces.length > 0) {
           const fromBlks = inspector.findVehicleAcesBlks(fromId);
           const toBlks = inspector.findVehicleAcesBlks(toId);
-          const findPrimary = (list: string[]) => list.find((b) => {
-            const l = b.toLowerCase();
-            return !l.includes('/weapons/') && !l.includes('/fm/') && !l.includes('/sensors/') && !l.includes('/weaponpresets/');
-          })?.toLowerCase();
+          const findPrimary = (list: string[]) => findPrimaryUnitBlk(list)?.toLowerCase();
           const findFm = (list: string[]) => list.find((b) => b.toLowerCase().includes('/flightmodels/fm/'))?.toLowerCase();
           const fromPrimary = findPrimary(fromBlks);
           const toPrimary = findPrimary(toBlks);
