@@ -309,7 +309,7 @@ const GLOBAL_BLK_CATALOG: readonly GlobalBlkCatalogItem[] = [
 ];
 
 /** Infantry gun fields the unit page exposes (root parameters only, see INFANTRY_GUN_ROOT_ONLY_OPS). */
-const INFANTRY_GUN_PARAM_ALLOWLIST: ReadonlySet<string> = new Set([
+export const INFANTRY_GUN_PARAM_ALLOWLIST: ReadonlySet<string> = new Set([
   'gun__shotfreq', 'gun__boltfreq', 'gun__reloadtime', 'gun__altreloadtime', 'gun__quickreloadtime', 'gun__inspecttime',
   'gun__recoilamount', 'gun__recoildiramount', 'gun__recoildir', 'gun__recoilrisemult', 'gun__recoilcontrolmult',
   'gun__visualrecoilmult', 'gun__recoilspinmult', 'gun__rotationspringmult', 'gun__crouchrecoilmult', 'gun__crawlrecoilmult',
@@ -320,8 +320,8 @@ const INFANTRY_GUN_PARAM_ALLOWLIST: ReadonlySet<string> = new Set([
 ]);
 
 /** Bullet fields the unit page exposes: root ballistics plus the damage/penetration blocks. */
-const INFANTRY_BULLET_SECTION_PATHS: ReadonlySet<string> = new Set(['', 'damage/kinetic', 'hitpower']);
-const INFANTRY_BULLET_ROOT_ALLOWLIST: ReadonlySet<string> = new Set([
+export const INFANTRY_BULLET_SECTION_PATHS: ReadonlySet<string> = new Set(['', 'damage/kinetic', 'hitpower']);
+export const INFANTRY_BULLET_ROOT_ALLOWLIST: ReadonlySet<string> = new Set([
   'mass', 'cartridgemass', 'caliber', 'speed', 'cx', 'ballisticcaliber', 'damagecaliber',
   'maxdistance', 'effectivedistance', 'bulletname', 'bullettype',
   'stabilitythreshold', 'stabilitycalibertoarmorthreshold',
@@ -329,11 +329,11 @@ const INFANTRY_BULLET_ROOT_ALLOWLIST: ReadonlySet<string> = new Set([
 ]);
 
 /** Keep only the parameters the infantry unit page may edit: everything else stays global-only. */
-function filterInfantryGunParams(params: readonly InspectedBlkParam[]): InspectedBlkParam[] {
+export function filterInfantryGunParams(params: readonly InspectedBlkParam[]): InspectedBlkParam[] {
   return params.filter((param) => param.pathStr === '' && INFANTRY_GUN_PARAM_ALLOWLIST.has(param.name.toLowerCase()));
 }
 
-function filterInfantryBulletParams(params: readonly InspectedBlkParam[]): InspectedBlkParam[] {
+export function filterInfantryBulletParams(params: readonly InspectedBlkParam[]): InspectedBlkParam[] {
   return params.filter((param) => {
     if (!INFANTRY_BULLET_SECTION_PATHS.has(param.pathStr)) return false;
     if (param.pathStr !== '') return !param.name.startsWith('_');

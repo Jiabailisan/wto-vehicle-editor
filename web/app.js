@@ -11,6 +11,7 @@ const DOMAIN_LABELS = {
   naval: ['水面载具', 'Naval Vessel'],
   weapon: ['武器 / 弹药', 'Weapon / Ordnance'],
   sensor: ['雷达 / 传感器', 'Radar / Sensor'],
+  infantry_weapon: ['步兵枪械 / 弹药', 'Infantry Weapon / Ammunition'],
 };
 
 const PARAM_META_LOWER = Object.create(null);
@@ -24,6 +25,38 @@ for (const [dom, dict] of Object.entries(DOMAIN_PARAM_META)) {
     map[k.toLowerCase()] = v;
   }
   DOMAIN_META_LOWER[dom] = map;
+}
+const DOMAIN_META_EN_LOWER = Object.create(null);
+for (const [dom, dict] of Object.entries(DOMAIN_PARAM_META_EN)) {
+  const map = Object.create(null);
+  for (const [k, v] of Object.entries(dict)) {
+    map[k.toLowerCase()] = v;
+  }
+  DOMAIN_META_EN_LOWER[dom] = map;
+}
+
+/** The keyed object block that holds a parameter (e.g. `gun_mods__slots:object/scope:object` → `scope`). */
+function pathSlotName(pathStr) {
+  const segs = String(pathStr || '').split('/');
+  const leaf = segs[segs.length - 1] || '';
+  return leaf.replace(/:object.*$/i, '').replace(/:.*$/, '');
+}
+
+/** First name-agnostic path rule of a domain that matches, or null. */
+function matchPathRule(domain, pathStr) {
+  const rules = ownLookup(DOMAIN_PATH_RULES, domain);
+  if (!rules || rules.length === 0) return null;
+  const pl = String(pathStr || '').toLowerCase();
+  for (const rule of rules) {
+    for (const inc of rule.pathIncludes || []) {
+      if (pl.includes(String(inc).toLowerCase())) return rule;
+    }
+  }
+  return null;
+}
+
+function fillPathRule(text, name, pathStr) {
+  return String(text || '').split('{name}').join(String(name || '')).split('{slot}').join(pathSlotName(pathStr));
 }
 
 const DOMAIN_TOKEN_ZH = {
@@ -173,6 +206,24 @@ function describeParamEn(p, domain) {
   const domLbl = ownLookup(DOMAIN_LABELS, domain);
   const dLabel = (domLbl && domLbl[1]) || (domain === 'wpcost' ? 'Economy (wpcost)' : 'BLK Parameter');
 
+  // Infantry firearms: the domain dictionary is authoritative, then the keyed object blocks.
+  if (domain === 'infantry_weapon') {
+    const enMeta = ownLookup(DOMAIN_PARAM_META_EN.infantry_weapon || {}, name)
+      || ownLookup(DOMAIN_META_EN_LOWER.infantry_weapon || {}, lower);
+    if (enMeta) return { zh: enMeta.label, effect: enMeta.effect };
+    const hpM = /^hitpower(\d+)m$/i.exec(name);
+    if (hpM) {
+      return {
+        zh: 'Hit power at ' + hpM[1] + ' m',
+        effect: 'Hit power multiplier at ' + hpM[1] + ' m (stored as [factor, distance]); one node of the damage falloff curve, typically 0.5–1.6.',
+      };
+    }
+    const pathRule = matchPathRule('infantry_weapon', pathStr);
+    if (pathRule) {
+      return { zh: fillPathRule(pathRule.enLabel, name, pathStr), effect: fillPathRule(pathRule.enEffect, name, pathStr) };
+    }
+  }
+
   if (domain !== 'wpcost' && lower === 'value' && parentRaw) {
     const label = humanizeParamKey(parentRaw.replace(/^set/i, '') || parentRaw) + ' Value';
     const eff = p.type === 'bool'
@@ -306,6 +357,14 @@ function describeParam(p, domain) {
     if (domExact) return domExact;
     const domLower = DOMAIN_META_LOWER[domain];
     if (domLower && domLower[lower]) return domLower[lower];
+  }
+  // Keyed object blocks (attachment ids, inventory items, wear slots): only the path can label them.
+  const infantryPathRule = matchPathRule(domain, pathStr);
+  if (infantryPathRule) {
+    return {
+      zh: fillPathRule(infantryPathRule.zhLabel, name, pathStr),
+      effect: fillPathRule(infantryPathRule.zhEffect, name, pathStr),
+    };
   }
   // Domain-specific dynamic numbered key patterns
   if (domain === 'sensor') {
@@ -898,6 +957,9 @@ function describeParam(p, domain) {
 function detectVehicleDomain(unitClass, blkPath) {
   const cls = String(unitClass || '').toLowerCase();
   const bp = String(blkPath || '').toLowerCase();
+  // Infantry ECS templates (gun/attachment/unit templates) are not vehicle weapons, and their
+  // `gun__*` fields mean something else, so they get their own domain before anything else matches.
+  if (bp.startsWith('templates/inf/')) return 'infantry_weapon';
   if (bp.includes('/weapons/') || bp.startsWith('gamedata/weapons/')) return 'weapon';
   if (bp.includes('/sensors/') || bp.startsWith('gamedata/sensors/')) return 'sensor';
   if (cls.includes('helicopter') || cls.includes('heli')) return 'helicopter';
@@ -1217,10 +1279,11 @@ const UI_TEXT = {
     igGunLabel: '枪械模板',
     igBulletLabel: '弹药参数（伤害 / 初速 / 穿深）',
     igResetBtn: '还原本页枪械修改',
-    igIsolationOn: '已启用单位私有化：保存后本单位的枪械与弹药会写入该单位专属模板（<gun>__ve_<unit>、<unit>_ve_unit），其他单位与 AI 步兵继续使用原版数值。',
-    igIsolationOff: '私有武器克隆已关闭：伤害与初速（弹药文件）无法按单位隔离，只有枪械模板参数可保存为单位私有。',
-    igGlobalHint: '全局模板页仍保留全部步兵模板编辑入口（标注「全局」，对所有单位与 AI 生效）；此处只列出常用字段，且仅对本单位生效。',
-    igAiNote: 'AI 侧沿用 __wto_ai 克隆与 customBots 重定向：克隆单位使用 <unit>__wto_ai_unit 模板，引用原版枪械与弹药。',
+    igIsolationOn: '已启用单位私有化：保存后本单位的枪械与弹药改动只写入该单位专属副本，其他单位与 AI 步兵继续使用原版数值。',
+    igIsolationOff: '私有武器克隆已关闭：伤害与初速（弹药文件）无法按单位隔离，只有枪械本体参数能保存为单位私有。',
+    igGlobalHint: '全局模板页仍保留全部步兵模板的编辑入口，那边的改动对所有单位与 AI 生效；本页只列常用字段，且仅对本单位生效。',
+    igAiNote: '本单位改动不会外溢到 AI：AI 步兵始终使用原版枪械与弹药，改动只对玩家操控的这个单位生效。',
+    igChainLine: '当前单位的主武器与弹种（详细模板名见悬停提示）：',
     igUnsupported: '该单位不是可隔离的步兵单位（缺少 squad_spawner+<unit>_unit 模板链），无法按单位编辑枪械。',
     igLoadFail: '读取该步兵枪械数据失败',
   },
@@ -1253,10 +1316,11 @@ const UI_TEXT = {
     igGunLabel: 'Gun template',
     igBulletLabel: 'Bullet parameters (damage / muzzle velocity / penetration)',
     igResetBtn: 'Revert gun edits',
-    igIsolationOn: 'Per-unit isolation is ON: saving writes this unit its own gun and bullet templates (<gun>__ve_<unit>, <unit>_ve_unit); every other unit and AI infantry keep the stock values.',
-    igIsolationOff: 'Private weapon cloning is OFF: damage and muzzle velocity (the bullet file) cannot be isolated per unit; only gun template parameters can be saved per unit.',
-    igGlobalHint: 'The global template page still lists every infantry template (labelled global, affecting all units and AI). This page shows common fields only and affects this unit alone.',
-    igAiNote: 'AI keeps using the __wto_ai clone + customBots redirect: the clone unit uses the <unit>__wto_ai_unit template, which references the stock gun and bullet.',
+    igIsolationOn: 'Per-unit isolation is ON: your gun and bullet edits are saved into a private copy that only this unit reads, while every other unit and AI infantry keep the stock values.',
+    igIsolationOff: 'Private weapon cloning is OFF: damage and muzzle velocity cannot be isolated per unit; only the gun body parameters are saved per unit.',
+    igGlobalHint: 'The global template page still exposes every infantry template, and edits there affect all units and AI. This page lists common fields only and affects this unit alone.',
+    igAiNote: 'Edits here never leak into AI infantry: AI units keep the stock gun and bullet, so the change applies only to the unit you play.',
+    igChainLine: 'Primary weapon and ammunition of this unit (hover for the internal template chain):',
     igUnsupported: 'This unit has no isolatable infantry template chain (squad_spawner+<unit>_unit), so its gun cannot be edited per unit.',
     igLoadFail: 'Failed to read infantry gun data',
   },
@@ -3222,24 +3286,32 @@ function renderInfantryGunView() {
   }
   const res = infantryGunData.resolution || {};
   const privateOn = infantryGunData.privateWeaponsEnabled !== false;
+  // Internal template names stay in the hover title; the visible line speaks about the gun and the
+  // round a player can recognise. Nothing on this page should read like a file path.
+  const gunDisplay = String(res.gunTemplate || '').replace(/_(gun|weapon|rifle)$/i, '') || res.gunTemplate || '-';
+  const bulletDisplay = String(res.bulletBlk || '').split('/').pop().replace(/\.blk$/i, '');
+  const unitDisplay = String(res.unitTemplate || '').replace(/_unit$/i, '') || (currentDetail && currentDetail.id) || '-';
+  const chainTitle = [res.unitBlkPath, res.ecsTemplate, res.gunTemplate, res.bulletBlk].filter(Boolean).join(' → ');
   box.innerHTML = [
     '<div>' + esc(privateOn ? t('igIsolationOn') : t('igIsolationOff')) + '</div>',
     '<div style="color:var(--muted)">' + esc(t('igGlobalHint')) + '</div>',
     '<div style="color:var(--muted)">' + esc(t('igAiNote')) + '</div>',
-    '<div class="mono" style="margin-top:4px">' + esc(res.unitBlkPath || '')
-      + ' → ' + esc(res.ecsTemplate || '')
-      + ' → ' + esc(res.gunTemplate || '')
-      + (res.bulletBlk ? ' → ' + esc(res.bulletBlk) : '') + '</div>',
+    '<div style="margin-top:6px" title="' + esc(chainTitle) + '">' + esc(t('igChainLine'))
+      + ' <span class="mono">' + esc(unitDisplay) + '</span>'
+      + ' · ' + '<span class="mono">' + esc(gunDisplay) + '</span>'
+      + (bulletDisplay ? ' · ' + '<span class="mono">' + esc(bulletDisplay) + '</span>' : '') + '</div>',
   ].join('');
-  gunBadge.textContent = res.gunTemplate || '-';
-  bulletBadge.textContent = res.bulletBlk || '-';
+  gunBadge.textContent = gunDisplay;
+  gunBadge.title = res.gunTemplate || '';
+  bulletBadge.textContent = bulletDisplay || '-';
+  bulletBadge.title = res.bulletBlk || '';
 
   renderGroupedBlkExplorer({
     inspected: infantryGunData.gun,
     stockBaseline: null,
     overridesMap: draftInfGunOps,
-    rules: DOMAIN_SECTION_RULES.weapon,
-    domain: 'weapon',
+    rules: DOMAIN_SECTION_RULES.infantry_weapon || DOMAIN_SECTION_RULES.weapon,
+    domain: 'infantry_weapon',
     sectionFilter: igSectionFilter,
     setSectionFilter: (secId) => { igSectionFilter = secId; igPage = 0; renderInfantryGunView(); },
     searchText: document.getElementById('igSearchInput').value,
@@ -3271,8 +3343,8 @@ function renderInfantryGunView() {
     inspected: infantryGunData.bullet,
     stockBaseline: null,
     overridesMap: draftInfBulletOps,
-    rules: DOMAIN_SECTION_RULES.weapon,
-    domain: 'weapon',
+    rules: DOMAIN_SECTION_RULES.infantry_weapon || DOMAIN_SECTION_RULES.weapon,
+    domain: 'infantry_weapon',
     sectionFilter: igBulletSectionFilter,
     setSectionFilter: (secId) => { igBulletSectionFilter = secId; igBulletPage = 0; renderInfantryGunView(); },
     searchText: document.getElementById('igBulletSearchInput').value,

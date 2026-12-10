@@ -1,4 +1,4 @@
-export type { CommonGroupRule, ContextParamRule, ParamDomain, ParamMeta, SectionRule } from "./types.ts";
+export type { CommonGroupRule, ContextParamRule, ParamDomain, ParamMeta, ParamMetaEn, PathLabelRule, SectionRule } from "./types.ts";
 export { PARAM_META_EXACT, PRIORITY_PARAM_NAMES, SHARED_CONTEXT_RULES } from "./common.ts";
 export { AIR_SHARED_PARAM_META } from "./air-shared.ts";
 export { WPCOST_PARAM_META, WPCOST_SECTION_RULES } from "./wpcost.ts";
@@ -9,8 +9,9 @@ export { NAVAL_COMMON_GROUPS, NAVAL_CONTEXT_RULES, NAVAL_PARAM_META, NAVAL_SECTI
 export { WEAPON_CONTEXT_RULES, WEAPON_PARAM_META, WEAPON_SECTION_RULES } from "./weapon.ts";
 export { SENSOR_CONTEXT_RULES, SENSOR_PARAM_META, SENSOR_SECTION_RULES } from "./sensor.ts";
 export { GLOBAL_CONTEXT_RULES, GLOBAL_PARAM_META, GLOBAL_SECTION_RULES } from "./global.ts";
+export { INFANTRY_WEAPON_CONTEXT_RULES, INFANTRY_WEAPON_EN_META, INFANTRY_WEAPON_PARAM_META, INFANTRY_WEAPON_PATH_RULES, INFANTRY_WEAPON_SECTION_RULES } from "./infantry-weapon.ts";
 
-import type { CommonGroupRule, ContextParamRule, ParamDomain, ParamMeta, SectionRule } from "./types.ts";
+import type { CommonGroupRule, ContextParamRule, ParamDomain, ParamMeta, ParamMetaEn, PathLabelRule, SectionRule } from "./types.ts";
 import { SHARED_CONTEXT_RULES } from "./common.ts";
 import { WPCOST_PARAM_META } from "./wpcost.ts";
 import { GROUND_COMMON_GROUPS, GROUND_CONTEXT_RULES, GROUND_PARAM_META, GROUND_SECTION_RULES } from "./ground.ts";
@@ -20,6 +21,7 @@ import { NAVAL_COMMON_GROUPS, NAVAL_CONTEXT_RULES, NAVAL_PARAM_META, NAVAL_SECTI
 import { WEAPON_CONTEXT_RULES, WEAPON_PARAM_META, WEAPON_SECTION_RULES } from "./weapon.ts";
 import { SENSOR_CONTEXT_RULES, SENSOR_PARAM_META, SENSOR_SECTION_RULES } from "./sensor.ts";
 import { GLOBAL_CONTEXT_RULES, GLOBAL_PARAM_META, GLOBAL_SECTION_RULES } from "./global.ts";
+import { INFANTRY_WEAPON_CONTEXT_RULES, INFANTRY_WEAPON_EN_META, INFANTRY_WEAPON_PARAM_META, INFANTRY_WEAPON_PATH_RULES, INFANTRY_WEAPON_SECTION_RULES } from "./infantry-weapon.ts";
 
 /** Combined L1 context-sensitive rules: domain-specific context rules first, then shared context rules. */
 export const CONTEXT_PARAM_META: readonly ContextParamRule[] = [
@@ -30,6 +32,7 @@ export const CONTEXT_PARAM_META: readonly ContextParamRule[] = [
   ...NAVAL_CONTEXT_RULES,
   ...WEAPON_CONTEXT_RULES,
   ...SENSOR_CONTEXT_RULES,
+  ...INFANTRY_WEAPON_CONTEXT_RULES,
   ...SHARED_CONTEXT_RULES,
 ];
 
@@ -43,6 +46,17 @@ export const DOMAIN_PARAM_META: Readonly<Record<ParamDomain, Readonly<Record<str
   weapon: WEAPON_PARAM_META,
   sensor: SENSOR_PARAM_META,
   global: GLOBAL_PARAM_META,
+  infantry_weapon: INFANTRY_WEAPON_PARAM_META,
+};
+
+/** English labels/effects per domain, where a domain needs more than the generic humanized text. */
+export const DOMAIN_PARAM_META_EN: Readonly<Partial<Record<ParamDomain, Readonly<Record<string, ParamMetaEn>>>>> = {
+  infantry_weapon: INFANTRY_WEAPON_EN_META,
+};
+
+/** Name-agnostic rules for keyed object blocks, per domain. */
+export const DOMAIN_PATH_RULES: Readonly<Partial<Record<ParamDomain, readonly PathLabelRule[]>>> = {
+  infantry_weapon: INFANTRY_WEAPON_PATH_RULES,
 };
 
 export const DOMAIN_SECTION_RULES: Readonly<Record<Exclude<ParamDomain, "wpcost">, readonly SectionRule[]>> = {
@@ -53,6 +67,7 @@ export const DOMAIN_SECTION_RULES: Readonly<Record<Exclude<ParamDomain, "wpcost"
   weapon: WEAPON_SECTION_RULES,
   sensor: SENSOR_SECTION_RULES,
   global: GLOBAL_SECTION_RULES,
+  infantry_weapon: INFANTRY_WEAPON_SECTION_RULES,
 };
 
 export const COMMON_PARAM_GROUPS: Readonly<Record<"ground" | "aircraft" | "helicopter" | "naval", readonly CommonGroupRule[]>> = {

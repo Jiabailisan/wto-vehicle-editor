@@ -444,11 +444,11 @@ check('Pack patch plan commit is all-or-nothing: a failure restores the previous
 
 
 // 3. i18n integrity, domain isolation & tone
-check('Professional tone & modular 8-domain i18n files: zero exclamation marks and slim neutral common.ts', () => {
-  for (const f of ['types.ts', 'common.ts', 'air-shared.ts', 'wpcost.ts', 'ground.ts', 'aircraft.ts', 'helicopter.ts', 'naval.ts', 'weapon.ts', 'sensor.ts', 'global.ts', 'index.ts']) {
+check('Professional tone & modular 9-domain i18n files: zero exclamation marks and slim neutral common.ts', () => {
+  for (const f of ['types.ts', 'common.ts', 'air-shared.ts', 'wpcost.ts', 'ground.ts', 'aircraft.ts', 'helicopter.ts', 'naval.ts', 'weapon.ts', 'sensor.ts', 'global.ts', 'infantry-weapon.ts', 'index.ts']) {
     assert.ok(fs.existsSync(path.join(rootDir, 'server/i18n', f)), `Missing server/i18n/${f}`);
   }
-  const domains = ['wpcost', 'ground', 'aircraft', 'helicopter', 'naval', 'weapon', 'sensor', 'global'];
+  const domains = ['wpcost', 'ground', 'aircraft', 'helicopter', 'naval', 'weapon', 'sensor', 'global', 'infantry_weapon'];
   for (const d of domains) {
     assert.ok(i18nMod.DOMAIN_PARAM_META[d], `Missing DOMAIN_PARAM_META.${d}`);
   }
@@ -494,7 +494,7 @@ check('Professional tone & modular 8-domain i18n files: zero exclamation marks a
   assert.equal(bad.length, 0, `Found exclamation marks: ${bad.slice(0, 5).join('; ')}`);
   assert.equal(slangHits.length, 0, `Found colloquial slang in i18n/web: ${slangHits.slice(0, 5).join('; ')}`);
   // Ensure zero duplicate property keys in every server/i18n/*.ts dictionary object literal
-  for (const f of ['common.ts', 'air-shared.ts', 'wpcost.ts', 'ground.ts', 'aircraft.ts', 'helicopter.ts', 'naval.ts', 'weapon.ts', 'sensor.ts', 'global.ts']) {
+  for (const f of ['common.ts', 'air-shared.ts', 'wpcost.ts', 'ground.ts', 'aircraft.ts', 'helicopter.ts', 'naval.ts', 'weapon.ts', 'sensor.ts', 'global.ts', 'infantry-weapon.ts']) {
     const src = fs.readFileSync(path.join(rootDir, 'server/i18n', f), 'utf8');
     const objMatches = src.matchAll(/export const \w+_META\b[^=]*=\s*\{([\s\S]*?)\n\};/g);
     for (const m of objMatches) {
@@ -599,6 +599,63 @@ check('Domain isolation & EN/ZH describeParam runtime verification', () => {
     assert.equal(typeof pe.zh, 'string');
     assert.equal(typeof pe.effect, 'string');
   }
+});
+
+check('Infantry weapon domain: own meanings for shared names, path-labelled slots, and ZH/EN key parity', () => {
+  const describeEnd = appJs.indexOf('function detectVehicleDomain');
+  const build = (lg) => new Function(i18nJs + '\nlet lang = ' + JSON.stringify(lg) + ';\n' + appJs.slice(0, describeEnd) + '\nreturn { describeParam };')();
+  const zh = build('zh');
+  const en = build('en');
+
+  // Same field name, different domain: the infantry wording must not be the vehicle one.
+  const sharedNames = [
+    ['gun__recoilAmount', '弧度'],
+    ['gun__recoilControlMult', '残留'],
+    ['gun__reloadTime', '弹匣'],
+    ['gun__adsSpeedMult', '开镜'],
+    ['gun__sightsDistance', '照门'],
+  ];
+  for (const [name, needle] of sharedNames) {
+    const infantry = zh.describeParam({ name, pathStr: '', type: 'real' }, 'infantry_weapon');
+    const vehicle = zh.describeParam({ name, pathStr: 'gamedata/weapons/groundmodels_weapons/120mm_tkg_user_cannon.blk', type: 'real' }, 'weapon');
+    assert.ok((infantry.zh + infantry.effect).includes(needle), name + ' infantry wording must mention ' + needle + ': ' + infantry.zh + ' / ' + infantry.effect);
+    assert.notEqual(infantry.effect, vehicle.effect, name + ' must not reuse the vehicle weapon wording');
+  }
+
+  // A bullet name is the round inside the magazine, not a vehicle shell.
+  const bulletSpeed = zh.describeParam({ name: 'speed', pathStr: '', type: 'real' }, 'infantry_weapon');
+  assert.ok(bulletSpeed.zh.includes('初速'), 'infantry speed label unexpected: ' + bulletSpeed.zh);
+  assert.ok(bulletSpeed.effect.includes('m/s'), 'infantry speed must state the unit: ' + bulletSpeed.effect);
+  const shellSpeed = zh.describeParam({ name: 'speed', pathStr: 'bullet', type: 'real' }, 'weapon');
+  assert.notEqual(bulletSpeed.effect, shellSpeed.effect, 'infantry bullet speed must differ from the weapon domain');
+
+  // Keyed object blocks are labelled by path: the key is an attachment id, not a field name.
+  const slot = zh.describeParam({ name: 'scope_acog_ta31', pathStr: 'pkp_pecheneg/gun_mods__slots:object/scope:object', type: 'string' }, 'infantry_weapon');
+  assert.ok(slot.zh.includes('改装挂件') && slot.zh.includes('scope_acog_ta31'), 'attachment slot label unexpected: ' + slot.zh);
+  assert.ok(slot.effect.includes('scope'), 'attachment slot effect must name its slot: ' + slot.effect);
+  const worn = zh.describeParam({ name: 'helmet_digi', pathStr: 'us_m16_ar_unit/human_equipment__wearTemplates:object', type: 'string' }, 'infantry_weapon');
+  assert.ok(worn.zh.includes('装备穿戴槽'), 'wear slot label unexpected: ' + worn.zh);
+
+  // Every ZH key has an EN counterpart, and EN never leaks CJK.
+  const zhKeys = Object.keys(i18nMod.DOMAIN_PARAM_META.infantry_weapon).sort();
+  const enKeys = Object.keys(i18nMod.INFANTRY_WEAPON_EN_META).sort();
+  assert.deepEqual(enKeys, zhKeys, 'every infantry weapon key needs an EN label and effect');
+  for (const key of zhKeys) {
+    const meta = i18nMod.INFANTRY_WEAPON_EN_META[key];
+    assert.ok(meta.label && meta.effect, key + ' has an empty EN entry');
+    assert.equal(/[\u4e00-\u9fff]/.test(meta.label + ' ' + meta.effect), false, key + ' EN entry leaked CJK');
+  }
+  for (const name of ['gun__shotFreq', 'gun__recoilControlMult', 'speed', 'HitPower500m']) {
+    const d = en.describeParam({ name, pathStr: '', type: 'real' }, 'infantry_weapon');
+    assert.equal(/[\u4e00-\u9fff]/.test(d.zh + d.effect), false, 'EN describeParam leaked CJK for ' + name);
+  }
+  const enRecoil = en.describeParam({ name: 'gun__recoilControlMult', pathStr: '', type: 'real' }, 'infantry_weapon');
+  assert.ok(enRecoil.effect.includes('aim offset'), 'EN infantry recoil wording unexpected: ' + enRecoil.effect);
+
+  // Section chips: the new domain ships its own grouping instead of borrowing another domain's.
+  const sections = i18nMod.DOMAIN_SECTION_RULES.infantry_weapon;
+  assert.ok(Array.isArray(sections) && sections.length >= 8, 'infantry_weapon needs its own section rules');
+  assert.ok(sections.some((s) => s.id === 'iw_recoil') && sections.some((s) => s.id === 'iw_reload'), 'recoil and reload sections missing');
 });
 
 check('Quick Tuning edge cases: mobility clamp, naval array triggers, waterCard null stock, AESA radar period, negG guard', () => {
@@ -995,6 +1052,69 @@ if (rgIdx >= 0 && process.argv[rgIdx + 1]) {
       assert.ok(pct >= 98.0, `${domain} coverage ${pct.toFixed(2)}% < 98.0%`);
     }
   });
+  check('Real-game infantry weapon i18n exact coverage >= 98.0% (tab payload + global template pages)', () => {
+    // Coverage = exact / total, where total counts every parameter the panel actually renders and
+    // exact counts those whose description is a dedicated entry instead of the generic fallback.
+    const describeEnd = appJs.indexOf('function detectVehicleDomain');
+    const buildEnv = (lg) => new Function(i18nJs + '\nlet lang = ' + JSON.stringify(lg) + ';\n' + appJs.slice(0, describeEnd) + '\nreturn { describeParam };')();
+    const zhEnv = buildEnv('zh');
+    const enEnv = buildEnv('en');
+    const genericZh = /^(费用类参数|倍率\/系数类参数|性能类参数|防护\/耐久类参数|概率类参数|角度\/限位类参数|多值列表参数|多维向量\/区间参数|文本配置项|数值参数|布尔开关项)：/;
+    const genericEn = /(boolean toggle|asset path, preset, or identifier|Duration \/ timing parameter|Multiplier \/ scaling coefficient|Performance parameter|Protection \/ durability parameter|Angle \/ arc limit parameter|Multi-value list|vector\/range parameter|numeric parameter)\.?$/;
+
+    const unitIds = insp.listAcesPaths('gamedata/units/humans/')
+      .map((p) => /^gamedata\/units\/humans\/([^/]+)\.blk$/i.exec(p))
+      .filter(Boolean)
+      .map((m) => m[1]);
+    assert.ok(unitIds.length > 20, 'expected to enumerate the human unit BLKs');
+
+    const gun = { total: 0, exact: 0, enExact: 0, gaps: new Set() };
+    const bullet = { total: 0, exact: 0, enExact: 0, gaps: new Set() };
+    let units = 0;
+    for (const id of unitIds) {
+      const res = insp.resolveInfantryWeapon(id);
+      if (!res.ok) continue;
+      units++;
+      const gunTree = insp.inspectTemplateBlock(res.gunTemplateFile, res.gunTemplate);
+      for (const p of indexMod.filterInfantryGunParams(gunTree.params)) {
+        gun.total++;
+        if (!genericZh.test(zhEnv.describeParam(p, 'infantry_weapon').effect)) gun.exact++; else gun.gaps.add(p.name);
+        if (!genericEn.test(enEnv.describeParam(p, 'infantry_weapon').effect)) gun.enExact++;
+      }
+      if (!res.bulletBlk) continue;
+      const bulletTree = insp.inspectAcesBlk(res.bulletBlk);
+      if (!bulletTree.ok) continue;
+      for (const p of indexMod.filterInfantryBulletParams(bulletTree.params)) {
+        bullet.total++;
+        if (!genericZh.test(zhEnv.describeParam(p, 'infantry_weapon').effect)) bullet.exact++; else bullet.gaps.add(p.name);
+        if (!genericEn.test(enEnv.describeParam(p, 'infantry_weapon').effect)) bullet.enExact++;
+      }
+    }
+    assert.ok(units > 20, 'expected to resolve the infantry template chain for most human units');
+
+    const tpl = { total: 0, exact: 0, gaps: new Set() };
+    for (const f of ['templates/inf/weapons.blk', 'templates/inf/human_units.blk']) {
+      const tree = insp.inspectAcesBlk(f);
+      assert.ok(tree.ok, f + ' must be readable');
+      for (const p of tree.params) {
+        tpl.total++;
+        if (!genericZh.test(zhEnv.describeParam(p, 'infantry_weapon').effect)) tpl.exact++; else tpl.gaps.add(p.name);
+      }
+    }
+
+    const pct = (b) => (b.total > 0 ? (b.exact / b.total) * 100 : 0);
+    const label = (name, b) => console.log('         ' + name.padEnd(24) + pct(b).toFixed(2) + '% (' + b.exact + '/' + b.total + ')');
+    label('infantry gun (tab)', gun);
+    label('infantry bullet (tab)', bullet);
+    label('infantry templates page', tpl);
+    console.log('         EN tab payload          ' + (((gun.enExact + bullet.enExact) / (gun.total + bullet.total)) * 100).toFixed(2) + '% (' + (gun.enExact + bullet.enExact) + '/' + (gun.total + bullet.total) + ')');
+    assert.ok(pct(gun) >= 98.0, 'infantry gun tab coverage ' + pct(gun).toFixed(2) + '% < 98.0%; gaps: ' + [...gun.gaps].join(', '));
+    assert.ok(pct(bullet) >= 98.0, 'infantry bullet tab coverage ' + pct(bullet).toFixed(2) + '% < 98.0%; gaps: ' + [...bullet.gaps].join(', '));
+    assert.ok(pct(tpl) >= 98.0, 'infantry template page coverage ' + pct(tpl).toFixed(2) + '% < 98.0%; gaps: ' + [...tpl.gaps].join(', '));
+    assert.equal(gun.enExact, gun.total, 'every gun field on the tab needs an EN description');
+    assert.equal(bullet.enExact, bullet.total, 'every bullet field on the tab needs an EN description');
+  });
+
 }
 
 // 5. Panel UI and global catalogue consistency
@@ -1017,4 +1137,3 @@ check('Global BLK catalogue stays reachable from the panel categories and carrie
 });
 
 console.log(`=== Done: ${passed} checks passed ===`);
-

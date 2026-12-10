@@ -10,6 +10,8 @@ import {
   COMMON_PARAM_GROUPS,
   CONTEXT_PARAM_META,
   DOMAIN_PARAM_META,
+  DOMAIN_PARAM_META_EN,
+  DOMAIN_PATH_RULES,
   DOMAIN_SECTION_RULES,
   PARAM_META_EXACT,
   PRIORITY_PARAM_NAMES,
@@ -36,6 +38,8 @@ export function renderPanelHtml(): string {
 export function renderPanelI18nJs(): string {
   const paramMetaJson = JSON.stringify(PARAM_META_EXACT);
   const domainParamMetaJson = JSON.stringify(DOMAIN_PARAM_META);
+  const domainParamMetaEnJson = JSON.stringify(DOMAIN_PARAM_META_EN);
+  const domainPathRulesJson = JSON.stringify(DOMAIN_PATH_RULES);
   const sensorMetaJson = JSON.stringify(SENSOR_PARAM_META);
   const weaponMetaJson = JSON.stringify(WEAPON_PARAM_META);
   const contextMetaJson = JSON.stringify(CONTEXT_PARAM_META);
@@ -46,6 +50,8 @@ export function renderPanelI18nJs(): string {
 
   return `const PARAM_META_EXACT = ${paramMetaJson};
 const DOMAIN_PARAM_META = ${domainParamMetaJson};
+const DOMAIN_PARAM_META_EN = ${domainParamMetaEnJson};
+const DOMAIN_PATH_RULES = ${domainPathRulesJson};
 const SENSOR_PARAM_META = ${sensorMetaJson};
 const WEAPON_PARAM_META = ${weaponMetaJson};
 const CONTEXT_PARAM_META = ${contextMetaJson};

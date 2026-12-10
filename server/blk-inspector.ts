@@ -332,6 +332,17 @@ export class VehicleBlkInspector {
   }
 
   /**
+   * Every path in `aces.vromfs.bin` under a prefix, sorted. Used by the infantry weapon page and by
+   * the self-check to walk all human unit BLKs without hard-coding a unit list.
+   */
+  listAcesPaths(prefix: string): readonly string[] {
+    const pack = this.#getPack('aces.vromfs.bin');
+    if (!pack) return [];
+    const wanted = prefix.trim().toLowerCase();
+    return pack.allPaths.filter((path) => path.toLowerCase().startsWith(wanted));
+  }
+
+  /**
    * Discover every `.blk` file in `aces.vromfs.bin` that belongs to the given vehicle.
    */
   findVehicleAcesBlks(vehicleId: string): string[] {
@@ -1188,4 +1199,3 @@ export class VehicleBlkInspector {
     };
   }
 }
-
