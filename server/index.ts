@@ -216,12 +216,30 @@ interface AcesPatchEntry {
   ops: GenericBlkOpSpec[];
 }
 
+/**
+ * Per-unit infantry weapon isolation: the unit keeps its own private ECS gun template (a `_use`
+ * child of the stock one) while AI squads keep spawning the untouched stock template.
+ */
+export interface StoredInfantryGunEdit {
+  /** Unit ECS template read from the unit BLK (`squad_spawner+<id>_unit` → `<id>_unit`). */
+  readonly unitTemplate: string;
+  /** Stock gun template the unit's primary slot points at (e.g. `m16a4_gun`). */
+  readonly gunTemplate: string;
+  /** Ops applied to the private gun template. Root-level parameters only. */
+  readonly gunOps: GenericBlkOpSpec[];
+  /** Stock bullet BLK the edits below belong to (the gun's first `gun__shells` entry). */
+  bulletBlk?: string;
+  /** Ops applied to a private copy of that bullet BLK (damage, penetration, muzzle velocity). */
+  readonly bulletOps: GenericBlkOpSpec[];
+}
+
 interface StoredVehicleOverrides {
   wpcost: Record<string, number>;
   wpcostRaw: GenericBlkOpSpec[];
   wpcostRawText?: string;
   aces: AcesPatchEntry[];
   acesRawTexts?: Record<string, string>;
+  infantryGun?: StoredInfantryGunEdit;
 }
 
 interface VehicleEditorSettings {
@@ -286,9 +304,42 @@ const GLOBAL_BLK_CATALOG: readonly GlobalBlkCatalogItem[] = [
   // `gamedata/weapons/*.blk` shells, and a unit BLK only carries handling numbers, so the gun itself
   // is only reachable here. A per-unit private clone would need a duplicated ECS template name, which
   // this mod does not do yet: these stay game-wide edits, clearly labelled as such.
-  { pack: 'aces.vromfs.bin', path: 'templates/inf/weapons.blk', category: 'infantry_templates', titleZh: '步兵枪械模板（伤害、射速、初速、后坐力）', titleEn: 'Infantry Gun Templates', descZh: '全部步兵枪械的 ECS 模板：伤害与穿深、射速、初速、后坐力与音效挂点。全局生效——玩家步兵与 AI 步兵共用同一模板，无法按单位隔离。', descEn: 'ECS templates of every infantry firearm: damage and penetration, fire rate, muzzle velocity, recoil. Game-wide: player and AI infantry share the same template, so edits cannot be isolated per unit.' },
-  { pack: 'aces.vromfs.bin', path: 'templates/inf/human_units.blk', category: 'infantry_templates', titleZh: '步兵单位模板（生命值、护甲、挂载武器）', titleEn: 'Infantry Unit Templates', descZh: '步兵 ECS 单位模板：基础生命值、护甲模板、主/副武器与手雷挂载。全局生效，AI 步兵与玩家步兵一同受影响。', descEn: 'Infantry ECS unit templates: base hit points, armor templates and primary/secondary/grenade mounts. Game-wide: AI infantry is affected together with the player.' },
+  { pack: 'aces.vromfs.bin', path: 'templates/inf/weapons.blk', category: 'infantry_templates', titleZh: '步兵枪械模板（伤害、射速、初速、后坐力）', titleEn: 'Infantry Gun Templates', descZh: '全部步兵枪械的 ECS 模板：射速、后坐力、散布与音效挂点。全局生效——所有单位与 AI 步兵共用同一模板；如需只改某个步兵单位，请用「步兵枪械（按单位）」页签。', descEn: 'ECS templates of every infantry firearm: fire rate, recoil, spread and sound nodes. Game-wide: all units and AI infantry share these templates; use the Infantry Weapon (per unit) tab to change a single unit.' },
+  { pack: 'aces.vromfs.bin', path: 'templates/inf/human_units.blk', category: 'infantry_templates', titleZh: '步兵单位模板（生命值、护甲、挂载武器）', titleEn: 'Infantry Unit Templates', descZh: '步兵 ECS 单位模板：基础生命值、护甲模板、主/副武器与手雷挂载。全局生效，AI 步兵与玩家步兵一同受影响；如需按单位改枪械，请用「步兵枪械（按单位）」页签。', descEn: 'Infantry ECS unit templates: base hit points, armor templates and primary/secondary/grenade mounts. Game-wide: AI infantry is affected together with the player; use the Infantry Weapon (per unit) tab for per-unit gun edits.' },
 ];
+
+/** Infantry gun fields the unit page exposes (root parameters only, see INFANTRY_GUN_ROOT_ONLY_OPS). */
+const INFANTRY_GUN_PARAM_ALLOWLIST: ReadonlySet<string> = new Set([
+  'gun__shotfreq', 'gun__boltfreq', 'gun__reloadtime', 'gun__altreloadtime', 'gun__quickreloadtime', 'gun__inspecttime',
+  'gun__recoilamount', 'gun__recoildiramount', 'gun__recoildir', 'gun__recoilrisemult', 'gun__recoilcontrolmult',
+  'gun__visualrecoilmult', 'gun__recoilspinmult', 'gun__rotationspringmult', 'gun__crouchrecoilmult', 'gun__crawlrecoilmult',
+  'gun__adsspeedmult', 'gun__spreadmult', 'gun_spread__maxdeltaangle', 'gun_spread__maxdeltaanglevertical',
+  'gun__sightsdistance', 'gun__magnification', 'gun__zeroingdistance', 'gun__length', 'gun__inertialmass', 'item__weight',
+  'weapon__holstertime', 'weapon__equiptime', 'combatfiringrange', 'combatshoottime',
+  'gun__kineticdamagemult', 'gun__armorpowermult', 'gun__projectilevelocitymult',
+]);
+
+/** Bullet fields the unit page exposes: root ballistics plus the damage/penetration blocks. */
+const INFANTRY_BULLET_SECTION_PATHS: ReadonlySet<string> = new Set(['', 'damage/kinetic', 'hitpower']);
+const INFANTRY_BULLET_ROOT_ALLOWLIST: ReadonlySet<string> = new Set([
+  'mass', 'cartridgemass', 'caliber', 'speed', 'cx', 'ballisticcaliber', 'damagecaliber',
+  'maxdistance', 'effectivedistance', 'bulletname', 'bullettype',
+  'stabilitythreshold', 'stabilitycalibertoarmorthreshold',
+  'stabilityreductionafterricochet', 'stabilityreductionafterpenetration',
+]);
+
+/** Keep only the parameters the infantry unit page may edit: everything else stays global-only. */
+function filterInfantryGunParams(params: readonly InspectedBlkParam[]): InspectedBlkParam[] {
+  return params.filter((param) => param.pathStr === '' && INFANTRY_GUN_PARAM_ALLOWLIST.has(param.name.toLowerCase()));
+}
+
+function filterInfantryBulletParams(params: readonly InspectedBlkParam[]): InspectedBlkParam[] {
+  return params.filter((param) => {
+    if (!INFANTRY_BULLET_SECTION_PATHS.has(param.pathStr)) return false;
+    if (param.pathStr !== '') return !param.name.startsWith('_');
+    return INFANTRY_BULLET_ROOT_ALLOWLIST.has(param.name.toLowerCase());
+  });
+}
 
 interface VehicleEditorProfile {
   name: string;
@@ -767,13 +818,49 @@ function sanitizeAcesRawTexts(raw: unknown): Record<string, string> | undefined 
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
+/** Template names become BLK block names and ECS lookups: keep them conservative. */
+const SAFE_TEMPLATE_NAME_RE = /^[A-Za-z0-9_]{1,96}$/;
+
+/**
+ * Guns can only be privately overridden through their own root parameters: nested blocks of the
+ * stock template (`gun_mods__slots:object`, `_group` …) must not be re-declared by a `_use` child,
+ * because an object block replaces the inherited one as a whole.
+ */
+export const INFANTRY_GUN_ROOT_ONLY_OPS = true;
+
+export function sanitizeInfantryGunEdit(raw: unknown): StoredInfantryGunEdit | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const rec = raw as Record<string, unknown>;
+  const unitTemplate = typeof rec.unitTemplate === 'string' ? rec.unitTemplate.trim() : '';
+  const gunTemplate = typeof rec.gunTemplate === 'string' ? rec.gunTemplate.trim() : '';
+  if (!SAFE_TEMPLATE_NAME_RE.test(unitTemplate) || !SAFE_TEMPLATE_NAME_RE.test(gunTemplate)) return undefined;
+
+  // The gun template is the `_use` parent of our private clone, so only its own root parameters
+  // may be overridden (see INFANTRY_GUN_ROOT_ONLY_OPS).
+  const gunOps = sanitizeGenericBlkOps(rec.gunOps).filter((op) => op.path.length === 0);
+  const bulletOps = sanitizeGenericBlkOps(rec.bulletOps);
+  const rawBullet = typeof rec.bulletBlk === 'string' ? rec.bulletBlk.trim() : '';
+  const bulletBlk = rawBullet.length > 0 ? sanitizeTargetBlkPath(rawBullet) : undefined;
+  if (gunOps.length === 0 && (bulletOps.length === 0 || !bulletBlk)) {
+    return undefined;
+  }
+  return {
+    unitTemplate,
+    gunTemplate,
+    gunOps,
+    ...(bulletBlk ? { bulletBlk } : {}),
+    bulletOps: bulletBlk ? bulletOps : [],
+  };
+}
+
 function hasAnyVehicleOverride(entry: StoredVehicleOverrides | undefined): boolean {
   if (!entry) return false;
   return Object.keys(entry.wpcost).length > 0
     || entry.wpcostRaw.length > 0
     || (typeof entry.wpcostRawText === 'string' && entry.wpcostRawText.length > 0)
     || entry.aces.length > 0
-    || (entry.acesRawTexts !== undefined && Object.keys(entry.acesRawTexts).length > 0);
+    || (entry.acesRawTexts !== undefined && Object.keys(entry.acesRawTexts).length > 0)
+    || (entry.infantryGun !== undefined && (entry.infantryGun.gunOps.length > 0 || entry.infantryGun.bulletOps.length > 0));
 }
 
 function extractWpcostFieldsFromRawOps(rawOps: readonly GenericBlkOpSpec[] | undefined): Record<string, number> {
@@ -820,12 +907,14 @@ function readStore(storage: ServerModContextView['storage']): VehicleEditorStore
     const wpcostRawText = typeof rec.wpcostRawText === 'string' && rec.wpcostRawText.length > 0 ? rec.wpcostRawText : undefined;
     const aces = sanitizeAcesPatches(rec.aces);
     const acesRawTexts = sanitizeAcesRawTexts(rec.acesRawTexts);
+    const infantryGun = sanitizeInfantryGunEdit(rec.infantryGun);
     const built: StoredVehicleOverrides = {
       wpcost,
       wpcostRaw,
       aces,
       ...(wpcostRawText !== undefined ? { wpcostRawText } : {}),
       ...(acesRawTexts !== undefined ? { acesRawTexts } : {}),
+      ...(infantryGun !== undefined ? { infantryGun } : {}),
     };
     return hasAnyVehicleOverride(built) ? built : undefined;
   };
@@ -1333,6 +1422,8 @@ export interface PatchSyncStats {
   readonly acesFiles: number;
   readonly privateWeapons: number;
   readonly aiClones: number;
+  /** Infantry units that got a private gun template in this sync. */
+  readonly infantryGuns?: number;
   /** True when nothing was written because a stock pack could not be read. */
   readonly skipped?: boolean;
   /** Diagnostics to log and surface in the panel (unreadable packs, targets absent from stock). */
@@ -1426,6 +1517,17 @@ export function syncClientBlkPatches(
       genericOpsByTarget.set(key, opMap);
     }
     opMap.set(`${op.path.join('/')}::${op.name}`, op);
+  };
+
+  // Whole-block additions (private infantry gun/unit templates, AI clone unit templates). They are
+  // merged into the same per-target `.patch.jsonc` as the parameter ops above, so one file per BLK
+  // target carries both the player's globals and the generated templates.
+  const extraOpsByTarget = new Map<string, SerializedBlkOp[]>();
+  const pushExtraOp = (targetBlk: string, op: SerializedBlkOp): void => {
+    const key = targetBlk.replaceAll('\\', '/').toLowerCase();
+    const list = extraOpsByTarget.get(key);
+    if (list) list.push(op);
+    else extraOpsByTarget.set(key, [op]);
   };
 
   for (const vehId of sortedIds) {
@@ -1799,7 +1901,9 @@ export function syncClientBlkPatches(
       if (validVehicleIds.size > 0 && !validVehicleIds.has(vehId)) continue;
       const entry = store.vehicles[vehId];
       const rawTextKeys = entry?.acesRawTexts ? Object.keys(entry.acesRawTexts) : [];
-      if (!entry || (entry.aces.length === 0 && rawTextKeys.length === 0)) continue;
+      const hasInfantryGunEdit = entry?.infantryGun !== undefined
+        && (entry.infantryGun.gunOps.length > 0 || entry.infantryGun.bulletOps.length > 0);
+      if (!entry || (entry.aces.length === 0 && rawTextKeys.length === 0 && !hasInfantryGunEdit)) continue;
       const stockUnitBlk = resolvePrimaryStockUnitBlk(vehId, inspector);
       if (!stockUnitBlk) continue;
       const unitTree = inspector.readStockAcesBlkTree(stockUnitBlk);
@@ -1830,6 +1934,37 @@ export function syncClientBlkPatches(
         }
       }
 
+      // Infantry: give the AI clone its own unit template so the clone never references the
+      // player's private `<id>_ve_unit`. It inherits the untouched stock `<id>_unit`, i.e. the
+      // stock gun template, so AI squads keep original weapon values.
+      if (stockUnitBlk.startsWith('gamedata/units/humans/')) {
+        const ecsParam = unitTree.params.find((p) => p.name === 'ecsTemplate' && p.value.type === 'string');
+        const ecsValue = ecsParam && typeof ecsParam.value.value === 'string' ? ecsParam.value.value : '';
+        const spawnerPrefix = 'squad_spawner+';
+        const stockUnitTemplate = ecsValue.startsWith(spawnerPrefix) ? ecsValue.slice(spawnerPrefix.length).trim() : '';
+        const aiUnitTemplate = aiIdLow + '_unit';
+        if (SAFE_TEMPLATE_NAME_RE.test(stockUnitTemplate)
+          && SAFE_TEMPLATE_NAME_RE.test(aiUnitTemplate)
+          && inspector.findTemplateFile(stockUnitTemplate) !== undefined
+          && inspector.findTemplateFile(aiUnitTemplate) === undefined) {
+          const aiUnitBlock: BlkBlock = {
+            name: '',
+            params: [
+              { name: '_use', value: { type: 'string', value: stockUnitTemplate } },
+              { name: 'unit__className', value: { type: 'string', value: 'humans/' + aiIdLow } },
+              { name: 'unit_crew__template', value: { type: 'string', value: aiUnitTemplate } },
+            ],
+            blocks: [],
+          };
+          pushExtraOp('templates/inf/human_units.blk', {
+            op: 'addBlock',
+            path: [],
+            name: aiUnitTemplate,
+            block: blkBlockToBlueprint(aiUnitBlock),
+          });
+          setParam(unitTree, 'ecsTemplate', { type: 'string', value: spawnerPrefix + aiUnitTemplate });
+        }
+      }
       // If player directly patched any weaponpreset or sensor BLK referenced by this unit, clone stock copy for AI
       const redirectRefBlock = (parentBlockName: string, childBlockName: string, prefixDir: string, outSubDir: string): void => {
         for (const containerBlk of unitTree.blocks) {
@@ -1860,6 +1995,127 @@ export function syncClientBlkPatches(
     }
   }
 
+  // 2e. Per-unit infantry weapon isolation (player side).
+  // The unit BLK keeps pointing at `squad_spawner+<id>_ve_unit`, a `_use` child of the stock unit
+  // template that swaps only `human_weap__weapTemplates.primary` for a private gun template; that
+  // private gun is itself a `_use` child of the stock gun template carrying just the edited fields.
+  // Nothing global changes, so every other unit and every AI squad keeps the stock values.
+  const infantryGunUnits: string[] = [];
+  for (const vehId of sortedIds) {
+    if (validVehicleIds.size > 0 && !validVehicleIds.has(vehId)) continue;
+    const entry = store.vehicles[vehId];
+    const edit = entry?.infantryGun;
+    if (!edit) continue;
+    const hasGunOps = edit.gunOps.length > 0;
+    const hasBulletOps = edit.bulletOps.length > 0 && typeof edit.bulletBlk === 'string' && edit.bulletBlk.length > 0;
+    if (!hasGunOps && !hasBulletOps) continue;
+
+    const resolved = inspector.resolveInfantryWeapon(vehId);
+    if (!resolved.ok || !resolved.unitTemplate || !resolved.gunTemplate) {
+      skippedTargets.add('infantry-gun:' + vehId + ':' + (resolved.error || 'UNRESOLVED'));
+      continue;
+    }
+    // Stored names are only a hint: the stock chain is authoritative. If a game update (or another
+    // mod) moved the unit to another gun template, the saved ops must not be applied to the wrong gun.
+    if (resolved.unitTemplate !== edit.unitTemplate || resolved.gunTemplate !== edit.gunTemplate) {
+      skippedTargets.add('infantry-gun:' + vehId + ':OUTDATED');
+      continue;
+    }
+    const unitTargetLow = resolved.unitBlkPath.toLowerCase();
+    const manualEcsEdit = entry?.aces.some((patch) => patch.targetBlk.toLowerCase() === unitTargetLow
+      && patch.ops.some((op) => op.name.toLowerCase() === 'ecstemplate'));
+    if (manualEcsEdit) {
+      // The player already owns `ecsTemplate` for this unit; silently overriding it would discard that.
+      skippedTargets.add('infantry-gun:' + vehId + ':ECS_TEMPLATE_EDITED');
+      continue;
+    }
+
+    const safeInfantryId = vehId.toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+    const privateGunTemplate = resolved.gunTemplate + '__ve_' + safeInfantryId;
+    const privateUnitTemplate = vehId.toLowerCase() + '_ve_unit';
+    if (!SAFE_TEMPLATE_NAME_RE.test(privateGunTemplate) || !SAFE_TEMPLATE_NAME_RE.test(privateUnitTemplate)) {
+      skippedTargets.add('infantry-gun:' + vehId + ':BAD_NAME');
+      continue;
+    }
+
+    const gunBlock: BlkBlock = {
+      name: '',
+      params: [{ name: '_use', value: { type: 'string', value: resolved.gunTemplate } }],
+      blocks: [],
+    };
+    for (const op of edit.gunOps) applyGenericOpToBlkTree(gunBlock, op);
+
+    if (hasBulletOps) {
+      const stockBullet = edit.bulletBlk!;
+      const bulletTree = usePrivateWeapons ? inspector.readStockAcesBlkTree(stockBullet) : undefined;
+      if (!bulletTree) {
+        // Without the private-weapon switch (or without the stock bullet) a damage/velocity edit would
+        // have to be written to the shared bullet file, which is exactly what this feature must not do.
+        skippedTargets.add('infantry-bullet:' + vehId + ':' + stockBullet + ':PRIVATE_WEAPONS_OFF');
+      } else {
+        for (const op of edit.bulletOps) applyGenericOpToBlkTree(bulletTree, op);
+        const canonBullet = canonicalizeWeaponBlkPath(stockBullet, weaponLangMap);
+        const relAfterWeapons = canonBullet.toLowerCase().startsWith('gamedata/weapons/')
+          ? canonBullet.slice('gamedata/weapons/'.length)
+          : basename(canonBullet);
+        const privateBulletRel = 'gamedata/weapons/wto_private/' + safeInfantryId + '/' + relAfterWeapons;
+        desiredPrivateRelPaths.add((safeInfantryId + '/' + relAfterWeapons).toLowerCase());
+        plan.writes.set(join(acesRoot, ...privateBulletRel.toLowerCase().split('/')), encodeBlk(bulletTree));
+        // The gun's own shell list is the only place the bullet is selected for infantry firearms.
+        const stockBulletLow = stockBullet.toLowerCase();
+        gunBlock.blocks.push({
+          name: 'gun__shells:array',
+          params: resolved.shells.map((shell) => ({
+            name: 'shells',
+            value: { type: 'string', value: shell.toLowerCase() === stockBulletLow ? privateBulletRel : shell },
+          })),
+          blocks: [],
+        });
+      }
+    }
+
+    pushExtraOp('templates/inf/weapons.blk', {
+      op: 'addBlock',
+      path: [],
+      name: privateGunTemplate,
+      block: blkBlockToBlueprint(gunBlock),
+    });
+
+    // Every weapon slot is restated: an `:object` component of a `_use` child replaces the inherited
+    // one as a whole, so listing only `primary` would blank secondary/melee/grenade.
+    const slotParams: Array<{ name: string; value: { type: string; value: string } }> = [];
+    for (const [slot, stockValue] of Object.entries(resolved.weaponSlots)) {
+      slotParams.push({
+        name: slot,
+        value: { type: 'string', value: slot === 'primary' ? privateGunTemplate : stockValue },
+      });
+    }
+    if (!slotParams.some((param) => param.name === 'primary')) {
+      slotParams.unshift({ name: 'primary', value: { type: 'string', value: privateGunTemplate } });
+    }
+    const privateUnitBlock: BlkBlock = {
+      name: '',
+      params: [
+        { name: '_use', value: { type: 'string', value: resolved.unitTemplate } },
+        { name: 'unit_crew__template', value: { type: 'string', value: privateUnitTemplate } },
+      ],
+      blocks: [{ name: 'human_weap__weapTemplates:object', params: slotParams, blocks: [] }],
+    };
+    pushExtraOp('templates/inf/human_units.blk', {
+      op: 'addBlock',
+      path: [],
+      name: privateUnitTemplate,
+      block: blkBlockToBlueprint(privateUnitBlock),
+    });
+
+    pushOp(resolved.unitBlkPath, {
+      path: [],
+      name: 'ecsTemplate',
+      type: 'string',
+      value: 'squad_spawner+' + privateUnitTemplate,
+    });
+    infantryGunUnits.push(vehId);
+  }
   // Prepend stock wpcost cloneBlock ops BEFORE player wpcost edits so AI clones inherit untouched stock wpcost!
   const aiWpcostCloneOps: SerializedBlkOp[] = aiClonedVehicleIds
     .filter((vehId) => {
@@ -1960,7 +2216,8 @@ export function syncClientBlkPatches(
   }
 
   const desiredRelPaths = new Set<string>();
-  for (const [targetBlk, opMap] of genericOpsByTarget) {
+  const patchTargets = new Set<string>([...genericOpsByTarget.keys(), ...extraOpsByTarget.keys()]);
+  for (const targetBlk of patchTargets) {
     // Guard against missing target BLKs in aces.vromfs.bin so launcher pack build never throws
     if (inspector.hasAcesBlk(targetBlk) === false) {
       skippedTargets.add(targetBlk);
@@ -1975,7 +2232,10 @@ export function syncClientBlkPatches(
         // Keep stockTree fallback
       }
     }
-    const ops = preparePatchOpsForBlkTree(baseTree, opMap.values());
+    const ops: SerializedBlkOp[] = [
+      ...preparePatchOpsForBlkTree(baseTree, genericOpsByTarget.get(targetBlk)?.values() ?? []),
+      ...(extraOpsByTarget.get(targetBlk) ?? []),
+    ];
     if (ops.length === 0) continue;
     const relPatchPath = `${targetBlk}.patch.jsonc`;
     desiredRelPaths.add(relPatchPath.toLowerCase());
@@ -2070,6 +2330,7 @@ export function syncClientBlkPatches(
     acesFiles: desiredRelPaths.size + desiredRawBlkRelPaths.size + globalCharFiles,
     privateWeapons: desiredPrivateRelPaths.size,
     aiClones: aiClonedVehicleIds.length,
+    infantryGuns: infantryGunUnits.length,
     ...(warnings.length > 0 ? { warnings } : {}),
   };
 }
@@ -2628,7 +2889,9 @@ export default {
             // Step B (Physics/weapon isolation): redirect aces-modified vehicles (table or raw BLK) to stock __wto_ai clones
             const activeReadyClones = new Set<string>();
             for (const [vehId, ov] of Object.entries(store.vehicles)) {
-              const hasAcesEdits = ov.aces.length > 0 || (ov.acesRawTexts !== undefined && Object.keys(ov.acesRawTexts).length > 0);
+              const hasAcesEdits = ov.aces.length > 0
+                || (ov.acesRawTexts !== undefined && Object.keys(ov.acesRawTexts).length > 0)
+                || (ov.infantryGun !== undefined && (ov.infantryGun.gunOps.length > 0 || ov.infantryGun.bulletOps.length > 0));
               if (hasAcesEdits && bootReadyAiClones.has(vehId.toLowerCase())) activeReadyClones.add(vehId);
             }
             if (activeReadyClones.size > 0) {
@@ -2650,7 +2913,7 @@ export default {
       }
 
       const stats = syncAndReport();
-      ctx.logger.info(`synced client BLK patches: ${stats.wpcostOps} wpcost ops, ${stats.acesFiles} aces files, ${stats.privateWeapons} private weapons, ${stats.aiClones} AI stock clones${stats.skipped ? ' (skipped: stock packs unreadable)' : ''}`);
+      ctx.logger.info(`synced client BLK patches: ${stats.wpcostOps} wpcost ops, ${stats.acesFiles} aces files, ${stats.privateWeapons} private weapons, ${stats.aiClones} AI stock clones, ${stats.infantryGuns ?? 0} infantry gun templates${stats.skipped ? ' (skipped: stock packs unreadable)' : ''}`);
     };
 
     ctx.hooks.onCataloguesReady((catalogues) => {
@@ -2669,6 +2932,7 @@ export default {
       wpcostOps: lastPatchStats.wpcostOps,
       acesFiles: lastPatchStats.acesFiles,
       privateWeapons: lastPatchStats.privateWeapons,
+      infantryGuns: lastPatchStats.infantryGuns ?? 0,
       privateWeaponsEnabled: store.settings.privateWeapons,
       excludeModifiedFromAi: store.settings.excludeModifiedFromAi,
       packPatchSkipped: lastPatchStats.skipped === true,
@@ -2864,6 +3128,7 @@ export default {
             wpcostRawText: saved?.wpcostRawText ?? null,
             acesPatches: saved?.aces ?? [],
             acesRawTexts: saved?.acesRawTexts ?? {},
+            infantryGun: saved?.infantryGun ?? null,
           },
         });
       }
@@ -2891,6 +3156,38 @@ export default {
         });
       }
 
+      // GET /api/blk/infantry-gun?id=<vehicleId>
+      // Per-unit infantry weapon isolation: resolves unit BLK -> unit template -> gun template ->
+      // bullet BLK from real stock data and returns only the fields the unit page may edit.
+      if (req.method === 'GET' && apiPath === '/blk/infantry-gun') {
+        const id = (req.query.id ?? '').trim();
+        if (!id) return jsonResponse({ ok: false, error: 'MISSING_ID' }, 400);
+        const resolution = inspector.resolveInfantryWeapon(id);
+        if (!resolution.ok) {
+          return jsonResponse({ ok: false, error: resolution.error || 'INFANTRY_NOT_RESOLVED', resolution });
+        }
+        const gunInspect = inspector.inspectTemplateBlock(
+          resolution.gunTemplateFile ?? 'templates/inf/weapons.blk',
+          resolution.gunTemplate ?? '',
+        );
+        const bulletInspect = resolution.bulletBlk ? inspector.inspectAcesBlk(resolution.bulletBlk) : null;
+        const gun = gunInspect.ok
+          ? { ...gunInspect, params: filterInfantryGunParams(gunInspect.params) }
+          : gunInspect;
+        const bullet = bulletInspect && bulletInspect.ok
+          ? { ...bulletInspect, params: filterInfantryBulletParams(bulletInspect.params) }
+          : bulletInspect;
+        return jsonResponse({
+          ok: true,
+          id,
+          resolution,
+          gun,
+          bullet,
+          saved: store.vehicles[id]?.infantryGun ?? null,
+          privateWeaponsEnabled: store.settings.privateWeapons,
+          excludeModifiedFromAi: store.settings.excludeModifiedFromAi,
+        });
+      }
       // GET /api/blk/common?id=<vehicleId>
       if (req.method === 'GET' && apiPath === '/blk/common') {
         const id = (req.query.id ?? '').trim();
@@ -3059,12 +3356,38 @@ export default {
           }
         }
 
+        // infantryGun: undefined keeps the saved edit (a panel tab that never opened it must not
+        // wipe it), null clears it, an object replaces it after validation against the stock chain.
+        const previousInfantryGun = store.vehicles[id]?.infantryGun;
+        let nextInfantryGun: StoredInfantryGunEdit | undefined;
+        if (payload.infantryGun === undefined) {
+          nextInfantryGun = previousInfantryGun;
+        } else if (payload.infantryGun === null) {
+          nextInfantryGun = undefined;
+        } else {
+          const cleanedInfantryGun = sanitizeInfantryGunEdit(payload.infantryGun);
+          if (!cleanedInfantryGun) {
+            return jsonResponse({ ok: false, error: 'INVALID_INFANTRY_GUN' }, 400);
+          }
+          const resolved = inspector.resolveInfantryWeapon(id);
+          if (!resolved.ok || resolved.unitTemplate !== cleanedInfantryGun.unitTemplate
+            || resolved.gunTemplate !== cleanedInfantryGun.gunTemplate) {
+            return jsonResponse({ ok: false, error: 'INFANTRY_GUN_TEMPLATE_MISMATCH', resolved }, 400);
+          }
+          if (cleanedInfantryGun.bulletBlk !== undefined && resolved.bulletBlk !== undefined
+            && cleanedInfantryGun.bulletBlk.toLowerCase() !== resolved.bulletBlk.toLowerCase()) {
+            return jsonResponse({ ok: false, error: 'INFANTRY_BULLET_MISMATCH', resolved }, 400);
+          }
+          nextInfantryGun = cleanedInfantryGun;
+        }
+
         const nextEntry: StoredVehicleOverrides = {
           wpcost: cleanedWpcost,
           wpcostRaw: cleanedWpcostRaw,
           aces: cleanedAces,
           ...(rawWpcostText !== undefined ? { wpcostRawText: rawWpcostText } : {}),
           ...(cleanedAcesRawTexts !== undefined ? { acesRawTexts: cleanedAcesRawTexts } : {}),
+          ...(nextInfantryGun !== undefined ? { infantryGun: nextInfantryGun } : {}),
         };
         if (!hasAnyVehicleOverride(nextEntry)) {
           delete store.vehicles[id];
@@ -3091,6 +3414,7 @@ export default {
           wpcostRawText: rawWpcostText ?? null,
           acesPatches: cleanedAces,
           acesRawTexts: cleanedAcesRawTexts ?? {},
+          infantryGun: nextInfantryGun ?? null,
           patchStats: stats,
         });
       }
@@ -3136,6 +3460,7 @@ export default {
           wpcostRawText: null,
           acesPatches: [],
           acesRawTexts: {},
+          infantryGun: null,
           patchStats: stats,
         });
       }
@@ -3448,12 +3773,17 @@ export default {
             }
             if (Object.keys(filtered).length > 0) acesRawTexts = filtered;
           }
+          // A per-unit gun edit is only valid against this unit's own stock template chain; if the
+          // imported data was produced on a different game version it is dropped rather than applied
+          // to the wrong gun.
+          const importedInfantryGun = sanitizeInfantryGunEdit(rec.infantryGun);
           const importedEntry: StoredVehicleOverrides = {
             wpcost,
             wpcostRaw,
             aces,
             ...(wpcostRawText !== undefined ? { wpcostRawText } : {}),
             ...(acesRawTexts !== undefined ? { acesRawTexts } : {}),
+            ...(importedInfantryGun !== undefined ? { infantryGun: importedInfantryGun } : {}),
           };
           if (!hasAnyVehicleOverride(importedEntry)) continue;
           if (!store.baselines[vehId]) {
