@@ -21,11 +21,9 @@ import { flattenBlkBlock, VehicleBlkInspector } from './blk-inspector.ts';
 import { encodeBlk, parseBlkText, setParam, type BlkBlock, type BlkValue } from './lib/blk/index.ts';
 import { getFile, readArchive } from './lib/vromfs/index.ts';
 import {
-  renderPanelAppJs,
-  renderPanelCss,
+  panelAssetVersions,
+  renderPanelAssets,
   renderPanelHtml,
-  renderPanelI18nJs,
-  renderPanelTuningJs,
 } from './panel-html.ts';
 
 // ---------------------------------------------------------------------------
@@ -2941,23 +2939,33 @@ export default {
     }));
 
     let cachedAssets: Record<string, { contentType: string; body: string }> | null = null;
+    let cachedAssetVersions: Record<string, string> | null = null;
     const getAssets = () => {
       if (!cachedAssets) {
+        // Read every asset once: the `?v=` hash is computed from the very bytes that are served,
+        // so a frontend change invalidates itself instead of relying on a hand-bumped version.
+        const bodies = renderPanelAssets();
+        cachedAssetVersions = panelAssetVersions(bodies);
         cachedAssets = {
-          '/panel.css': { contentType: 'text/css; charset=utf-8', body: renderPanelCss() },
-          '/i18n.js': { contentType: 'application/javascript; charset=utf-8', body: renderPanelI18nJs() },
-          '/tuning.js': { contentType: 'application/javascript; charset=utf-8', body: renderPanelTuningJs() },
-          '/app.js': { contentType: 'application/javascript; charset=utf-8', body: renderPanelAppJs() },
+          '/panel.css': { contentType: 'text/css; charset=utf-8', body: bodies['panel.css'] },
+          '/i18n.js': { contentType: 'application/javascript; charset=utf-8', body: bodies['i18n.js'] },
+          '/tuning.js': { contentType: 'application/javascript; charset=utf-8', body: bodies['tuning.js'] },
+          '/app.js': { contentType: 'application/javascript; charset=utf-8', body: bodies['app.js'] },
         };
       }
       return cachedAssets;
+    };
+
+    const getAssetVersions = (): Record<string, string> => {
+      getAssets();
+      return cachedAssetVersions ?? panelAssetVersions();
     };
 
     ctx.routes.http.register('/panel', () => ({
       status: 200,
       contentType: 'text/html; charset=utf-8',
       headers: { 'cache-control': 'no-store' },
-      body: renderPanelHtml(),
+      body: renderPanelHtml(getAssetVersions()),
     }));
 
     ctx.routes.http.register('/assets/*', (req) => {
@@ -2975,7 +2983,9 @@ export default {
       return {
         status: 200,
         contentType: asset.contentType,
-        headers: { 'cache-control': 'public, max-age=3600' },
+        // The URL carries the content hash, so these bytes can never go stale: a change to any
+        // frontend file produces a new ?v= and a cache miss, without a manual version bump.
+        headers: { 'cache-control': 'public, max-age=31536000, immutable' },
         body: asset.body,
       };
     });

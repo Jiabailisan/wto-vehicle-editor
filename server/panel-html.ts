@@ -3,6 +3,7 @@
  * Reads standalone static files from `web/` (panel.html, panel.css, tuning.css, tuning.js, app.js)
  * and serializes `param-i18n.ts` dictionaries into `/assets/i18n.js`.
  */
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,14 +26,51 @@ export const PANEL_ASSET_VERSION = '1.6.8';
 
 const WEB_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'web');
 
+/**
+ * Cache busting is derived from the asset bytes, never from a hand-bumped version string.
+ * A stale `?v=` once kept a whole panel build in the browser cache (an asset changed but the
+ * version did not), so every asset now carries the hash of exactly the bytes served with it.
+ */
+export type PanelAssetName = 'panel.css' | 'i18n.js' | 'tuning.js' | 'app.js';
+
+export function panelAssetVersion(body: string): string {
+  return createHash('sha256').update(body, 'utf8').digest('hex').slice(0, 12);
+}
+
+/** One read per asset, so the served bytes and their `?v=` can never disagree. */
+export function renderPanelAssets(): Record<PanelAssetName, string> {
+  return {
+    'panel.css': renderPanelCss(),
+    'i18n.js': renderPanelI18nJs(),
+    'tuning.js': renderPanelTuningJs(),
+    'app.js': renderPanelAppJs(),
+  };
+}
+
+/** `?v=` values keyed by the placeholder suffix used in panel.html. */
+export function panelAssetVersions(assets?: Record<PanelAssetName, string>): Record<string, string> {
+  const bodies = assets ?? renderPanelAssets();
+  return {
+    CSS: panelAssetVersion(bodies['panel.css']),
+    I18N: panelAssetVersion(bodies['i18n.js']),
+    TUNING: panelAssetVersion(bodies['tuning.js']),
+    APP: panelAssetVersion(bodies['app.js']),
+  };
+}
+
 export function renderPanelCss(): string {
   const baseCss = readFileSync(join(WEB_DIR, 'panel.css'), 'utf8');
   return `${baseCss}\n${TUNING_CSS}`;
 }
 
-export function renderPanelHtml(): string {
+export function renderPanelHtml(versions?: Record<string, string>): string {
   const tpl = readFileSync(join(WEB_DIR, 'panel.html'), 'utf8');
-  return tpl.replaceAll('{{ASSET_VERSION}}', PANEL_ASSET_VERSION);
+  const vars = versions ?? panelAssetVersions();
+  let html = tpl.replaceAll('{{ASSET_VERSION}}', PANEL_ASSET_VERSION);
+  for (const key of ['CSS', 'I18N', 'TUNING', 'APP']) {
+    html = html.replaceAll('{{ASSET_VERSION_' + key + '}}', vars[key] ?? PANEL_ASSET_VERSION);
+  }
+  return html;
 }
 
 export function renderPanelI18nJs(): string {
