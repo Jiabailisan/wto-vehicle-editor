@@ -2338,6 +2338,41 @@ function collectVehicleAcesBlks(
 // Mod entry point
 // ---------------------------------------------------------------------------
 
+/** Lifecycle-hook failures of this mod, so the panel can report the degraded mode instead of hiding it. */
+export interface HookRuntimeState {
+  readonly failures: Array<{ readonly hook: string; readonly message: string }>;
+}
+
+export function createHookRuntimeState(): HookRuntimeState {
+  return { failures: [] };
+}
+
+/**
+ * Run one lifecycle hook body so that a failure inside this mod can never abort server startup:
+ * `server-mod-runtime.ts` rethrows `onDatasetsLoaded`/`onCataloguesReady` errors and the server
+ * stops listening. The failure is recorded and logged at error level — never turned into a silent
+ * success — while the client pack artifacts of the last successful sync stay in place.
+ */
+export function runHookSafely(
+  state: HookRuntimeState,
+  hook: string,
+  logger: { error(message: string): void },
+  fn: () => void,
+): boolean {
+  try {
+    fn();
+    return true;
+  } catch (error) {
+    const message = error instanceof Error ? (error.stack ?? error.message) : String(error);
+    state.failures.push({ hook, message });
+    if (state.failures.length > 20) state.failures.shift();
+    logger.error(
+      `[vehicle-editor] ${hook} failed; the mod runs in degraded mode (server startup continues, previous client pack artifacts kept): ${message}`,
+    );
+    return false;
+  }
+}
+
 export default {
   setup(ctx: ServerModContextView) {
     const inspector = new VehicleBlkInspector(ctx.gameFolder);
@@ -2348,7 +2383,8 @@ export default {
     let countries: string[] = [];
     let unitClasses: string[] = [];
     let maxRank = 9;
-    let lastPatchStats = { wpcostOps: 0, acesFiles: 0, privateWeapons: 0, aiClones: 0 };
+    let lastPatchStats: PatchSyncStats = { wpcostOps: 0, acesFiles: 0, privateWeapons: 0, aiClones: 0 };
+    const hookState = createHookRuntimeState();
     // Record AI stock clones that already existed on disk at startup (i.e. already packed by launcher)
     const bootReadyAiClones = scanBootReadyAiClones(ctx.modDir);
     let gameParamDefaults: Record<string, number> | undefined;
@@ -2443,7 +2479,14 @@ export default {
       return { ...base, ...(fromRawText ?? {}), ...entry.wpcost, ...fromRawOps };
     };
 
-    const persistAndSync = (): { readonly wpcostOps: number; readonly acesFiles: number; readonly privateWeapons: number; readonly aiClones: number } => {
+    const syncAndReport = (): PatchSyncStats => {
+      const stats = syncClientBlkPatches(ctx.modDir, store, new Set(indexedById.keys()), inspector, getWeaponLangMap(), getCombinedLang().units);
+      lastPatchStats = stats;
+      for (const warning of stats.warnings ?? []) ctx.logger.warn(`[vehicle-editor] ${warning}`);
+      return stats;
+    };
+
+    const persistAndSync = (): PatchSyncStats => {
       if (!store.profiles[store.activeProfile]) {
         store.profiles[store.activeProfile] = { name: store.activeProfile, updatedAt: new Date().toISOString(), vehicles: {}, globals: {} };
       }
@@ -2451,9 +2494,7 @@ export default {
       store.profiles[store.activeProfile]!.globals = cloneGlobalsRecord(store.globals);
       store.profiles[store.activeProfile]!.updatedAt = new Date().toISOString();
       ctx.storage.shared().write(store);
-      const validIds = new Set(indexedById.keys());
-      lastPatchStats = syncClientBlkPatches(ctx.modDir, store, validIds, inspector, getWeaponLangMap(), getCombinedLang().units);
-      return lastPatchStats;
+      return syncAndReport();
     };
 
     const reapplyAllLiveOverrides = (): void => {
@@ -2464,7 +2505,11 @@ export default {
       }
     };
 
-    ctx.hooks.onDatasetsLoaded((datasets) => {
+    const handleDatasetsLoaded = (datasets: {
+      readonly vehicles: unknown[];
+      readonly battleEconomy: Record<string, unknown>;
+      readonly unitNames: Record<string, unknown>;
+    }): void => {
       const rawVehicles = (Array.isArray(datasets.vehicles) ? datasets.vehicles : []) as CatalogueVehicleView[];
       const rawEconomy = (datasets.battleEconomy ?? {}) as BattleEconomyDatasetView;
       const rawNames = (datasets.unitNames ?? {}) as Readonly<Record<string, LocalizedName>>;
@@ -2484,9 +2529,13 @@ export default {
 
       rebuildCatalogIndex(rawVehicles, rawEconomy, rawNames);
       ctx.logger.info(`indexed ${indexedList.length} vehicles (${Object.keys(store.vehicles).length} customized)`);
+    };
+
+    ctx.hooks.onDatasetsLoaded((datasets) => {
+      runHookSafely(hookState, 'onDatasetsLoaded', ctx.logger, () => handleDatasetsLoaded(datasets));
     });
 
-    ctx.hooks.onCataloguesReady((catalogues) => {
+    const handleCataloguesReady = (catalogues: { readonly repair: unknown; readonly battleMatchmaker?: unknown }): void => {
       if (isRepairRules(catalogues.repair)) {
         for (const item of indexedList) {
           const rep = catalogues.repair.vehicle(item.id);
@@ -2594,8 +2643,12 @@ export default {
         mm.__wtoVeWrapped = true;
       }
 
-      lastPatchStats = syncClientBlkPatches(ctx.modDir, store, new Set(indexedById.keys()), inspector, getWeaponLangMap(), getCombinedLang().units);
-      ctx.logger.info(`synced client BLK patches: ${lastPatchStats.wpcostOps} wpcost ops, ${lastPatchStats.acesFiles} aces files, ${lastPatchStats.privateWeapons} private weapons, ${lastPatchStats.aiClones} AI stock clones`);
+      const stats = syncAndReport();
+      ctx.logger.info(`synced client BLK patches: ${stats.wpcostOps} wpcost ops, ${stats.acesFiles} aces files, ${stats.privateWeapons} private weapons, ${stats.aiClones} AI stock clones${stats.skipped ? ' (skipped: stock packs unreadable)' : ''}`);
+    };
+
+    ctx.hooks.onCataloguesReady((catalogues) => {
+      runHookSafely(hookState, 'onCataloguesReady', ctx.logger, () => handleCataloguesReady(catalogues));
     });
 
     ctx.hooks.onServerListening(({ port }) => {
@@ -2612,6 +2665,9 @@ export default {
       privateWeapons: lastPatchStats.privateWeapons,
       privateWeaponsEnabled: store.settings.privateWeapons,
       excludeModifiedFromAi: store.settings.excludeModifiedFromAi,
+      packPatchSkipped: lastPatchStats.skipped === true,
+      patchWarnings: lastPatchStats.warnings ?? [],
+      degradedHooks: hookState.failures.map((failure) => failure.hook),
     }));
 
     let cachedAssets: Record<string, { contentType: string; body: string }> | null = null;
@@ -2763,6 +2819,7 @@ export default {
           activeProfile: store.activeProfile,
           activeProfileName: activeProf?.name ?? store.activeProfile,
           patchStats: lastPatchStats,
+          degraded: hookState.failures.length > 0,
           settings: store.settings,
           countries,
           unitClasses,

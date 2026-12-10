@@ -1211,6 +1211,8 @@ const UI_TEXT = {
     unsavedMsg: '当前载具存在未保存的参数修改，切换载具将丢弃这些未保存内容。确定继续切换吗？',
     copyUrlBtn: '通过外部浏览器打开', batchBtn: '批量操作',
     onlyModBlk: '仅看已修改', pinModBlk: '已修改置顶', allSections: '全部分区', swapWep: '🔄 换武器', swapSensor: '📡 换传感器', addSensorBtn: '+ 加装新传感器', addCmSysBtn: '+ 添加干扰物对抗系统',
+    syncSkipped: '补丁同步已跳过：无法读取原版数据包，客户端补丁保持上次结果',
+    modDegraded: '模组功能降级：启动钩子执行失败，补丁保持上次结果',
   },
   en: {
     title: 'WT-Offline Vehicle Parameter Editor',
@@ -1235,6 +1237,8 @@ const UI_TEXT = {
     unsavedMsg: 'The current vehicle has unsaved edits. Switching vehicles will discard them. Continue?',
     copyUrlBtn: 'Open in External Browser', batchBtn: 'Batch Ops',
     onlyModBlk: 'Modified Only', pinModBlk: 'Pin Modified', allSections: 'All Sections', swapWep: '🔄 Swap', swapSensor: '📡 Swap Sensor', addSensorBtn: '+ Add Sensor', addCmSysBtn: '+ Add Countermeasure System',
+    syncSkipped: 'Patch sync skipped: stock pack unreadable, client patches keep the last result',
+    modDegraded: 'Mod degraded: a startup hook failed, patches keep the last result',
   },
 };
 
@@ -1703,8 +1707,13 @@ async function loadList(resetPage) {
     updateGlobalPageButtonLabel(data.modifiedGlobals);
   }
   document.getElementById('statModified').textContent = data.modifiedVehicles + (lang === 'zh' ? ' 辆已修改' : ' modified');
-  const pwCount = (data.patchStats && data.patchStats.privateWeapons) ? data.patchStats.privateWeapons : 0;
-  document.getElementById('statPatches').textContent = data.patchStats.wpcostOps + ' wpcost / ' + data.patchStats.acesFiles + ' aces' + (pwCount > 0 ? (' / ' + pwCount + (lang === 'zh' ? ' 私有武器' : ' priv-wep')) : '');
+  const patchStats = data.patchStats || {};
+  const pwCount = patchStats.privateWeapons ? patchStats.privateWeapons : 0;
+  let patchStatText = patchStats.skipped
+    ? t('syncSkipped')
+    : (patchStats.wpcostOps + ' wpcost / ' + patchStats.acesFiles + ' aces' + (pwCount > 0 ? (' / ' + pwCount + (lang === 'zh' ? ' 私有武器' : ' priv-wep')) : ''));
+  if (data.degraded) patchStatText += ' · ' + t('modDegraded');
+  document.getElementById('statPatches').textContent = patchStatText;
   if (data.settings && typeof data.settings.privateWeapons === 'boolean') {
     privateWeaponsEnabled = data.settings.privateWeapons;
     updatePrivateWeaponsBtn();
@@ -3159,12 +3168,18 @@ async function saveCurrentVehicle() {
     const savedNameEn = (currentDetail && currentDetail.id === savedVehId) ? currentDetail.nameEn : savedVehId;
     const wpOpsCnt = (res.patchStats && res.patchStats.wpcostOps) || 0;
     const acesCnt = (res.patchStats && res.patchStats.acesFiles) || 0;
-    showToast(
-      lang === 'zh'
-        ? ('已保存「' + savedNameZh + '」！共写入 ' + wpOpsCnt + ' 条 wpcost 补丁、' + acesCnt + ' 个 aces 物理补丁文件。请通过启动器重启游戏使客户端数据包全面生效。')
-        : ('Saved "' + savedNameEn + '"! Wrote ' + wpOpsCnt + ' wpcost ops and ' + acesCnt + ' aces patch files. Restart via launcher for client packs to take effect.'),
-      'ok'
-    );
+    if (res.patchStats && res.patchStats.skipped) {
+      // The server could not read the stock packs, so nothing was written: say so instead of
+      // reporting a successful sync of 0 ops.
+      showToast(t('syncSkipped'), 'err');
+    } else {
+      showToast(
+        lang === 'zh'
+          ? ('已保存「' + savedNameZh + '」！共写入 ' + wpOpsCnt + ' 条 wpcost 补丁、' + acesCnt + ' 个 aces 物理补丁文件。请通过启动器重启游戏使客户端数据包全面生效。')
+          : ('Saved "' + savedNameEn + '"! Wrote ' + wpOpsCnt + ' wpcost ops and ' + acesCnt + ' aces patch files. Restart via launcher for client packs to take effect.'),
+        'ok'
+      );
+    }
     return true;
   } finally {
     isSavingVehicle = false;

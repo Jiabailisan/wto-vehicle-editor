@@ -717,6 +717,74 @@ check('Quick Tuning edge cases: mobility clamp, naval array triggers, waterCard 
   assert.equal(pCh.value, 0.0208, `AESA period should be 0.0208, got ${pCh.value}`);
 });
 
+// 3b. Lifecycle-hook containment: a throwing hook must not abort server startup
+check('A throwing lifecycle hook keeps the server alive and is reported as degraded', () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'wto-ve-hook-'));
+  try {
+    const modDir = path.join(tmpRoot, 'mod');
+    fs.mkdirSync(path.join(modDir, 'client/packs'), { recursive: true });
+    const logged = [];
+    const hooks = {};
+    let statusHandler;
+    let stored;
+    const ctx = {
+      modDir,
+      gameFolder: path.join(tmpRoot, 'game'),
+      dataFolder: path.join(tmpRoot, 'data'),
+      port: 27015,
+      logger: {
+        info: (m) => logged.push(['info', m]),
+        warn: (m) => logged.push(['warn', m]),
+        error: (m) => logged.push(['error', m]),
+      },
+      storage: { shared: () => ({ read: () => stored, write: (v) => { stored = v; } }) },
+      hooks: {
+        onDatasetsLoaded: (fn) => { hooks.datasets = fn; },
+        onCataloguesReady: (fn) => { hooks.catalogues = fn; },
+        onServerListening: () => {},
+      },
+      routes: {
+        http: { register: () => {} },
+        matching: { register: (name, fn) => { if (name === 'wto_mod.vehicle_editor.status') statusHandler = fn; } },
+      },
+    };
+    assert.doesNotThrow(() => indexMod.default.setup(ctx), 'setup() itself must never throw');
+    const throwingDatasets = {
+      get vehicles() { throw new Error('mock dataset failure'); },
+      battleEconomy: {},
+      unitNames: {},
+    };
+    // server-mod-runtime.ts rethrows onDatasetsLoaded errors and aborts startup, so the mod itself
+    // has to contain the failure.
+    assert.doesNotThrow(() => hooks.datasets(throwingDatasets), 'the hook must not propagate its own error');
+    assert.ok(
+      logged.some(([level, msg]) => level === 'error' && msg.includes('onDatasetsLoaded') && msg.includes('mock dataset failure')),
+      'the failure must be logged at error level with its cause',
+    );
+    assert.doesNotThrow(() => hooks.catalogues({ repair: {}, battleMatchmaker: undefined }), 'startup must continue with the next hook');
+    const status = statusHandler({});
+    assert.deepEqual(status.degradedHooks, ['onDatasetsLoaded'], 'status must report the degraded hook');
+    assert.equal(status.ok, true, 'the panel keeps working in degraded mode');
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+check('Panel UI_TEXT keeps the ZH and EN key sets aligned', () => {
+  const src = fs.readFileSync(path.join(rootDir, 'web/app.js'), 'utf8');
+  const start = src.indexOf('const UI_TEXT = {');
+  const end = src.indexOf('\n};', start);
+  assert.ok(start > 0 && end > start, 'Could not locate UI_TEXT');
+  const body = src.slice(start, end);
+  const enStart = body.indexOf('en: {');
+  assert.ok(enStart > 0, 'Could not locate the EN UI_TEXT block');
+  const keysOf = (block) => [...block.matchAll(/^\s{4}([A-Za-z0-9_]+):/gm)].map((m) => m[1]);
+  const zhKeys = keysOf(body.slice(0, enStart)).sort();
+  const enKeys = keysOf(body.slice(enStart)).sort();
+  assert.ok(zhKeys.length > 20, 'ZH UI_TEXT looks truncated');
+  assert.deepEqual(enKeys, zhKeys, 'every UI_TEXT key needs both languages');
+});
+
 // 4. Optional real-game verification (--real-game <path>)
 const rgIdx = process.argv.indexOf('--real-game');
 if (rgIdx >= 0 && process.argv[rgIdx + 1]) {
