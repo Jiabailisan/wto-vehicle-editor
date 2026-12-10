@@ -34,6 +34,7 @@
 
 ### 安全隔离、本地化与工具链
 - **AI 原版副本与分房权重双隔离（`AI 原版隔离`）**：默认开启。修改物理/武器/传感器 BLK（含原始格式编辑）自动克隆原版 `<id>__wto_ai` 副本（不写入科技树与商店）；修改分房权重（`economicRank*`）时自动按原版权重窗口过滤 AI 匹配池——**无论大改性能还是调整权重，AI 均保持原版性能与正确分房**（重启游戏生效）。
+- **AI 副本沿用原单位名称（全语言）**：克隆的 `<id>__wto_ai` 名称词条（`_shop` / `_0` / `_1` / `_2`）按原单位名称实际所在的本地化表整行复制——载具在 `lang/units.csv`、步兵在 `lang/inf.csv`——并保留全部语言列，与原单位同名；原版查不到名称时才回退为内部 id。
 - **私有武器自动克隆（含 2 级容器）**：默认开启。修改共享武器或 `containers/` 挂架容器时自动克隆为当前载具专属私有文件（保留原武器本地化名、自动同步 `_default` 导弹），不污染其他载具与 AI，还原/关闭时自动清理零残留。
 - **9 域模块化中英双语词典**：独立拆分经济、陆战、固定翼、直升机、舰艇、武器、传感器、全局与步兵枪械 9 大词典，按载具领域与父级块动态消歧（明确区分 APFSDS 穿甲弹芯与脱落弹托外壳），真实客户端 7 域精确覆盖率达 **98.15%–100%**，无同义词混用。**步兵枪械域**独立于载具武器域（同名字段按步兵语义翻译：gun__recoilAmount 是抬枪弧度、gun__recoilControlMult 是压枪后残留偏移、speed / mass / caliber 是弹匣里那颗子弹），按射击节奏、后坐与枪口跳动、散布与精准、两脚架与依托、瞄准瞄具与操控、装填弹匣与供弹、弹道初速与气动、伤害穿深与后效、AI 交战行为、手雷火箭与后喷、单位模板与武器槽、动作姿态与挂点、音效与特效、模板结构与继承 14 个分区展示，449 条中英词条键集合一一对齐。
 - **修改总览与补丁预览（`📋 改动清单`）**：汇总全部跨文件修改并展示真实原版对比（`原值 → 改值`），支持切换预览实际下发给客户端的 `.patch.jsonc` 补丁 JSON 与单项还原；切换载具或关闭页面时提供未保存防误丢拦截。
@@ -75,6 +76,7 @@
 
 ### Isolation, Localization & Reliability
 - **AI Stock-Clone & BR Isolation (`AI Stock Clone`)**: enabled by default. Automatically clones untouched stock `<id>__wto_ai` units for vehicles with modified `aces` parameters (table or raw) and filters AI bot pools by stock BR when `economicRank*` is modified — **preserving stock AI performance and accurate matchmaking BRs** (takes effect on restart).
+- **AI Clones Keep the Original Name (All Languages)**: the `<id>__wto_ai` name keys (`_shop` / `_0` / `_1` / `_2`) are copied row-for-row from the localization table that actually holds the original's name — `lang/units.csv` for vehicles, `lang/inf.csv` for infantry — with every language column preserved, so a clone reads exactly like the stock unit; the internal id is only used when stock has no name at all.
 - **Private Weapon Cloning (with 2-Level Container Support)**: enabled by default. Editing shared weapons or `containers/` clones them to vehicle-private paths (preserving localized names and syncing `_default` missile siblings) with automatic orphan cleanup.
 - **9-Domain Modular Bilingual Dictionaries**: isolated dictionaries for Economy, Ground, Aircraft, Helicopter, Naval, Weapon, Sensor, Global and Infantry Weapon with context-aware disambiguation (**98.15%–100%** exact coverage on real client files). The infantry weapon domain is separate from the vehicle weapon domain because the same names mean something else for a soldier (gun__recoilAmount is the per-shot aim climb, gun__recoilControlMult is the kick left on the aim point, and speed / mass / caliber describe the round inside the magazine). Fields are grouped into 14 sections (rate of fire, recoil, spread, bipod, sights, reload, ballistics, damage, AI engagement, launchers, unit template, animation, audio, template structure) and 449 ZH/EN key pairs are kept in lockstep.
 - **Changes Summary & Patch JSON Preview**: view real stock-to-modified diffs (`stock → modified`), toggle `.patch.jsonc` preview, revert individual edits, and guard against unsaved changes.

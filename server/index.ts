@@ -374,11 +374,55 @@ interface IndexedVehicle {
   readonly currentValues: Record<string, number>;
 }
 
+/**
+ * One stock localization table as it exists inside `lang.vromfs.bin`: the archive path plus its
+ * decoded semicolon CSV text. Unit display names are spread over several tables, so the name index
+ * is built from all of them instead of from `lang/units.csv` alone.
+ */
+export interface LocalizationTableInput {
+  readonly table: string;
+  readonly text: string;
+}
+
+/** One stock `<id>_<suffix>` row, kept verbatim so every language column can be copied. */
+export interface UnitNameRow {
+  readonly table: string;
+  readonly header: readonly string[];
+  readonly cells: readonly string[];
+}
+
+export type UnitNameSuffix = 'shop' | '0' | '1' | '2';
+
 interface UnitLangEntry {
   shopEn?: string;
   shopZh?: string;
   readonly aliases: Set<string>;
+  readonly rows: Map<UnitNameSuffix, UnitNameRow>;
 }
+
+/** Unit display names plus the column layout of `lang/units.csv`, the table clone names merge into. */
+export interface UnitNameIndex {
+  readonly units: Map<string, UnitLangEntry>;
+  readonly unitsHeader: readonly string[];
+}
+
+/**
+ * The four name keys every stock unit has: `_shop` (tech-tree cell and crew slot), `_0` (full
+ * title), `_1` (mid-range marker) and `_2` (short kill-feed name).
+ */
+const UNIT_NAME_SUFFIXES: readonly UnitNameSuffix[] = ['shop', '0', '1', '2'];
+const UNIT_NAME_KEY_RE = /^(.+)_(shop|0|1|2)$/;
+/** The table a clone-name patch is merged into. */
+const UNIT_NAME_PATCH_TABLE = 'lang/units.csv';
+/**
+ * The stock tables that carry unit display names, most authoritative first. Vehicles keep theirs in
+ * `lang/units.csv`; infantry (and a few ground vehicles such as `us_hummer_h1`) keep theirs only in
+ * `lang/inf.csv`. Every other table is scanned afterwards as a last resort, so an update that moves
+ * a name still resolves instead of falling back to the internal id.
+ */
+const UNIT_NAME_TABLE_ORDER: readonly string[] = [UNIT_NAME_PATCH_TABLE, 'lang/inf.csv'];
+/** Columns used when the pack's `lang/units.csv` cannot be read: the four every name table shares. */
+const UNIT_NAME_FALLBACK_HEADER: readonly string[] = ['<ID|readonly|noverify>', '<English>', '<Chinese>', '<TChinese>', '<HChinese>'];
 
 /**
  * Strip War Thunder's invisible zero-width spaces (\u200B etc.) inserted between
@@ -434,6 +478,139 @@ function parseSemicolonCsvLine(line: string): string[] {
   return fields;
 }
 
+/**
+ * Order the tables so the two that actually hold unit names (`lang/units.csv` for vehicles,
+ * `lang/inf.csv` for infantry and a few ground vehicles) are read first; every other table follows
+ * in archive order as a last resort.
+ */
+function orderUnitNameTables(tables: readonly LocalizationTableInput[]): readonly LocalizationTableInput[] {
+  const rank = (table: string): number => {
+    const index = UNIT_NAME_TABLE_ORDER.indexOf(table.trim().toLowerCase());
+    return index < 0 ? UNIT_NAME_TABLE_ORDER.length : index;
+  };
+  return [...tables].sort((a, b) => rank(a.table) - rank(b.table));
+}
+
+/** A column that holds a language string (not the id, the comments or the length hint). */
+function isTranslatableColumn(name: string): boolean {
+  const low = name.trim().toLowerCase();
+  if (!low.startsWith('<') || !low.endsWith('>')) return false;
+  return low !== '<id|readonly|noverify>' && low !== '<comments>' && low !== '<max_chars>';
+}
+
+/** Re-map one stock row onto another table's column layout by header name (missing columns stay empty). */
+function remapRowOntoHeader(row: UnitNameRow, header: readonly string[]): string[] {
+  const from = new Map<string, number>();
+  for (let index = 1; index < row.header.length; index++) {
+    from.set(row.header[index]!.trim().toLowerCase(), index);
+  }
+  return header.map((name, index) => {
+    if (index === 0) return '';
+    const source = from.get(name.trim().toLowerCase());
+    return source === undefined ? '' : (row.cells[source] ?? '');
+  });
+}
+
+/**
+ * Index every `<id>_shop` / `_0` / `_1` / `_2` key of the given tables. The first table that owns a
+ * key wins, so the table order decides which name survives when two tables define the same id; the
+ * whole row is kept, so a clone copy can carry every language column instead of only en/zh.
+ */
+export function indexUnitNames(tables: readonly LocalizationTableInput[]): UnitNameIndex {
+  const units = new Map<string, UnitLangEntry>();
+  let unitsHeader: readonly string[] = [];
+  for (const { table, text } of orderUnitNameTables(tables)) {
+    const tableKey = table.trim().toLowerCase();
+    const lines = text.split(/\r?\n/);
+    if (lines.length < 2) continue;
+    const header = parseSemicolonCsvLine(lines[0]!).map((name) => name.trim());
+    if (header.length < 2) continue;
+    if (unitsHeader.length === 0 && tableKey === UNIT_NAME_PATCH_TABLE) unitsHeader = header;
+    const lowerHeader = header.map((name) => name.toLowerCase());
+    const enCol = lowerHeader.indexOf('<english>');
+    const zhCol = lowerHeader.indexOf('<chinese>');
+    const tzhCol = lowerHeader.indexOf('<tchinese>');
+    for (let i = 1; i < lines.length; i++) {
+      const line = lines[i]!;
+      // Every localization row starts with a quoted key; skipping the rest keeps a 43 MB scan cheap.
+      if (line.charCodeAt(0) !== 34) continue;
+      const keyEnd = line.indexOf('";');
+      if (keyEnd < 0) continue;
+      const match = UNIT_NAME_KEY_RE.exec(line.slice(1, keyEnd));
+      if (!match) continue;
+      const unitId = match[1]!;
+      const suffix = match[2] as UnitNameSuffix;
+      const cells = parseSemicolonCsvLine(line);
+      let entry = units.get(unitId);
+      if (!entry) {
+        entry = { aliases: new Set<string>(), rows: new Map<UnitNameSuffix, UnitNameRow>() };
+        units.set(unitId, entry);
+      }
+      const enVal = enCol >= 0 ? cleanLocalizedName(cells[enCol]) : '';
+      const zhVal = zhCol >= 0 ? cleanLocalizedName(cells[zhCol]) : '';
+      const tzhVal = tzhCol >= 0 ? cleanLocalizedName(cells[tzhCol]) : '';
+      for (const alias of [enVal, zhVal, tzhVal]) if (alias) entry.aliases.add(alias);
+      if (entry.rows.has(suffix)) continue;
+      entry.rows.set(suffix, { table: tableKey, header, cells });
+      if (suffix === 'shop') {
+        if (enVal) entry.shopEn = enVal;
+        if (zhVal) entry.shopZh = zhVal;
+      } else if (suffix === '0') {
+        if (enVal && !entry.shopEn) entry.shopEn = enVal;
+        if (zhVal && !entry.shopZh) entry.shopZh = zhVal;
+      }
+    }
+  }
+  return { units, unitsHeader };
+}
+
+/**
+ * The clone-name CSV patch merged into `lang/units.csv`: every clone gets the original unit's
+ * `_shop` / `_0` / `_1` / `_2` rows with the key renamed, all language columns copied verbatim and
+ * re-mapped onto `lang/units.csv`'s column layout.
+ *
+ * One table is enough because the game loads every table listed in `lang/localization.blk` into a
+ * single key space: `lang/units.csv` already defines keys other files use (`shop/group/...`), and
+ * stock vehicles such as `us_hummer_h1` keep their name only in `lang/inf.csv`. Clone keys are new,
+ * so writing them here cannot shadow a stock key.
+ *
+ * A unit the stock tables give no name at all falls back to the rule vehicle clones always used:
+ * the internal id becomes the display name.
+ */
+export function buildAiCloneLangCsv(
+  clones: ReadonlyArray<{ readonly unitId: string; readonly cloneId: string }>,
+  names?: UnitNameIndex,
+): string | undefined {
+  if (clones.length === 0) return undefined;
+  const header = names && names.unitsHeader.length >= 2 ? names.unitsHeader : UNIT_NAME_FALLBACK_HEADER;
+  const lines = [header.map((name) => escapeCsvCell(name)).join(';')];
+  for (const { unitId, cloneId } of clones) {
+    const entry = names?.units.get(unitId) ?? names?.units.get(unitId.toLowerCase());
+    const rows = new Map<UnitNameSuffix, readonly string[]>();
+    if (entry) {
+      for (const [suffix, row] of entry.rows) rows.set(suffix, remapRowOntoHeader(row, header));
+      // A unit whose stock name lives only under `_0`/`_1`/`_2` still needs a slot name: without
+      // `_shop` the tech-tree cell and the crew slot fall back to the internal id again.
+      if (!rows.has('shop')) {
+        const donor = rows.get('0') ?? rows.get('1') ?? rows.get('2');
+        if (donor) rows.set('shop', donor);
+      }
+    }
+    // Copy exactly the keys the original owns (a unit with only `_shop`/`_0` keeps that set); a unit
+    // the stock tables do not name at all gets all four keys spelling out its internal id, which is
+    // the fallback vehicle clones always used.
+    const suffixes = rows.size > 0 ? UNIT_NAME_SUFFIXES.filter((suffix) => rows.has(suffix)) : UNIT_NAME_SUFFIXES;
+    for (const suffix of suffixes) {
+      const values = rows.get(suffix)
+        ?? header.map((name, index) => (index > 0 && isTranslatableColumn(name) ? unitId : ''));
+      const cells = [escapeCsvCell(`${cloneId}_${suffix}`)];
+      for (const value of values.slice(1)) cells.push(escapeCsvCell(value));
+      lines.push(cells.join(';'));
+    }
+  }
+  return `${lines.join('\n')}\n`;
+}
+
 interface WeaponLangEntry {
   canonicalName?: string;
   nameEn?: string;
@@ -444,6 +621,8 @@ interface WeaponLangEntry {
 interface CombinedLangData {
   readonly units: Map<string, UnitLangEntry>;
   readonly weapons: Map<string, WeaponLangEntry>;
+  /** Column names of `lang/units.csv`: the table a clone-name patch is merged into. */
+  readonly unitsHeader: readonly string[];
 }
 
 function canonicalizeWeaponBlkPath(rawPath: string, weaponLangMap?: Map<string, WeaponLangEntry>): string {
@@ -460,66 +639,40 @@ function canonicalizeWeaponBlkPath(rawPath: string, weaponLangMap?: Map<string, 
 }
 
 /**
- * Load both unit localization (`lang/units.csv`) and weapon localization (`lang/units_weaponry.csv`)
- * in a single `lang.vromfs.bin` archive read to avoid decompressing the pack twice at startup.
+ * Load unit localization and weapon localization from `lang.vromfs.bin` in a single archive read.
+ *
+ * Unit names are not all in `lang/units.csv`: vehicles keep theirs there, infantry (and a few ground
+ * vehicles such as `us_hummer_h1`) keep theirs only in `lang/inf.csv`. Every `lang/*.csv` table is
+ * therefore indexed (see `indexUnitNames`), and both the panel's search aliases and the AI clone
+ * names read that one index.
  */
-function loadLocalizationFromLang(gameFolder: string): CombinedLangData {
-  const units = new Map<string, UnitLangEntry>();
+export function loadLocalizationFromLang(gameFolder: string): CombinedLangData {
   const weapons = new Map<string, WeaponLangEntry>();
-  if (!gameFolder) return { units, weapons };
+  let units = new Map<string, UnitLangEntry>();
+  let unitsHeader: readonly string[] = [];
+  const empty: CombinedLangData = { units, weapons, unitsHeader };
+  if (!gameFolder) return empty;
   const stockPath = join(gameFolder, 'wtoffline', 'stock', 'lang.vromfs.bin');
   const activePath = join(gameFolder, 'lang.vromfs.bin');
   const chosenPath = existsSync(stockPath) ? stockPath : existsSync(activePath) ? activePath : undefined;
-  if (!chosenPath) return { units, weapons };
+  if (!chosenPath) return empty;
 
   try {
     const archive = readArchive(readFileSync(chosenPath));
     const keys = [...archive.files.keys()];
 
-    // 1. lang/units.csv
-    const unitsKey = keys.find((k) => k.toLowerCase() === 'lang/units.csv');
-    if (unitsKey) {
-      const text = Buffer.from(getFile(archive, unitsKey)).toString('utf8');
-      const lines = text.split(/\r?\n/);
-      if (lines.length >= 2) {
-        const header = parseSemicolonCsvLine(lines[0]!).map((h) => h.trim().toLowerCase());
-        const enCol = header.findIndex((h) => h === '<english>');
-        const zhCol = header.findIndex((h) => h === '<chinese>');
-        const tzhCol = header.findIndex((h) => h === '<tchinese>');
-
-        for (let i = 1; i < lines.length; i++) {
-          const line = lines[i];
-          if (!line) continue;
-          const cols = parseSemicolonCsvLine(line);
-          const rawId = cols[0];
-          if (!rawId) continue;
-          const m = /^(.+)_(shop|0|1)$/.exec(rawId);
-          if (!m) continue;
-          const unitId = m[1]!;
-          const suffix = m[2]!;
-
-          let entry = units.get(unitId);
-          if (!entry) {
-            entry = { aliases: new Set<string>() };
-            units.set(unitId, entry);
-          }
-          const enVal = enCol >= 0 ? cleanLocalizedName(cols[enCol]) : '';
-          const zhVal = zhCol >= 0 ? cleanLocalizedName(cols[zhCol]) : '';
-          const tzhVal = tzhCol >= 0 ? cleanLocalizedName(cols[tzhCol]) : '';
-
-          if (enVal) entry.aliases.add(enVal);
-          if (zhVal) entry.aliases.add(zhVal);
-          if (tzhVal) entry.aliases.add(tzhVal);
-          if (suffix === 'shop') {
-            if (enVal) entry.shopEn = enVal;
-            if (zhVal) entry.shopZh = zhVal;
-          } else if (suffix === '0') {
-            if (enVal && !entry.shopEn) entry.shopEn = enVal;
-            if (zhVal && !entry.shopZh) entry.shopZh = zhVal;
-          }
-        }
+    // 1. Every lang table: unit names are spread over `units.csv` (vehicles) and `inf.csv` (infantry).
+    const tables: LocalizationTableInput[] = [];
+    for (const key of keys) {
+      const low = key.toLowerCase();
+      if (!low.startsWith('lang/') || !low.endsWith('.csv')) continue;
+      try {
+        tables.push({ table: low, text: Buffer.from(getFile(archive, key)).toString('utf8') });
+      } catch {
+        // One unreadable table must not cost every other name in the pack.
       }
     }
+    ({ units, unitsHeader } = indexUnitNames(tables));
 
     // 2. lang/units_weaponry.csv
     const wepKey = keys.find((k) => k.toLowerCase() === 'lang/units_weaponry.csv');
@@ -573,7 +726,7 @@ function loadLocalizationFromLang(gameFolder: string): CombinedLangData {
   } catch {
     // Fallback gracefully if lang.vromfs.bin is unavailable
   }
-  return { units, weapons };
+  return { units, weapons, unitsHeader };
 }
 
 // ---------------------------------------------------------------------------
@@ -1435,7 +1588,7 @@ export function syncClientBlkPatches(
   validVehicleIds: ReadonlySet<string>,
   inspector: VehicleBlkInspector,
   weaponLangMap?: Map<string, WeaponLangEntry>,
-  unitLangMap?: ReadonlyMap<string, UnitLangEntry>,
+  unitNames?: UnitNameIndex,
 ): PatchSyncStats {
   // Every existence check below answers `undefined` when a pack cannot be opened, and `undefined`
   // must never be treated as "the target is fine": a patch written for a target the stock pack does
@@ -2196,26 +2349,17 @@ export function syncClientBlkPatches(
     plan.deletes.add(unittagsPatchPath);
   }
 
-  // Write lang/units.csv.patch.csv so AI clones display original localized names in killfeed/scoreboard
+  // Write lang/units.csv.patch.csv so AI clones display the original unit's localized name in the
+  // tech tree, crew slots, killfeed and target markers. The name rows are copied from whichever stock
+  // table actually holds them (`lang/units.csv` for vehicles, `lang/inf.csv` for infantry), with every
+  // language column carried over; keys are new, so merging them into units.csv shadows nothing.
   const unitsCsvPatchPath = join(modDir, 'client', 'packs', 'lang.vromfs.bin', 'lang', 'units.csv.patch.csv');
-  if (aiClonedVehicleIds.length > 0) {
-    const csvLines: string[] = ['"<ID|readonly|noverify>";"<English>";"<Chinese>";"<TChinese>";"<HChinese>"'];
-    for (const vehId of aiClonedVehicleIds) {
-      const aiId = toAiCloneId(vehId);
-      const loc = unitLangMap?.get(vehId) ?? unitLangMap?.get(vehId.toLowerCase());
-      const en = loc?.shopEn || vehId;
-      const zh = loc?.shopZh || en;
-      for (const suf of ['_shop', '_0', '_1', '_2']) {
-        csvLines.push([
-          escapeCsvCell(`${aiId}${suf}`),
-          escapeCsvCell(en),
-          escapeCsvCell(zh),
-          escapeCsvCell(zh),
-          escapeCsvCell(zh),
-        ].join(';'));
-      }
-    }
-    plan.writes.set(unitsCsvPatchPath, `${csvLines.join('\n')}\n`);
+  const cloneLangCsv = buildAiCloneLangCsv(
+    aiClonedVehicleIds.map((vehId) => ({ unitId: vehId, cloneId: toAiCloneId(vehId) })),
+    unitNames,
+  );
+  if (cloneLangCsv !== undefined) {
+    plan.writes.set(unitsCsvPatchPath, cloneLangCsv);
   } else if (existsSync(unitsCsvPatchPath)) {
     plan.deletes.add(unitsCsvPatchPath);
   }
@@ -2788,7 +2932,7 @@ export default {
     };
 
     const syncAndReport = (): PatchSyncStats => {
-      const stats = syncClientBlkPatches(ctx.modDir, store, new Set(indexedById.keys()), inspector, getWeaponLangMap(), getCombinedLang().units);
+      const stats = syncClientBlkPatches(ctx.modDir, store, new Set(indexedById.keys()), inspector, getWeaponLangMap(), getCombinedLang());
       lastPatchStats = stats;
       for (const warning of stats.warnings ?? []) ctx.logger.warn(`[vehicle-editor] ${warning}`);
       return stats;

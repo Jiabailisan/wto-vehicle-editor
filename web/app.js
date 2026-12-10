@@ -1281,6 +1281,12 @@ const UI_TEXT = {
     igAiNote: '本单位改动不会外溢到 AI：AI 步兵始终使用原版枪械与弹药，改动只对玩家操控的这个单位生效。',
     igChainLine: '当前单位的主武器与弹种（详细模板链见悬停提示）：',
     igUnsupported: '该单位不是可隔离的步兵单位（缺少 squad_spawner+<unit>_unit 模板链），无法按单位编辑枪械。',
+    aiIsoOn: 'AI 原版隔离: 开',
+    aiIsoOff: 'AI 原版隔离: 关',
+    aiIsoTitle: '开启后自动为改过性能的载具与步兵克隆原版 AI 副本（__wto_ai）：AI 照常满编出战且始终保持原版性能，不减少可用单位；副本沿用原单位的多语言名称，与原单位同名（重启游戏生效）',
+    aiIsoOnToast: '已开启 AI 原版副本隔离（已生成 {n} 个原版 AI 副本）：AI 照常满编出战且保持原版性能，重启游戏后生效。',
+    aiIsoOffToast: '已关闭 AI 原版副本隔离（已清理原版 AI 副本）：重启游戏后 AI 将直接使用当前改版单位。',
+    aiIsoFail: '更新设置失败：',
   },
   en: {
     title: 'WT-Offline Vehicle Parameter Editor',
@@ -1313,6 +1319,12 @@ const UI_TEXT = {
     igAiNote: 'Your edits never leak into AI infantry: AI units keep the stock gun and bullet, so the change applies only to the unit you play.',
     igChainLine: 'Primary weapon and ammunition of this unit (hover for the internal template chain):',
     igUnsupported: 'This unit has no isolatable infantry template chain (squad_spawner+<unit>_unit), so its gun cannot be edited per unit.',
+    aiIsoOn: 'AI Stock Clone: ON',
+    aiIsoOff: 'AI Stock Clone: OFF',
+    aiIsoTitle: 'When ON, clones untouched stock __wto_ai units for modified vehicles and infantry so AI keeps full lineup diversity with stock performance; each clone keeps its original unit name in every language (takes effect on restart)',
+    aiIsoOnToast: 'AI Stock Clone ON ({n} stock AI clones generated): AI keeps full lineup diversity with stock performance after restart.',
+    aiIsoOffToast: 'AI Stock Clone OFF (clones cleaned up): AI will use your modified units after restart.',
+    aiIsoFail: 'Failed to update setting: ',
   },
 };
 
@@ -3951,13 +3963,8 @@ let aiIsolationEnabled = true;
 function updateAiIsolationBtn() {
   const btn = document.getElementById('btnAiIsolation');
   if (!btn) return;
-  if (lang === 'zh') {
-    btn.textContent = 'AI 原版隔离: ' + (aiIsolationEnabled ? '开' : '关');
-    btn.title = '开启后自动为改过性能的载具克隆原版 AI 副本（__wto_ai），AI 照常满编出战且始终保持原版性能，不减少可用载具（重启游戏生效）';
-  } else {
-    btn.textContent = 'AI Stock Clone: ' + (aiIsolationEnabled ? 'ON' : 'OFF');
-    btn.title = 'When ON, clones untouched stock __wto_ai units for modified vehicles so AI keeps full lineup diversity with stock performance (takes effect on restart)';
-  }
+  btn.textContent = t(aiIsolationEnabled ? 'aiIsoOn' : 'aiIsoOff');
+  btn.title = t('aiIsoTitle');
   btn.style.borderColor = aiIsolationEnabled ? 'var(--ok)' : 'var(--border)';
   btn.style.color = aiIsolationEnabled ? 'var(--ok)' : 'var(--muted)';
 }
@@ -3970,18 +3977,9 @@ document.getElementById('btnAiIsolation').addEventListener('click', async () => 
     aiIsolationEnabled = Boolean(res.settings && res.settings.excludeModifiedFromAi);
     updateAiIsolationBtn();
     const aiCnt = (res.patchStats && res.patchStats.aiClones) || 0;
-    showToast(
-      lang === 'zh'
-        ? (aiIsolationEnabled
-          ? ('已开启 AI 原版副本隔离（已生成 ' + aiCnt + ' 个原版 AI 副本）：AI 照常满编出战且保持原版性能，重启游戏后生效。')
-          : '已关闭 AI 原版副本隔离（已清理原版 AI 副本）：重启游戏后 AI 将直接使用当前改版载具。')
-        : (aiIsolationEnabled
-          ? ('AI Stock Clone ON (' + aiCnt + ' stock AI clones generated): AI keeps full lineup diversity with stock performance after restart.')
-          : 'AI Stock Clone OFF (clones cleaned up): AI will use your modified vehicles after restart.'),
-      'ok'
-    );
+    showToast(t(aiIsolationEnabled ? 'aiIsoOnToast' : 'aiIsoOffToast').replace('{n}', String(aiCnt)), 'ok');
   } else {
-    showToast((lang === 'zh' ? '更新设置失败：' : 'Failed to update setting: ') + (res.error || 'error'), 'err');
+    showToast(t('aiIsoFail') + (res.error || 'error'), 'err');
   }
 });
 

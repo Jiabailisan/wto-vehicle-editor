@@ -986,6 +986,185 @@ check('Infantry gun edit validation refuses nested gun ops, unknown templates an
   }), undefined, 'bullet ops without a bullet BLK are refused');
 });
 
+// 2e. AI clone display names: copy the row of the stock table that actually holds the original's name
+check('AI clone names come from the stock table that holds them (units.csv or inf.csv), all languages copied', () => {
+  const header = '"<ID|readonly|noverify>";"<English>";"<French>";"<Chinese>";"<TChinese>";"<Comments>";"<max_chars>"';
+  const unitsCsv = [
+    header,
+    '"test_tank_shop";"Test Tank";"Char test";"测试坦克";"測試坦克";;',
+    '"test_tank_0";"Test Tank M1";"Char test M1";"测试坦克 M1";"測試坦克 M1";;',
+    '"test_tank_1";"Test Tank";"Char test";"测试坦克";"測試坦克";;',
+    '"test_tank_2";"TT";"CT";"坦克";"坦克";;',
+    '"tracked_vehicles/test_other_shop";"Other";"Autre";"其他";"其他";;',
+  ].join('\n');
+  // The infantry row lives only here: nothing of it exists in units.csv (that was the bug).
+  const infCsv = [
+    header,
+    '"test_grunt_shop";"Grunt";"Piou";"步兵甲";"步兵甲";;',
+    '"test_grunt_0";"Grunt (M4)";"Piou (M4)";"步兵甲（M4）";"步兵甲（M4）";;',
+  ].join('\n');
+  const parseCells = (line) => {
+    const out = [];
+    let cur = '';
+    let quoted = false;
+    for (let i = 0; i < line.length; i += 1) {
+      const ch = line[i];
+      if (quoted) {
+        if (ch === '"') {
+          if (line[i + 1] === '"') { cur += '"'; i += 1; } else quoted = false;
+        } else cur += ch;
+      } else if (ch === '"') quoted = true;
+      else if (ch === ';') { out.push(cur); cur = ''; } else cur += ch;
+    }
+    out.push(cur);
+    return out;
+  };
+
+  // The read order follows where stock unit names really live, not the order the tables are listed in.
+  const names = indexMod.indexUnitNames([
+    { table: 'lang/inf.csv', text: infCsv },
+    { table: 'lang/units.csv', text: unitsCsv },
+  ]);
+  assert.equal(names.unitsHeader.length, 7, 'units.csv must supply the patch column layout');
+  assert.equal(names.units.get('test_tank').shopEn, 'Test Tank', 'vehicle names come from units.csv');
+  assert.equal(names.units.get('test_grunt').shopEn, 'Grunt', 'infantry names come from inf.csv');
+  assert.equal(names.units.get('test_grunt').shopZh, '步兵甲');
+
+  const csv = indexMod.buildAiCloneLangCsv([
+    { unitId: 'test_tank', cloneId: 'test_tank__wto_ai' },
+    { unitId: 'test_grunt', cloneId: 'test_grunt__wto_ai' },
+    { unitId: 'test_ghost', cloneId: 'test_ghost__wto_ai' },
+  ], names);
+  assert.equal(typeof csv, 'string', 'clones with names must produce a csv patch');
+  const lines = csv.trimEnd().split('\n');
+  assert.equal(lines[0], header, 'the patch restates units.csv own header so the merger maps every column');
+  const rows = new Map(lines.slice(1).map((line) => { const cells = parseCells(line); return [cells[0], cells]; }));
+  const cellText = (key, from, to) => {
+    const row = rows.get(key);
+    assert.ok(row, 'missing clone name row ' + key);
+    return row.slice(from, to);
+  };
+
+  // Vehicle clone: all four keys, every language column copied verbatim from units.csv.
+  assert.deepEqual(cellText('test_tank__wto_ai_shop', 1, 5), ['Test Tank', 'Char test', '测试坦克', '測試坦克']);
+  assert.deepEqual(cellText('test_tank__wto_ai_2', 1, 5), ['TT', 'CT', '坦克', '坦克']);
+  // Infantry clone: the same rule, with the row taken out of inf.csv.
+  assert.deepEqual(cellText('test_grunt__wto_ai_shop', 1, 5), ['Grunt', 'Piou', '步兵甲', '步兵甲']);
+  assert.deepEqual(cellText('test_grunt__wto_ai_0', 1, 5), ['Grunt (M4)', 'Piou (M4)', '步兵甲（M4）', '步兵甲（M4）']);
+  // Only the keys the original owns are mirrored: inf.csv gives this unit no _1/_2.
+  assert.deepEqual([...rows.keys()].filter((k) => k.startsWith('test_grunt__wto_ai')).sort(),
+    ['test_grunt__wto_ai_0', 'test_grunt__wto_ai_shop']);
+  // A unit no stock table names falls back to the vehicle rule: the internal id becomes the name.
+  assert.deepEqual(cellText('test_ghost__wto_ai_shop', 1, 5), ['test_ghost', 'test_ghost', 'test_ghost', 'test_ghost']);
+  assert.equal([...rows.keys()].filter((k) => k.startsWith('test_ghost')).length, 4, 'an unnamed unit gets all four keys');
+  // A folder-prefixed stock key belongs to a different unit id and must not leak into the clone rows.
+  assert.equal([...rows.keys()].some((k) => k.includes('test_other')), false);
+  assert.equal(lines.length, 1 + 4 + 2 + 4, 'header + 4 tank rows + 2 infantry rows + 4 fallback rows');
+
+  // No clones means no patch at all, so the caller can drop a stale file.
+  assert.equal(indexMod.buildAiCloneLangCsv([], names), undefined);
+});
+
+// 2f. Behaviour parity: an infantry clone is built by the same steps as a tank clone
+check('Infantry and vehicle AI clones produce the same artifact set (only the ECS unit template differs)', () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'wto-ve-cloneparity-'));
+  try {
+    const block = (name, params = [], blocks = []) => ({ name, params: params.map(([n, v]) => ({ name: n, value: v })), blocks });
+    const str = (value) => ({ type: 'string', value });
+    const real = (value) => ({ type: 'real', value });
+    const TANK_BLK = 'gamedata/units/tankmodels/test_tank.blk';
+    const UNIT_BLK = 'gamedata/units/humans/test_grunt.blk';
+    const UNIT_TPL = 'test_grunt_unit';
+    const stockTrees = new Map([
+      [TANK_BLK, block('', [['mass', real(30)]])],
+      [UNIT_BLK, block('', [['ecsTemplate', str('squad_spawner+' + UNIT_TPL)], ['subclass', str('human')], ['walkSpeed', real(1.5)]])],
+      ['templates/inf/human_units.blk', block('', [], [block(UNIT_TPL, [['_use', str('base_equipped_soldier')]])])],
+    ]);
+    const inspector = {
+      gameFolder: '/stub-game',
+      isPackAvailable: () => true,
+      hasAcesBlk: (p) => stockTrees.has(p),
+      hasPackBlk: (pack, p) => stockTrees.has(p),
+      hasWpcostBlock: () => true,
+      hasUnittagsBlock: () => true,
+      findVehicleAcesBlks: (id) => (id === 'test_grunt' ? [UNIT_BLK] : [TANK_BLK]),
+      findWeaponBlkRefPaths: () => [],
+      inspectWpcostVehicle: () => ({ ok: true, params: [] }),
+      readStockPackBlkTree: (pack, p) => stockTrees.get(p) ?? undefined,
+      readStockAcesBlkTree: (p) => stockTrees.get(p) ?? undefined,
+      findTemplateFile: (name) => (name === UNIT_TPL ? 'templates/inf/human_units.blk' : undefined),
+      findTemplateBlock: (name) => (name === UNIT_TPL ? { file: 'templates/inf/human_units.blk', block: stockTrees.get('templates/inf/human_units.blk').blocks[0] } : undefined),
+    };
+    const names = indexMod.indexUnitNames([{
+      table: 'lang/units.csv',
+      text: [
+        '"<ID|readonly|noverify>";"<English>";"<Chinese>"',
+        '"test_tank_shop";"Test Tank";"测试坦克"',
+        '"test_grunt_shop";"Grunt";"步兵甲"',
+      ].join('\n'),
+    }]);
+    const buildStore = (id, target, param, value) => ({
+      version: 1,
+      activeProfile: 'default',
+      profiles: { default: { name: 'default', updatedAt: '', vehicles: {}, globals: {} } },
+      settings: { privateWeapons: true, excludeModifiedFromAi: true },
+      vehicles: { [id]: { wpcost: {}, wpcostRaw: [], aces: [{ targetBlk: target, ops: [{ path: [], name: param, type: 'real', value }] }] } },
+      globals: {},
+      baselines: {},
+    });
+    const tankDir = path.join(tmpRoot, 'tank');
+    const infDir = path.join(tmpRoot, 'inf');
+    fs.mkdirSync(path.join(tankDir, 'client/packs'), { recursive: true });
+    fs.mkdirSync(path.join(infDir, 'client/packs'), { recursive: true });
+    const tankStats = indexMod.syncClientBlkPatches(tankDir, buildStore('test_tank', TANK_BLK, 'mass', 40), new Set(['test_tank']), inspector, undefined, names);
+    const infStats = indexMod.syncClientBlkPatches(infDir, buildStore('test_grunt', UNIT_BLK, 'walkSpeed', 3), new Set(['test_grunt']), inspector, undefined, names);
+    assert.equal(tankStats.aiClones, 1);
+    assert.equal(infStats.aiClones, 1);
+
+    const normalise = (p) => p
+      .replace('aces.vromfs.bin/gamedata/units/tankmodels/', 'aces.vromfs.bin/gamedata/units/')
+      .replace('aces.vromfs.bin/gamedata/units/humans/', 'aces.vromfs.bin/gamedata/units/')
+      .replaceAll('test_tank', '<unit>')
+      .replaceAll('test_grunt', '<unit>');
+    const shared = [
+      'client/packs/aces.vromfs.bin/gamedata/units/<unit>.blk.patch.jsonc',
+      'client/packs/aces.vromfs.bin/gamedata/units/<unit>__wto_ai.blk',
+      'client/packs/char.vromfs.bin/config/unittags.blk.patch.jsonc',
+      'client/packs/char.vromfs.bin/config/wpcost.blk.patch.jsonc',
+      'client/packs/lang.vromfs.bin/lang/units.csv.patch.csv',
+    ];
+    assert.deepEqual(walkFiles(tankDir).map(normalise).sort(), [...shared].sort(), 'a tank clone writes exactly these artifacts');
+    assert.deepEqual(walkFiles(infDir).map(normalise).sort(),
+      [...shared, 'client/packs/aces.vromfs.bin/templates/inf/human_units.blk.patch.jsonc'].sort(),
+      'an infantry clone differs only by the ECS unit template its data structure requires');
+
+    for (const [dir, id, folder] of [[tankDir, 'test_tank', 'tankmodels'], [infDir, 'test_grunt', 'humans']]) {
+      const charRoot = path.join(dir, 'client/packs/char.vromfs.bin/config');
+      const wpcost = JSON.parse(fs.readFileSync(path.join(charRoot, 'wpcost.blk.patch.jsonc'), 'utf8'));
+      const unittags = JSON.parse(fs.readFileSync(path.join(charRoot, 'unittags.blk.patch.jsonc'), 'utf8'));
+      const cloneOp = (doc) => doc.ops.find((op) => op.op === 'cloneBlock' && op.newName === id + '__wto_ai');
+      const wpcostOp = cloneOp(wpcost);
+      assert.ok(wpcostOp, id + ' must clone its stock wpcost entry');
+      assert.deepEqual(wpcostOp.from, [id]);
+      assert.equal(wpcostOp.replaceExisting, true);
+      assert.ok(cloneOp(unittags), id + ' must clone its stock unittags entry');
+      // shop.blk is never written: an unlisted clone cannot be bought or researched in either case.
+      assert.equal(fs.existsSync(path.join(charRoot, 'shop.blk.patch.jsonc')), false, id + ' must not touch the tech tree');
+      assert.equal(fs.existsSync(path.join(dir, 'client/packs/aces.vromfs.bin/gamedata/units', folder, id + '__wto_ai.blk')), true);
+      const csv = fs.readFileSync(path.join(dir, 'client/packs/lang.vromfs.bin/lang/units.csv.patch.csv'), 'utf8');
+      assert.ok(csv.includes('"' + id + '__wto_ai_shop";"'), id + ' must name its clone from the stock table');
+      assert.ok(csv.includes(id === 'test_tank' ? '"Test Tank"' : '"Grunt"'), id + ' clone must carry the original name');
+    }
+    const tplPatch = JSON.parse(fs.readFileSync(path.join(infDir, 'client/packs/aces.vromfs.bin/templates/inf/human_units.blk.patch.jsonc'), 'utf8'));
+    const aiUnitOp = tplPatch.ops.find((op) => op.op === 'addBlock' && op.name === 'test_grunt__wto_ai_unit');
+    assert.ok(aiUnitOp, 'the infantry clone needs its own unit template');
+    const tplParams = Object.fromEntries(aiUnitOp.block.params.map((p) => [p.name, p.value.value]));
+    assert.equal(tplParams._use, UNIT_TPL, 'the clone template inherits the stock unit template');
+    assert.equal(tplParams.unit__className, 'humans/test_grunt__wto_ai', 'the clone template points at the clone BLK');
+} finally {
+  fs.rmSync(tmpRoot, { recursive: true, force: true });
+}
+});
 // 3c. Panel wiring: one editor per field, in the three shared tabs
 check('Infantry gun and bullet are edited from the three shared tabs, not a ninth tab', () => {
   const panelSrc = fs.readFileSync(path.join(rootDir, 'web/panel.html'), 'utf8');
@@ -1445,6 +1624,103 @@ if (rgIdx >= 0 && process.argv[rgIdx + 1]) {
       + groups.length + ' groups, ' + curatedGun.length + ' curated gun rows on the reference soldier');
   });
 
+  check('Real-game AI clone names and artifacts match between a vehicle and an infantry unit', () => {
+    // Where stock unit names really live: units.csv for vehicles, inf.csv for infantry.
+    const lang = indexMod.loadLocalizationFromLang(gameDir);
+    assert.ok(lang.units.size > 3000, 'the unit name index must cover the whole stock roster');
+    const tankName = lang.units.get('jp_type_10');
+    const soldierName = lang.units.get('sig_xm5');
+    assert.ok(tankName && tankName.rows.has('shop'), 'jp_type_10 must be named');
+    assert.ok(soldierName && soldierName.rows.has('shop'), 'sig_xm5 must be named, or the clone shows its id');
+    assert.equal(tankName.rows.get('shop').table, 'lang/units.csv');
+    assert.equal(soldierName.rows.get('shop').table, 'lang/inf.csv');
+    assert.equal(soldierName.shopEn, 'XM5');
+
+    // Every clone row must be an exact copy of the stock row: all language columns, key renamed.
+    const csv = indexMod.buildAiCloneLangCsv([
+      { unitId: 'jp_type_10', cloneId: 'jp_type_10__wto_ai' },
+      { unitId: 'sig_xm5', cloneId: 'sig_xm5__wto_ai' },
+    ], lang);
+    const lines = csv.trimEnd().split('\n');
+    assert.equal(lines[0], lang.unitsHeader.map((name) => '"' + name + '"').join(';'), 'the patch must restate units.csv own header');
+    const parseCells = (line) => {
+      const out = [];
+      let cur = '';
+      let quoted = false;
+      for (let i = 0; i < line.length; i += 1) {
+        const ch = line[i];
+        if (quoted) {
+          if (ch === '"') {
+            if (line[i + 1] === '"') { cur += '"'; i += 1; } else quoted = false;
+          } else cur += ch;
+        } else if (ch === '"') quoted = true;
+        else if (ch === ';') { out.push(cur); cur = ''; } else cur += ch;
+      }
+      out.push(cur);
+      return out;
+    };
+    const rowOf = (key) => lines.find((line) => line.startsWith('"' + key + '";'));
+    for (const [entry, cloneId] of [[tankName, 'jp_type_10__wto_ai'], [soldierName, 'sig_xm5__wto_ai']]) {
+      for (const suffix of ['shop', '0', '1', '2']) {
+        const line = rowOf(cloneId + '_' + suffix);
+        assert.ok(line, cloneId + '_' + suffix + ' must exist');
+        const cells = parseCells(line);
+        const stockCells = entry.rows.get(suffix).cells;
+        for (let i = 1; i < lang.unitsHeader.length; i += 1) {
+          assert.equal(cells[i] ?? '', stockCells[i] ?? '',
+            cloneId + '_' + suffix + ' column ' + lang.unitsHeader[i] + ' must copy its stock value');
+        }
+      }
+    }
+    assert.ok(rowOf('sig_xm5__wto_ai_shop').includes('"XM5"'), 'the infantry clone must carry the stock name, not its id');
+
+    // Both clone paths must emit the same kind of artifacts (the infantry ECS unit template aside).
+    const buildStore = (id, target, param, value) => ({
+      version: 1,
+      activeProfile: 'default',
+      profiles: { default: { name: 'default', updatedAt: '', vehicles: {}, globals: {} } },
+      settings: { privateWeapons: true, excludeModifiedFromAi: true },
+      vehicles: { [id]: { wpcost: {}, wpcostRaw: [], aces: [{ targetBlk: target, ops: [{ path: [], name: param, type: 'real', value }] }] } },
+      globals: {},
+      baselines: {},
+    });
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'wto-ve-realclone-'));
+    try {
+      const cases = {
+        tank: { id: 'jp_type_10', target: 'gamedata/units/tankmodels/jp_type_10.blk', param: 'mass', value: 44000 },
+        infantry: { id: 'sig_xm5', target: 'gamedata/units/humans/sig_xm5.blk', param: 'walkSpeed', value: 3 },
+      };
+      const kinds = {};
+      for (const [kind, c] of Object.entries(cases)) {
+        const modDir = path.join(tmpRoot, kind);
+        fs.mkdirSync(path.join(modDir, 'client/packs'), { recursive: true });
+        const stats = indexMod.syncClientBlkPatches(modDir, buildStore(c.id, c.target, c.param, c.value), new Set([c.id]), insp, lang.weapons, lang);
+        assert.equal(stats.aiClones, 1, kind + ' must clone its stock AI unit');
+        kinds[kind] = walkFiles(modDir)
+          .map((p) => p
+            .replace('gamedata/units/tankmodels/', 'gamedata/units/')
+            .replace('gamedata/units/humans/', 'gamedata/units/')
+            .replaceAll(c.id, '<unit>'))
+          .sort();
+        const csvHere = fs.readFileSync(path.join(modDir, 'client/packs/lang.vromfs.bin/lang/units.csv.patch.csv'), 'utf8');
+        assert.ok(csvHere.includes('"' + c.id + '__wto_ai_shop";'), kind + ' clone must be named');
+        assert.equal(/shop\.blk\.patch/.test(kinds[kind].join(' ')), false, kind + ' must not enter the tech tree');
+      }
+      const shared = [
+        'client/packs/aces.vromfs.bin/gamedata/units/<unit>.blk.patch.jsonc',
+        'client/packs/aces.vromfs.bin/gamedata/units/<unit>__wto_ai.blk',
+        'client/packs/char.vromfs.bin/config/unittags.blk.patch.jsonc',
+        'client/packs/char.vromfs.bin/config/wpcost.blk.patch.jsonc',
+        'client/packs/lang.vromfs.bin/lang/units.csv.patch.csv',
+      ];
+      assert.deepEqual(kinds.tank, [...shared].sort(), 'the real tank clone must write exactly these artifacts');
+      assert.deepEqual(kinds.infantry, [...shared, 'client/packs/aces.vromfs.bin/templates/inf/human_units.blk.patch.jsonc'].sort(),
+        'the real infantry clone must differ only by its ECS unit template');
+      console.log('         clone artifacts tank: ' + kinds.tank.length + ', infantry: ' + kinds.infantry.length);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
 }
 
 // 5. Panel UI and global catalogue consistency
