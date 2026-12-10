@@ -1,7 +1,7 @@
 # WT-Offline 载具参数修改器 / Vehicle Parameter Editor
 
 - Mod ID: `jiabailisan.vehicle-editor`
-- Version: `1.6.6`
+- Version: `1.6.7`
 - Author: `Jiabailisan`
 - Target: `WT-Offline` (`format: 1`, `api_version: "0.1-experimental"`, `2.61.0.*`)
 - License: [AGPL-3.0](LICENSE)（`server/lib/blk`、`server/lib/vromfs` 原样复制自 [WT-Offline](https://git.wto-project.net/Sh3ll_in_Sh3ll/WT-Offline) 的 `packages/blk/src` 与 `packages/vromfs/src`；上游以 AGPL-3.0-or-later 发布，复制件未修改）
@@ -13,7 +13,7 @@
 ### 入口、筛选与多方案管理
 - **双游戏内入口 + 外部浏览器直达**：在「模式选择」底栏点击 **「载具参数修改器」**（与 `official.map-selector` 任意加载顺序兼容），或在车库槽位/科技树中 **右键任意载具 ›「载具参数修改」** 直达并自动选中；顶栏提供 **「通过外部浏览器打开」**，点击自动复制直达链接到剪贴板（兼容游戏内置 CEF 浏览器与 Chrome/Edge）。
 - **多维筛选与排序**：支持按关键词（ID/中英文名）、国家、兵种、科技树等级（Rank I–X）、**BR 权重区间（最小/最大）** 与修改状态筛选，支持默认 / 权重升序 / 权重降序 / 已修改置顶排序；完整 `EN / 中文` 双语切换。
-- **多配置方案管理（`🗂 方案`）与全局参数页（`🌐 全局参数`）**：支持新建、克隆、切换、重命名与删除多套独立调参方案；顶栏独立提供 **「🌐 全局参数」** 工作区，收录 `aces.vromfs.bin` / `char.vromfs.bin` 共 **209 个全游全局文件**（4 大分类：`explosive.blk`、`armor_classes.blk`、`secondary_shatter_presets.blk`、`ricochet*.blk`、`slope_effect.blk`、`gameparams.blk`、`crew_skills.blk`、`warpoints.blk`、`modifications.blk`、`rank.blk` 与全部 179 个 `projectile_types/*.blk` 弹种预设，并支持打开任意自定义全局路径）。
+- **多配置方案管理（`🗂 方案`）与全局参数页（`🌐 全局参数`）**：支持新建、克隆、切换、重命名与删除多套独立调参方案；顶栏独立提供 **「🌐 全局参数」** 工作区，收录 `aces.vromfs.bin` / `char.vromfs.bin` 共 **211 个全游全局文件**（5 大分类：`explosive.blk`、`armor_classes.blk`、`secondary_shatter_presets.blk`、`ricochet*.blk`、`slope_effect.blk`、`gameparams.blk`、`crew_skills.blk`、`warpoints.blk`、`modifications.blk`、`rank.blk`、2 个 `templates/inf` 步兵 ECS 模板与全部 179 个 `projectile_types/*.blk` 弹种预设，并支持打开任意自定义全局路径）。
 - **同型载具一键复制（`📋 复制给其他载具`）与单车分享（`📤 分享本车`）**：可将当前载具的 `wpcost` 与 `aces` 修改一键复制到另一辆载具（自动智能重映射车体与气动 `fm/` BLK 路径），也支持单车精简 JSON 分享码导出与自动识别导入。
 
 ### 五大编辑视图（由浅入深）
@@ -33,6 +33,9 @@
 - **8 域模块化中英双语词典**：独立拆分经济、陆战、固定翼、直升机、舰艇、武器、传感器、全局 8 大词典，按载具领域与父级块动态消歧（明确区分 APFSDS 穿甲弹芯与脱落弹托外壳），真实客户端 6 域精确覆盖率达 **98.15%–99.44%**，无同义词混用。
 - **修改总览与补丁预览（`📋 改动清单`）**：汇总全部跨文件修改并展示真实原版对比（`原值 → 改值`），支持切换预览实际下发给客户端的 `.patch.jsonc` 补丁 JSON 与单项还原；切换载具或关闭页面时提供未保存防误丢拦截。
 - **批量操作与工程保障**：支持按筛选条件（含 BR 区间）批量调整经济/分房预设与实战性能倍率、`Ctrl+S` 快捷保存、原版基线读取防存档污染、本地写接口 CSRF 校验、原子写入与内置零依赖 `node scripts/self-check.mjs` 自动化自检套件。
+- **原版数据包不可读时安全跳过**：无法打开 `wtoffline/stock/aces.vromfs.bin` 或 `char.vromfs.bin` 时不再写入/删除任何客户端补丁（否则启动器会因目标文件不存在而整包打包失败），保留上次产物、在日志与面板明确提示，原版包恢复后自动重试；补丁写入改为「先算后写、失败回滚」，单条异常不会留下写了一半的数据包目录。
+- **启动钩子失败只降级不中断**：钩子内的异常（含补丁同步失败）记录为错误并通过 `/status`、`/api/vehicles` 与面板提示「模组功能降级」，服务端继续启动，不会静默当作成功。
+- **步兵（`exp_human`）支持范围**：可编辑步兵单位的 `wpcost` 经济/分房与 `gamedata/units/humans/*.blk` 单位参数（移动、体力、视野、武器操控、`DamageParts` 等），并为 AI 生成原版克隆；步兵枪械的真实数值位于 `templates/inf/weapons.blk` ECS 模板（全局生效、玩家与 AI 步兵共用，无法按单位隔离），已收入「全局参数」页的步兵模板分类。
 
 ## 安装与使用
 
@@ -48,7 +51,7 @@
 ### Entry Points, Filtering & Multi-Profile Management
 - **Dual In-Game Entry + External Browser**: click **Vehicle Editor** in Mode Selection (load-order-independent with `official.map-selector`), or right-click any vehicle in slotbar/tech tree › **Vehicle Parameter Editor**; header button **Open in External Browser** copies the direct URL to clipboard automatically (with CEF fallback).
 - **Multi-Dimensional Filtering & Sorting**: filter by keyword, country, class, rank (Rank I–X), **BR range (min/max)**, and modified status; sort by default, BR ascending/descending, or modified first; full `EN / 中文` bilingual UI.
-- **Multi-Profile Presets (`🗂 Profile`) & Global Parameters (`🌐 Global BLKs`)**: create, clone, switch, rename, and delete independent profiles; top-bar **Global BLKs** workspace exposes **209 game-wide BLK files** across `aces.vromfs.bin` and `char.vromfs.bin` (4 categories: `explosive.blk`, `armor_classes.blk`, `secondary_shatter_presets.blk`, `ricochet*.blk`, `slope_effect.blk`, `gameparams.blk`, `crew_skills.blk`, `warpoints.blk`, `modifications.blk`, `rank.blk`, plus all 179 `projectile_types/*.blk` presets and custom paths).
+- **Multi-Profile Presets (`🗂 Profile`) & Global Parameters (`🌐 Global BLKs`)**: create, clone, switch, rename, and delete independent profiles; top-bar **Global BLKs** workspace exposes **211 game-wide BLK files** across `aces.vromfs.bin` and `char.vromfs.bin` (5 categories: `explosive.blk`, `armor_classes.blk`, `secondary_shatter_presets.blk`, `ricochet*.blk`, `slope_effect.blk`, `gameparams.blk`, `crew_skills.blk`, `warpoints.blk`, `modifications.blk`, `rank.blk`, 2 infantry ECS templates under `templates/inf`, plus all 179 `projectile_types/*.blk` presets and custom paths).
 - **Copy Vehicle Config & Single-Vehicle Share**: copy `wpcost` + `aces` edits to another vehicle with automatic unit/FM BLK path remapping, or export/import compact single-vehicle share JSON.
 
 ### Five Editor Tabs (From Simple to Raw)
@@ -64,6 +67,9 @@
 - **8-Domain Modular Bilingual Dictionaries**: isolated dictionaries for Economy, Ground, Aircraft, Helicopter, Naval, Weapon, Sensor, and Global with context-aware disambiguation (**98.15%–99.44%** exact coverage on real client files).
 - **Changes Summary & Patch JSON Preview**: view real stock-to-modified diffs (`stock → modified`), toggle `.patch.jsonc` preview, revert individual edits, and guard against unsaved changes.
 - **Batch Operations & Self-Check**: batch economy/BR presets & combat multipliers over filtered results (including BR range), `Ctrl+S` save, stock baseline protection, CSRF write guard, atomic file writes, and zero-dependency `node scripts/self-check.mjs`.
+- **Safe Skip When Stock Packs Are Unreadable**: if `wtoffline/stock/aces.vromfs.bin` or `char.vromfs.bin` cannot be opened, no client patch is written or deleted (a patch for a target the pack does not hold makes the launcher fail the whole pack build); the previous artifact set stays in place, the reason is logged and shown in the panel, and the sync retries once the packs are back. Patch writing is now plan-then-commit with rollback, so one bad edit cannot leave a half-synced pack folder.
+- **Startup Hooks Degrade Instead of Aborting**: exceptions inside a lifecycle hook (including a failed patch sync) are logged at error level and reported as degraded through `/status`, `/api/vehicles` and the panel, while the server keeps starting — never turned into a silent success.
+- **Infantry (`exp_human`) Coverage**: infantry units support `wpcost` economy/BR editing and their `gamedata/units/humans/*.blk` unit parameters (movement, stamina, vision, weapon handling, `DamageParts`, ...) plus untouched stock AI clones; the actual firearm numbers live in the `templates/inf/weapons.blk` ECS templates (game-wide, shared by player and AI infantry, no per-unit isolation) and are now offered by the Global BLKs page.
 
 ## Installation & Usage
 
