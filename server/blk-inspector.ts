@@ -40,6 +40,66 @@ export interface InspectedBlkResult {
   readonly error?: string;
 }
 
+/** One ECS template resolved out of `templates/**\/*.blk` with its `_use` chain already inlined. */
+export interface InspectedTemplateResult {
+  readonly ok: boolean;
+  readonly pack: 'aces.vromfs.bin';
+  /** `<file>#<template>`, so the panel can show where the template lives. */
+  readonly blkPath: string;
+  readonly source: 'stock' | 'active';
+  readonly templateName: string;
+  readonly templateFile: string;
+  readonly blockPaths: readonly string[];
+  /** Parameters of the template with every `_use` parent merged in (child wins). */
+  readonly params: readonly InspectedBlkParam[];
+  readonly unresolvedTemplates: readonly string[];
+  readonly error?: string;
+}
+
+/**
+ * How one infantry unit reaches its gun:
+ *   `gamedata/units/humans/<id>.blk` `ecsTemplate` = `squad_spawner+<id>_unit`
+ *   → `<id>_unit` (`templates/inf/human_units.blk`) `human_weap__weapTemplates.primary`
+ *   → a gun template in `templates/inf/weapons.blk` → `gun__shells` → the bullet BLK.
+ */
+export interface InfantryWeaponResolution {
+  readonly ok: boolean;
+  readonly error?: string;
+  readonly unitBlkPath: string;
+  /** The first (effective) `ecsTemplate` value of the unit BLK. */
+  readonly ecsTemplate: string;
+  /** How many `ecsTemplate` parameters the unit BLK declares (stock has two). */
+  readonly ecsTemplateCount: number;
+  readonly unitTemplate?: string;
+  readonly unitTemplateFile?: string;
+  /** Effective `human_weap__weapTemplates` slots (primary/secondary/tertiary/melee/grenade). */
+  readonly weaponSlots: Readonly<Record<string, string>>;
+  readonly gunTemplate?: string;
+  readonly gunTemplateFile?: string;
+  /** Every `gun__shells` entry of the effective gun template, in declaration order. */
+  readonly shells: readonly string[];
+  /** First shell BLK: the infantry equivalent of a vehicle's "bullet" file. */
+  readonly bulletBlk?: string;
+  readonly unresolvedTemplates: readonly string[];
+}
+
+/**
+ * Files searched first when resolving an ECS template by name. Infantry unit/gun templates live in
+ * `templates/inf`, so the weapon chain never has to scan the whole `templates/` tree.
+ */
+const INFANTRY_TEMPLATE_FILE_ORDER: readonly string[] = [
+  'templates/inf/human_units.blk',
+  'templates/inf/inf_units.blk',
+  'templates/inf/human_entities.blk',
+  'templates/inf/soldiers.blk',
+  'templates/inf/weapons.blk',
+  'templates/inf/teams.blk',
+  'templates/inf/squads.blk',
+];
+
+/** Max `_use` depth before the chain is treated as circular. */
+const MAX_TEMPLATE_USE_DEPTH = 16;
+
 interface OpenedPack {
   readonly archive: Archive;
   readonly shared: SharedNameContext;
@@ -150,6 +210,15 @@ export class VehicleBlkInspector {
   #sensorCatalogCache: ReadonlyArray<{ readonly path: string; readonly name: string; readonly category: string }> | undefined;
   readonly #vehicleBlksCache = new Map<string, readonly string[]>();
   readonly #acesInspectCache = new Map<string, InspectedBlkResult>();
+  /** Decoded trees of the template files this inspector has read, keyed by lower-case path. */
+  readonly #templateTrees = new Map<string, BlkBlock | null>();
+  /** Template name → the file that declares it (`null` = searched everywhere, not found). */
+  readonly #templateFiles = new Map<string, string | null>();
+  /** Template name → its `_use` chain flattened into one block. */
+  readonly #effectiveTemplates = new Map<string, BlkBlock | null>();
+  #templateCandidatePaths: string[] | undefined;
+  /** Templates a `_use` chain referred to that no candidate file declares (diagnostics). */
+  readonly #unresolvedTemplates = new Set<string>();
   /** Last failed open attempt per pack, used to throttle retries after the install is repaired. */
   readonly #packRetryAt = new Map<'aces.vromfs.bin' | 'char.vromfs.bin', number>();
   static readonly #MAX_INSPECT_CACHE = 256;
@@ -862,4 +931,261 @@ export class VehicleBlkInspector {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
   }
+  // --------------------------------------------------------------------------
+  // ECS template resolution: infantry unit BLK -> unit template -> gun template -> bullet BLK
+  // --------------------------------------------------------------------------
+
+  /** Read one templates/** file once and keep its decoded tree. */
+  #readTemplateFile(filePath: string): BlkBlock | undefined {
+    const key = filePath.toLowerCase();
+    const cached = this.#templateTrees.get(key);
+    if (cached !== undefined) return cached ?? undefined;
+    const tree = this.readStockPackBlkTree('aces.vromfs.bin', key);
+    this.#templateTrees.set(key, tree ?? null);
+    return tree;
+  }
+
+  /** Candidate template files, most likely first, so a lookup normally reads one file. */
+  #templateCandidates(): string[] {
+    if (this.#templateCandidatePaths) return this.#templateCandidatePaths;
+    const pack = this.#getPack('aces.vromfs.bin');
+    if (!pack) {
+      this.#templateCandidatePaths = [];
+      return this.#templateCandidatePaths;
+    }
+    const ordered: string[] = [];
+    const seen = new Set<string>();
+    const push = (candidate: string): void => {
+      const lower = candidate.toLowerCase();
+      if (seen.has(lower) || !pack.lowerToActual.has(lower)) return;
+      seen.add(lower);
+      ordered.push(lower);
+    };
+    for (const file of INFANTRY_TEMPLATE_FILE_ORDER) push(file);
+    for (const entry of pack.allPaths) {
+      const lower = entry.toLowerCase();
+      if (lower.startsWith('templates/inf/') && lower.endsWith('.blk')) push(lower);
+    }
+    push('templates/entities.blk');
+    push('templates/lib_entities.blk');
+    this.#templateCandidatePaths = ordered;
+    return ordered;
+  }
+
+  /** The file that declares `templateName`, or `undefined` when no candidate file does. */
+  findTemplateFile(templateName: string): string | undefined {
+    const name = templateName.trim();
+    if (!name) return undefined;
+    const cached = this.#templateFiles.get(name);
+    if (cached !== undefined) return cached ?? undefined;
+    let found: string | undefined;
+    for (const file of this.#templateCandidates()) {
+      const tree = this.#readTemplateFile(file);
+      if (tree && tree.blocks.some((block) => block.name === name)) {
+        found = file;
+        break;
+      }
+    }
+    this.#templateFiles.set(name, found ?? null);
+    return found;
+  }
+
+  findTemplateBlock(templateName: string): { readonly file: string; readonly block: BlkBlock } | undefined {
+    const name = templateName.trim();
+    if (!name) return undefined;
+    const file = this.findTemplateFile(name);
+    if (!file) return undefined;
+    const tree = this.#readTemplateFile(file);
+    const block = tree?.blocks.find((child) => child.name === name);
+    return block ? { file, block } : undefined;
+  }
+
+  /**
+   * Merge one template layer onto another the way `_use` composition does: a parameter of the same
+   * name is replaced, a sub-block of the same name is replaced, and `_group` is transparent (its
+   * parameters and blocks belong to the enclosing template).
+   */
+  #mergeTemplateLayer(target: BlkBlock, source: BlkBlock): void {
+    for (const param of source.params) {
+      target.params = target.params.filter((existing) => existing.name !== param.name);
+      target.params.push({ name: param.name, value: param.value });
+    }
+    for (const child of source.blocks) {
+      if (child.name === '_group') {
+        this.#mergeTemplateLayer(target, child);
+        continue;
+      }
+      const copy: BlkBlock = { name: child.name, params: [...child.params], blocks: [...child.blocks] };
+      const index = target.blocks.findIndex((existing) => existing.name === child.name);
+      if (index >= 0) target.blocks[index] = copy;
+      else target.blocks.push(copy);
+    }
+  }
+
+  /** One template with its whole `_use` chain inlined (parents first, the child wins). */
+  #effectiveTemplate(templateName: string, depth = 0, stack: readonly string[] = []): BlkBlock | undefined {
+    const name = templateName.trim();
+    if (!name || depth > MAX_TEMPLATE_USE_DEPTH) return undefined;
+    const cached = this.#effectiveTemplates.get(name);
+    if (cached !== undefined) return cached ?? undefined;
+    const found = this.findTemplateBlock(name);
+    if (!found) {
+      this.#unresolvedTemplates.add(name);
+      this.#effectiveTemplates.set(name, null);
+      return undefined;
+    }
+    // A circular `_use` chain is a broken template, not a resolvable one: stop instead of looping.
+    if (stack.includes(name)) return undefined;
+    const nextStack = [...stack, name];
+    const out: BlkBlock = { name, params: [], blocks: [] };
+    const parents = [
+      ...found.block.params
+        .filter((param) => param.name === '_use' && param.value.type === 'string')
+        .map((param) => String(param.value.value)),
+      ...found.block.blocks
+        .filter((block) => block.name === '_use')
+        .flatMap((block) => block.params.filter((param) => param.value.type === 'string').map((param) => String(param.value.value))),
+    ];
+    for (const parent of parents) {
+      if (!parent.trim()) continue;
+      const effective = this.#effectiveTemplate(parent, depth + 1, nextStack);
+      if (effective) this.#mergeTemplateLayer(out, effective);
+    }
+    this.#mergeTemplateLayer(out, found.block);
+    this.#effectiveTemplates.set(name, out);
+    return out;
+  }
+
+  /**
+   * List a template to its effective parameters (the `_use` chain merged in) for the panel.
+   * `blkPath` is `<file>#<template>` so the UI can show where the template lives.
+   */
+  inspectTemplateBlock(templateFile: string, templateName: string): InspectedTemplateResult {
+    this.#unresolvedTemplates.clear();
+    const file = templateFile.trim().replaceAll('\\', '/').replace(/^\/+/, '').toLowerCase();
+    const name = templateName.trim();
+    const base = {
+      pack: 'aces.vromfs.bin' as const,
+      blkPath: file + '#' + name,
+      source: 'stock' as const,
+      templateName: name,
+      templateFile: file,
+      blockPaths: [] as readonly string[],
+      params: [] as readonly InspectedBlkParam[],
+      unresolvedTemplates: [] as readonly string[],
+    };
+    if (!this.isPackAvailable('aces.vromfs.bin')) return { ...base, ok: false, error: 'ACES_PACK_NOT_FOUND' };
+    if (!this.findTemplateFile(name)) return { ...base, ok: false, error: 'TEMPLATE_NOT_FOUND' };
+    const effective = this.#effectiveTemplate(name);
+    if (!effective) return { ...base, ok: false, error: 'TEMPLATE_NOT_FOUND' };
+    const flat = flattenBlkBlock(effective);
+    return {
+      ...base,
+      ok: true,
+      blockPaths: flat.blockPaths,
+      params: flat.params,
+      unresolvedTemplates: [...this.#unresolvedTemplates],
+    };
+  }
+
+  /**
+   * Follow one infantry unit to its gun and bullet with real stock data:
+   * unit BLK `ecsTemplate` -> `squad_spawner+<id>_unit` -> unit template
+   * `human_weap__weapTemplates.primary` -> gun template -> `gun__shells` -> bullet BLK.
+   */
+  resolveInfantryWeapon(unitId: string): InfantryWeaponResolution {
+    const id = unitId.trim().toLowerCase();
+    const unitBlkPath = 'gamedata/units/humans/' + id + '.blk';
+    const base: InfantryWeaponResolution = {
+      ok: false,
+      unitBlkPath,
+      ecsTemplate: '',
+      ecsTemplateCount: 0,
+      weaponSlots: {},
+      shells: [],
+      unresolvedTemplates: [],
+    };
+    this.#unresolvedTemplates.clear();
+    const tree = this.readStockAcesBlkTree(unitBlkPath);
+    if (!tree) return { ...base, error: 'UNIT_BLK_NOT_FOUND' };
+    const ecsParams = tree.params.filter((param) => param.name === 'ecsTemplate' && param.value.type === 'string');
+    const ecsTemplate = ecsParams.length > 0 ? String(ecsParams[0]!.value.value) : '';
+    const prefix = 'squad_spawner+';
+    if (!ecsTemplate.startsWith(prefix)) {
+      return { ...base, ecsTemplate, ecsTemplateCount: ecsParams.length, error: 'NO_SQUAD_TEMPLATE' };
+    }
+    const unitTemplate = ecsTemplate.slice(prefix.length).trim();
+    const unitTemplateFile = this.findTemplateFile(unitTemplate);
+    if (!unitTemplateFile) {
+      return {
+        ...base,
+        ecsTemplate,
+        ecsTemplateCount: ecsParams.length,
+        unitTemplate,
+        error: 'UNIT_TEMPLATE_NOT_FOUND',
+        unresolvedTemplates: [unitTemplate],
+      };
+    }
+    const unitEffective = this.#effectiveTemplate(unitTemplate);
+    const weaponBlock = unitEffective?.blocks.find((block) => block.name === 'human_weap__weapTemplates:object');
+    const weaponSlots: Record<string, string> = {};
+    if (weaponBlock) {
+      for (const param of weaponBlock.params) {
+        if (param.value.type === 'string') weaponSlots[param.name] = String(param.value.value);
+      }
+    }
+    const gunTemplate = (weaponSlots.primary ?? '').trim();
+    if (!gunTemplate) {
+      return {
+        ...base,
+        ecsTemplate,
+        ecsTemplateCount: ecsParams.length,
+        unitTemplate,
+        unitTemplateFile,
+        weaponSlots,
+        error: 'NO_PRIMARY_GUN',
+        unresolvedTemplates: [...this.#unresolvedTemplates],
+      };
+    }
+    const gunTemplateFile = this.findTemplateFile(gunTemplate);
+    if (!gunTemplateFile) {
+      return {
+        ...base,
+        ecsTemplate,
+        ecsTemplateCount: ecsParams.length,
+        unitTemplate,
+        unitTemplateFile,
+        weaponSlots,
+        gunTemplate,
+        error: 'GUN_TEMPLATE_NOT_FOUND',
+        unresolvedTemplates: [...new Set([...this.#unresolvedTemplates, gunTemplate])],
+      };
+    }
+    const gunEffective = this.#effectiveTemplate(gunTemplate);
+    const shells: string[] = [];
+    for (const block of gunEffective?.blocks ?? []) {
+      if (block.name !== 'gun__shells:array') continue;
+      for (const param of block.params) {
+        if (param.name !== 'shells' || param.value.type !== 'string') continue;
+        const shell = String(param.value.value).trim().replaceAll('\\', '/').replace(/^\/+/, '');
+        if (shell) shells.push(shell);
+      }
+    }
+    const bulletBlk = shells.find((shell) => this.hasAcesBlk(shell) === true);
+    return {
+      ok: true,
+      unitBlkPath,
+      ecsTemplate,
+      ecsTemplateCount: ecsParams.length,
+      unitTemplate,
+      unitTemplateFile,
+      weaponSlots,
+      gunTemplate,
+      gunTemplateFile,
+      shells,
+      ...(bulletBlk ? { bulletBlk } : {}),
+      unresolvedTemplates: [...this.#unresolvedTemplates],
+    };
+  }
 }
+
