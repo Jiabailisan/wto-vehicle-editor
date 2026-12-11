@@ -1,4 +1,4 @@
-import type { CommonGroupRule, ParamMeta, ParamMetaEn, SectionRule } from "./types.ts";
+import type { CommonGroupRule, ContextParamRule, ParamMeta, ParamMetaEn, SectionRule } from "./types.ts";
 
 /**
  * A soldier's own unit BLK (`gamedata/units/humans/<id>.blk`) is not a ground vehicle: it carries
@@ -122,7 +122,12 @@ export const INFANTRY_UNIT_PARAM_META: Readonly<Record<string, ParamMeta>> = {
   leanDegrees: { zh: "侧身角度上限 (°)", effect: "侧身探头最大角度；human_fpv_cam_lookat.das:75 与 ai_combat_nodes.das:3840 把该值作为旋转角传入 human_phys_calcGunTm，单位为度；stock 45。" },
   axis: { zh: "碰撞链轴向 [x,y,z]", effect: "该碰撞链/武器挂点的局部轴向。" },
   alignSpeed: { zh: "匍匐对齐速度（引擎内部值，单位待确认）", effect: "匍匐对齐地面的速度；stock 0。" },
-  oriParamMult: { zh: "游泳姿态朝向参数倍率", effect: "游泳姿态朝向参数的倍率；stock 0.4。" },
+ oriParamMult: { zh: "游泳姿态朝向参数倍率", effect: "游泳姿态朝向参数的倍率；stock 0.4。" },
+  detectionHeight: { zh: "头部可见性探测基准高度 (m)", effect: "cockpit 块内头部探测基准高度：视野遮挡与被发现判定取用的参考高度；stock 2。尺寸语义按块结构读出（headPos 同块），高度单位未实测。" },
+  maxGunSpd: { zh: "持枪最大转身角速度 (°/s)", effect: "武器槽内手持武器瞄准转动的最大角速度；与 primary/secondary 等槽位并列出现，槽位见 weapons 块。度/秒为本块其余角速度字段的同一约定，未单独实测。" },
+  armorThickness: { zh: "钢体部位装甲厚度 (mm)", effect: "DamageParts/steel/body_dm 部位的装甲厚度；单位 BLK 内与 hp（耐久）同块，stock 1000/1000000。毫米为该字段在载具伤害模型中的通行写法，此单位未单独实测。" },
+  expClass: { zh: "收益与击杀分类", effect: "单位根块的目标分类标识（exp_human），供战局内击杀播报图标与收益分类读取；改动会影响该单位在结算里的归类。" },
+  groundNormSmoothViscosity: { zh: "贴地法线平滑阻尼", effect: "单位根块内对贴地法线做平滑的阻尼系数；位于 maxAccel 等移动参数之间，stock 0.1。仅按块结构描述配置角色，具体平滑算法在引擎内部。" },
   standingPosition: { zh: "副武器站立位置 [x,y,z]", effect: "副武器在站立姿态下相对单位的位置。" },
   standingAimingPosition: { zh: "副武器站立瞄准位置 [x,y,z]", effect: "副武器站立瞄准时相对单位的位置。" },
   crouchPosition: { zh: "副武器蹲姿位置 [x,y,z]", effect: "副武器在蹲姿下相对单位的位置。" },
@@ -253,8 +258,90 @@ export const INFANTRY_UNIT_EN_META: Readonly<Record<string, ParamMetaEn>> = {
   crouchPosition: { label: "Secondary weapon crouch position [x,y,z]", effect: "Secondary weapon position while crouched." },
   crouchAimingPosition: { label: "Secondary weapon crouch aim position [x,y,z]", effect: "Secondary weapon position while crouched and aiming." },
   crawlPosition: { label: "Secondary weapon prone position [x,y,z]", effect: "Secondary weapon position while prone." },
-  crawlAimingPosition: { label: "Secondary weapon prone aim position [x,y,z]", effect: "Secondary weapon position while prone and aiming." },
+ crawlAimingPosition: { label: "Secondary weapon prone aim position [x,y,z]", effect: "Secondary weapon position while prone and aiming." },
+  detectionHeight: { label: "Head detection reference height (m)", effect: "Height reference inside the cockpit block (next to headPos) used by visibility/occlusion checks; stock 2. Structure from the block layout, metre unit not directly tested." },
+  maxGunSpd: { label: "Max weapon turn speed (deg/s)", effect: "Maximum turn speed of the held weapon aiming inside a weapon slot block; deg/s follows the same convention as the other angle-speed fields in this block, not directly tested." },
+  armorThickness: { label: "Steel-part armour thickness (mm)", effect: "Armour thickness of the DamageParts/steel/body_dm part, stored next to its hp; stock 1000 over 1000000 hp. The mm unit is the convention in vehicle damage models and was not separately tested here." },
+  expClass: { label: "Reward / kill-feed classification", effect: "Target-class id in the unit root block (exp_human) read for kill-feed icons and reward classification." },
+  groundNormSmoothViscosity: { label: "Ground-normal smoothing viscosity", effect: "Damping for smoothing the ground normal in the unit root block, listed among the movement params; stock 0.1. Config role only; the smoothing algorithm is engine-internal." },
 };
+/**
+ * Stance-scoped wording for fields that only exist inside <x>State blocks (or weapons/<slot>,
+ * cockpit, DamageParts) of a soldier unit BLK. The base dictionary keeps the generic root-level
+ * reading; these rules refine the label by the real parent block. Angle/speed units follow the
+ * block-family convention and are marked as not directly tested where noted. No rule claims a
+ * gameplay effect beyond the block structure.
+ */
+export const INFANTRY_UNIT_CONTEXT_RULES: readonly ContextParamRule[] = [
+  // Stance blocks: same field names as the root movement params, but scoped to one stance.
+  { "domains": ["infantry_unit"], "pathIncludes": "standState", "name": "walkSpeed", "zh": "站立步行速度 (m/s)", "effect": "站立姿态（standState 块）下的步行速度；stock 2.6。该块内 run/sprint 与 rotate 参数同块取用（human_phys 按姿态取速度）。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "standState", "name": "runSpeed", "zh": "站立奔跑速度 (m/s)", "effect": "站立姿态下的奔跑速度；stock 3.65。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "standState", "name": "sprintSpeed", "zh": "站立冲刺速度 (m/s)", "effect": "站立姿态下的冲刺速度；stock 6.75。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "standState", "name": "rotateAngles", "zh": "站立可转动角度范围 [水平, 垂直] (°)", "effect": "站立姿态下身体朝向的可转动范围；stock [-60, 60]。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "standState", "name": "rotateSpeed", "zh": "站立转向速度 (°/s)", "effect": "站立姿态下转身的角速度；stock 120。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "crouchState", "name": "walkSpeed", "zh": "蹲姿步行速度 (m/s)", "effect": "蹲伏姿态（crouchState 块）下的步行速度；stock 1。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "crouchState", "name": "runSpeed", "zh": "蹲姿移动速度 (m/s)", "effect": "蹲伏姿态下的快移速度；stock 1.7。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "crouchState", "name": "sprintSpeed", "zh": "蹲姿冲刺速度 (m/s)", "effect": "蹲伏姿态下的冲刺速度；stock 1.7。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "crouchState", "name": "rotateAngles", "zh": "蹲姿可转动角度范围 [水平, 垂直] (°)", "effect": "蹲伏姿态下身体朝向的可转动范围；stock [-60, 60]。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "crouchState", "name": "rotateSpeed", "zh": "蹲姿转向速度 (°/s)", "effect": "蹲伏姿态下转身的角速度；stock 120。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "crawlState", "name": "walkSpeed", "zh": "匍匐步行速度 (m/s)", "effect": "匍匐姿态（crawlState 块）下的慢速移动；stock 2.6。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "crawlState", "name": "runSpeed", "zh": "匍匐移动速度 (m/s)", "effect": "匍匐姿态下的快移速度；stock 1.5。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "crawlState", "name": "sprintSpeed", "zh": "匍匐冲刺速度 (m/s)", "effect": "匍匐姿态下的冲刺上限；stock 1。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "crawlState", "name": "alignSpeed", "zh": "匍匐贴地对齐速度（引擎内部值，单位待确认）", "effect": "匍匐块内身体与地面对齐的速度参数；stock 0。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "crawlState", "name": "rotateAngles", "zh": "匍匐可转动角度范围 [水平, 垂直] (°)", "effect": "匍匐姿态下身体朝向的可转动范围；stock [-60, 60]。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "crawlState", "name": "rotateSpeed", "zh": "匍匐转向速度 (°/s)", "effect": "匍匐姿态下转身的角速度；stock 120。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "swimUnderwaterState", "name": "walkSpeed", "zh": "水下步行速度 (m/s)", "effect": "水下潜游姿态（swimUnderwaterState 块）的移动速度档位。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "swimUnderwaterState", "name": "runSpeed", "zh": "水下移动速度 (m/s)", "effect": "水下潜游姿态的快移速度档位。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "swimUnderwaterState", "name": "sprintSpeed", "zh": "水下冲刺速度 (m/s)", "effect": "水下潜游姿态的冲刺档位。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "swimState", "name": "walkSpeed", "zh": "水面步行速度 (m/s)", "effect": "水面游泳姿态（swimState 块）的移动速度档位。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "swimState", "name": "runSpeed", "zh": "水面移动速度 (m/s)", "effect": "水面游泳姿态的快移速度档位。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "swimState", "name": "sprintSpeed", "zh": "水面冲刺速度 (m/s)", "effect": "水面游泳姿态的冲刺档位。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "downedState", "name": "walkSpeed", "zh": "倒地步行速度 (m/s)", "effect": "倒地姿态（downedState 块）的移动速度档位。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "downedState", "name": "runSpeed", "zh": "倒地移动速度 (m/s)", "effect": "倒地姿态的快移速度档位。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "downedState", "name": "sprintSpeed", "zh": "倒地冲刺速度 (m/s)", "effect": "倒地姿态的冲刺档位。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "downedState", "name": "rotateAngles", "zh": "倒地可转动角度范围 [水平, 垂直] (°)", "effect": "倒地姿态下身体朝向的可转动范围。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "downedState", "name": "rotateSpeed", "zh": "倒地转向速度 (°/s)", "effect": "倒地姿态下转身的角速度。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "climbState", "name": "walkSpeed", "zh": "攀爬步行速度 (m/s)", "effect": "攀爬姿态（climbState 块）的移动速度档位。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "climbState", "name": "runSpeed", "zh": "攀爬移动速度 (m/s)", "effect": "攀爬姿态的快移速度档位。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "climbState", "name": "sprintSpeed", "zh": "攀爬冲刺速度 (m/s)", "effect": "攀爬姿态的冲刺档位。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "climbState", "name": "rotateAngles", "zh": "攀爬可转动角度范围 [水平, 垂直] (°)", "effect": "攀爬姿态下身体朝向的可转动范围。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "climbState", "name": "rotateSpeed", "zh": "攀爬转向速度 (°/s)", "effect": "攀爬姿态下转身的角速度。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "climbThroughState", "name": "walkSpeed", "zh": "穿越攀爬步行速度 (m/s)", "effect": "穿越式攀爬姿态（climbThroughState 块）的移动速度档位。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "climbThroughState", "name": "runSpeed", "zh": "穿越攀爬移动速度 (m/s)", "effect": "穿越式攀爬姿态的快移速度档位。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "climbThroughState", "name": "sprintSpeed", "zh": "穿越攀爬冲刺速度 (m/s)", "effect": "穿越式攀爬姿态的冲刺档位。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "climbThroughState", "name": "rotateAngles", "zh": "穿越攀爬可转动角度范围 [水平, 垂直] (°)", "effect": "穿越式攀爬姿态下身体朝向的可转动范围。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "climbThroughState", "name": "rotateSpeed", "zh": "穿越攀爬转向速度 (°/s)", "effect": "穿越式攀爬姿态下转身的角速度。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "climbLadderState", "name": "walkSpeed", "zh": "爬梯步行速度 (m/s)", "effect": "爬梯姿态（climbLadderState 块）的移动速度档位。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "climbLadderState", "name": "runSpeed", "zh": "爬梯移动速度 (m/s)", "effect": "爬梯姿态的快移速度档位。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "climbLadderState", "name": "sprintSpeed", "zh": "爬梯冲刺速度 (m/s)", "effect": "爬梯姿态的冲刺档位。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "climbLadderState", "name": "rotateAngles", "zh": "爬梯可转动角度范围 [水平, 垂直] (°)", "effect": "爬梯姿态下身体朝向的可转动范围。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "climbLadderState", "name": "rotateSpeed", "zh": "爬梯转向速度 (°/s)", "effect": "爬梯姿态下转身的角速度。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "externallyControlledState", "name": "walkSpeed", "zh": "受控姿态步行速度 (m/s)", "effect": "外部控制姿态（externallyControlledState 块，如载具座位接管）的移动速度档位。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "externallyControlledState", "name": "runSpeed", "zh": "受控姿态移动速度 (m/s)", "effect": "外部控制姿态的快移速度档位。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "externallyControlledState", "name": "sprintSpeed", "zh": "受控姿态冲刺速度 (m/s)", "effect": "外部控制姿态的冲刺档位。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "externallyControlledState", "name": "rotateAngles", "zh": "受控姿态可转动角度范围 [水平, 垂直] (°)", "effect": "外部控制姿态下身体朝向的可转动范围。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "externallyControlledState", "name": "rotateSpeed", "zh": "受控姿态转向速度 (°/s)", "effect": "外部控制姿态下转身的角速度。" },
+  // Weapon slot blocks: handling timers scoped to one slot.
+  { "domains": ["infantry_unit"], "pathIncludes": "weapons/special", "name": "holsterTime", "zh": "特殊装备收起时间 (s)", "effect": "special 槽位收起该装备所需时间。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "weapons/special", "name": "equipTime", "zh": "特殊装备取出时间 (s)", "effect": "special 槽位取出/举到可用状态所需时间。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "weapons/special", "name": "predictTime", "zh": "特殊装备瞄准预判时间 (s)", "effect": "special 槽位 AI 计算提前量的时间常数。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "weapons/special", "name": "maxGunSpd", "zh": "特殊装备最大转向角速度 (°/s)", "effect": "special 槽位持械瞄准转动的最大角速度。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "weapons/melee", "name": "holsterTime", "zh": "近战武器收起时间 (s)", "effect": "melee 槽位收起近战武器所需时间。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "weapons/melee", "name": "equipTime", "zh": "近战武器取出时间 (s)", "effect": "melee 槽位取出近战武器所需时间。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "weapons/melee", "name": "predictTime", "zh": "近战武器瞄准预判时间 (s)", "effect": "melee 槽位 AI 计算提前量的时间常数。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "weapons/melee", "name": "maxGunSpd", "zh": "近战武器最大转向角速度 (°/s)", "effect": "melee 槽位持械瞄准转动的最大角速度。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "weapons/grenade", "name": "holsterTime", "zh": "投掷物收起时间 (s)", "effect": "grenade 槽位收起投掷物所需时间。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "weapons/grenade", "name": "equipTime", "zh": "投掷物取出时间 (s)", "effect": "grenade 槽位取出投掷物所需时间。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "weapons/grenade", "name": "predictTime", "zh": "投掷物瞄准预判时间 (s)", "effect": "grenade 槽位 AI 计算提前量的时间常数。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "weapons/grenade", "name": "maxGunSpd", "zh": "投掷物最大转向角速度 (°/s)", "effect": "grenade 槽位持械瞄准转动的最大角速度。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "weapons/grenade", "name": "gunLen", "zh": "投掷物长度 (m)", "effect": "grenade 槽位记录的武器长度，用于持握与贴墙检查。" },
+  // cockpit / DamageParts scoping (the shared wording talks about vehicles).
+  { "domains": ["infantry_unit"], "pathIncludes": "cockpit", "name": "detectionHeight", "zh": "头部可见性探测基准高度 (m)", "effect": "cockpit 块内头部探测参考高度（headPos 同块）；stock 2。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "DamageParts", "name": "armorThickness", "zh": "钢体部位装甲厚度 (mm)", "effect": "DamageParts/steel/body_dm 部位的装甲厚度；与同块 hp 耐久并列，stock 1000。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "DamageParts", "name": "hp", "zh": "钢体部位耐久", "effect": "DamageParts/steel/body_dm 部位的耐久值；stock 1000000。" },
+  { "domains": ["infantry_unit"], "pathIncludes": "DamageParts", "name": "armorClass", "zh": "钢体部位材质类别", "effect": "DamageParts/steel 部位引用的材质类名（tank_structural_steel），由伤害模型按类取穿甲参数。" },
+];
+
 export const INFANTRY_UNIT_SECTION_RULES: readonly SectionRule[] = [
   {
     "id": "iu_template",
