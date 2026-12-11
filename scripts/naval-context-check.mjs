@@ -53,6 +53,23 @@ check('EN runtime: Empty naval wording, no brake/rollover', () => {
   env.setLang('zh');
 });
 
+for (const [name, pathStr, labelPattern, needsUnitNote] of [
+  ['Empty', 'ShipPhys/mass', /lightship|Hull base/i, true],
+  ['mass', 'wreckedParts/part[0]', /wreck.*mass/i, true],
+  ['maxSpeed', 'ShipPhys/engines', /top.speed limit/i, true],
+  ['speed', 'unitFx/event[14]/wreckages[0]', /debris.*speed/i, true],
+  ['waterResistanceAtStopK', 'ShipPhys/engines', /water.resistance/i, false],
+]) {
+  check('EN context parity: ' + pathStr + '/' + name, () => {
+    env.setLang('en');
+    try {
+      const r = env.describeParam(P(name, pathStr), 'naval');
+      assert.match(r.zh, labelPattern);
+      if (needsUnitNote) assert.match(r.zh + ' ' + r.effect, /unit.*(?:unconfirmed|unverified)|unverified.*unit/i);
+    } finally { env.setLang('zh'); }
+  });
+}
+
 // Negatives: other domains / other paths keep their own wording
 check('ground Empty keeps ground wording (negative)', () => {
   const r = env.describeParam(P('Empty', 'ShipPhys/mass'), 'ground');
