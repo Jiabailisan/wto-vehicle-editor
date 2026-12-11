@@ -463,11 +463,11 @@ check('Pack patch plan commit is all-or-nothing: a failure restores the previous
 
 
 // 3. i18n integrity, domain isolation & tone
-check('Professional tone & modular 9-domain i18n files: zero exclamation marks and slim neutral common.ts', () => {
-  for (const f of ['types.ts', 'common.ts', 'air-shared.ts', 'wpcost.ts', 'ground.ts', 'aircraft.ts', 'helicopter.ts', 'naval.ts', 'weapon.ts', 'sensor.ts', 'global.ts', 'infantry-weapon.ts', 'index.ts']) {
+check('Professional tone & modular 10-domain i18n files: zero exclamation marks and slim neutral common.ts', () => {
+  for (const f of ['types.ts', 'common.ts', 'air-shared.ts', 'wpcost.ts', 'ground.ts', 'aircraft.ts', 'helicopter.ts', 'naval.ts', 'weapon.ts', 'sensor.ts', 'global.ts', 'infantry-weapon.ts', 'infantry-unit.ts', 'index.ts']) {
     assert.ok(fs.existsSync(path.join(rootDir, 'server/i18n', f)), `Missing server/i18n/${f}`);
   }
-  const domains = ['wpcost', 'ground', 'aircraft', 'helicopter', 'naval', 'weapon', 'sensor', 'global', 'infantry_weapon'];
+  const domains = ['wpcost', 'ground', 'aircraft', 'helicopter', 'naval', 'weapon', 'sensor', 'global', 'infantry_weapon', 'infantry_unit'];
   for (const d of domains) {
     assert.ok(i18nMod.DOMAIN_PARAM_META[d], `Missing DOMAIN_PARAM_META.${d}`);
   }
@@ -513,7 +513,7 @@ check('Professional tone & modular 9-domain i18n files: zero exclamation marks a
   assert.equal(bad.length, 0, `Found exclamation marks: ${bad.slice(0, 5).join('; ')}`);
   assert.equal(slangHits.length, 0, `Found colloquial slang in i18n/web: ${slangHits.slice(0, 5).join('; ')}`);
   // Ensure zero duplicate property keys in every server/i18n/*.ts dictionary object literal
-  for (const f of ['common.ts', 'air-shared.ts', 'wpcost.ts', 'ground.ts', 'aircraft.ts', 'helicopter.ts', 'naval.ts', 'weapon.ts', 'sensor.ts', 'global.ts', 'infantry-weapon.ts']) {
+  for (const f of ['common.ts', 'air-shared.ts', 'wpcost.ts', 'ground.ts', 'aircraft.ts', 'helicopter.ts', 'naval.ts', 'weapon.ts', 'sensor.ts', 'global.ts', 'infantry-weapon.ts', 'infantry-unit.ts']) {
     const src = fs.readFileSync(path.join(rootDir, 'server/i18n', f), 'utf8');
     const objMatches = src.matchAll(/export const \w+_META\b[^=]*=\s*\{([\s\S]*?)\n\};/g);
     for (const m of objMatches) {
@@ -806,13 +806,19 @@ check('Infantry per-unit gun isolation generates private gun/unit templates, kee
     const real = (value) => ({ type: 'real', value });
     const UNIT_BLK = 'gamedata/units/humans/us_m16a4_standard.blk';
     const GUN = 'm16a4_gun';
+    // Stock names its weapon templates `<base>_gun`, and the client info card reads `<base>`.
+    const GUN_BASE = 'm16a4';
     const UNIT_TPL = 'us_m16a4_standard_unit';
     const BULLET = 'gamedata/weapons/human_weapons/bullets/5.56x45_m193_fmj.blk';
 
     const stockTrees = new Map([
       [UNIT_BLK, block('', [['ecsTemplate', str('squad_spawner+' + UNIT_TPL)], ['subclass', str('human')]])],
       [BULLET, block('', [['speed', real(975)]], [block('damage', [], [block('kinetic', [['demarrePenetrationK', real(0.345)]])])])],
-      ['templates/inf/weapons.blk', block('', [], [block(GUN, [['gun__shotFreq', real(15.833)]])])],
+      // Stock shape: the base template holds the numbers and the `<gun>_gun` child inherits them.
+      ['templates/inf/weapons.blk', block('', [], [
+        block(GUN_BASE, [['gun__shotFreq', real(15.833)], ['item__weight', real(3.85)]]),
+        block(GUN, [['_use', str(GUN_BASE)]]),
+      ])],
       ['templates/inf/human_units.blk', block('', [], [block(UNIT_TPL, [['_use', str('base_equipped_soldier')]])])],
       // Every stock gun carries the engine-derived hangar / in-world item sibling. Like all 47 real
       // ones it reaches the gun through a shared base template and names it in item__weapTemplate.
@@ -838,6 +844,7 @@ check('Infantry per-unit gun isolation generates private gun/unit templates, kee
       // Templates that exist in the stub pack: the stock unit template and the stock gun template.
       findTemplateFile: (name) => (name === UNIT_TPL ? 'templates/inf/human_units.blk'
         : name === GUN ? 'templates/inf/weapons.blk'
+          : name === GUN_BASE ? 'templates/inf/weapons.blk'
           : name === GUN + '_item' ? 'templates/inf/modern_items.blk' : undefined),
       findTemplateBlock: (name) => (name === UNIT_TPL ? { file: 'templates/inf/human_units.blk', block: stockTrees.get('templates/inf/human_units.blk').blocks[0] }
         : name === GUN ? { file: 'templates/inf/weapons.blk', block: stockTrees.get('templates/inf/weapons.blk').blocks[0] }
@@ -853,6 +860,7 @@ check('Infantry per-unit gun isolation generates private gun/unit templates, kee
         weaponSlots: { primary: GUN, secondary: '', tertiary: '', melee: 'knife_weapon', grenade: 'grenade_thrower' },
         gunTemplate: GUN,
         gunTemplateFile: 'templates/inf/weapons.blk',
+        gunBaseTemplate: GUN_BASE,
         shells: [BULLET],
         bulletBlk: BULLET,
         unresolvedTemplates: [],
@@ -887,7 +895,7 @@ check('Infantry per-unit gun isolation generates private gun/unit templates, kee
     const unitTplPatch = JSON.parse(fs.readFileSync(path.join(acesRoot, 'templates/inf/human_units.blk.patch.jsonc'), 'utf8'));
     const unitBlkPatch = JSON.parse(fs.readFileSync(path.join(acesRoot, 'gamedata/units/humans/us_m16a4_standard.blk.patch.jsonc'), 'utf8'));
 
-    const gunOp = weaponsPatch.ops.find((op) => op.op === 'addBlock' && op.name === 'm16a4_gun__ve_us_m16a4_standard');
+    const gunOp = weaponsPatch.ops.find((op) => op.op === 'addBlock' && op.name === 'm16a4__ve_us_m16a4_standard_gun');
     assert.ok(gunOp, 'the private gun template must be added');
     assert.equal(gunOp.path.length, 0, 'the private gun template must be a root block');
     assert.deepEqual(gunOp.block.params.map((p) => p.name), ['_use', 'gun__shotFreq', 'item__template'],
@@ -895,22 +903,41 @@ check('Infantry per-unit gun isolation generates private gun/unit templates, kee
     assert.equal(gunOp.block.params[0].value.value, GUN, 'the private gun must _use the stock gun');
     assert.equal(gunOp.block.params[1].value.value, 22.5, 'the edited fire rate must be carried');
 
+    // The client info card cuts `_gun` off the primary template name (scripts/airinfo.nut:192) and
+    // reads every number from the cut name in the ECS template DB (globalscripts/templates.nut:7).
+    // So the private gun must end with `_gun` and its cut name must be a generated template that
+    // carries the same overrides; otherwise the card bails out at airinfo.nut:193 and shows nothing.
+    assert.ok(gunOp.name.endsWith('_gun'), 'the private gun name must keep the stock _gun suffix');
+    const infoCardBaseName = gunOp.name.slice(0, -'_gun'.length);
+    const baseOp = weaponsPatch.ops.find((op) => op.op === 'addBlock' && op.name === infoCardBaseName);
+    assert.ok(baseOp, 'the name the info card cuts down to must exist as a template: ' + infoCardBaseName);
+    assert.equal(baseOp.block.params.find((p) => p.name === '_use').value.value, GUN_BASE,
+      'the info-card template must inherit the stock base template, like sig_xm5_gun inherits sig_xm5');
+    assert.equal(baseOp.block.params.find((p) => p.name === 'gun__shotFreq').value.value, 22.5,
+      'the info-card template must carry the edited fire rate, or the card shows the stock number');
+
     // The engine appends `_item` to a weapon template name for the hangar / world item, so the
     // private gun needs that sibling or the hangar cannot create the display entity at all.
-    const itemOp = weaponsPatch.ops.find((op) => op.op === 'addBlock' && op.name === 'm16a4_gun__ve_us_m16a4_standard_item');
+    const itemOp = weaponsPatch.ops.find((op) => op.op === 'addBlock' && op.name === 'm16a4__ve_us_m16a4_standard_gun_item');
     assert.ok(itemOp, 'the private gun must get its derived _item template');
     const itemParams = itemOp.block.params.map((p) => [p.name, p.value.value]);
     assert.deepEqual(itemParams.filter((p) => p[0] === '_use').map((p) => p[1]), ['item_gun', 'm16a4'],
       'the item must keep its stock _use chain (the display model lives in the base template)');
     assert.deepEqual(itemParams.find((p) => p[0] === 'collres__res'), ['collres__res', 'm16a4_collision'],
       'the stock collision resource must be carried over');
-    assert.equal(itemParams.find((p) => p[0] === 'item__weapTemplate')[1], 'm16a4_gun__ve_us_m16a4_standard',
+    assert.equal(itemParams.find((p) => p[0] === 'item__weapTemplate')[1], 'm16a4__ve_us_m16a4_standard_gun',
       'picking the item up must hand back the private gun');
-    assert.equal(gunOp.block.params.find((p) => p.name === 'item__template').value.value, 'm16a4_gun__ve_us_m16a4_standard_item',
+    assert.equal(gunOp.block.params.find((p) => p.name === 'item__template').value.value, 'm16a4__ve_us_m16a4_standard_gun_item',
       'a dropped private gun must spawn the private item');
     const shellsBlock = (gunOp.block.blocks || []).find((b) => b.name === 'gun__shells:array');
     assert.ok(shellsBlock, 'the private gun must redirect gun__shells to the private bullet');
     assert.ok(shellsBlock.params[0].value.value.includes('/wto_private/us_m16a4_standard/'), 'shells must point at wto_private');
+    // The card prints caliber / velocity / mass / energy from the shell path of the template it reads,
+    // so the info-card template has to redirect too, or it would report the stock bullet.
+    const baseShellsBlock = (baseOp.block.blocks || []).find((b) => b.name === 'gun__shells:array');
+    assert.ok(baseShellsBlock, 'the info-card template must redirect gun__shells as well');
+    assert.ok(baseShellsBlock.params[0].value.value.includes('/wto_private/us_m16a4_standard/'),
+      'the info-card template must read the private bullet');
 
     const playerUnitOp = unitTplPatch.ops.find((op) => op.name === 'us_m16a4_standard_ve_unit');
     assert.ok(playerUnitOp, 'the private unit template must be added');
@@ -920,7 +947,7 @@ check('Infantry per-unit gun isolation generates private gun/unit templates, kee
     const slots = playerUnitOp.block.blocks[0];
     assert.equal(slots.name, 'human_weap__weapTemplates:object');
     const slotMap = Object.fromEntries(slots.params.map((p) => [p.name, p.value.value]));
-    assert.equal(slotMap.primary, 'm16a4_gun__ve_us_m16a4_standard', 'primary slot must be the private gun');
+    assert.equal(slotMap.primary, 'm16a4__ve_us_m16a4_standard_gun', 'primary slot must be the private gun');
     assert.equal(slotMap.melee, 'knife_weapon', 'other slots must be preserved');
     assert.equal(slotMap.grenade, 'grenade_thrower', 'other slots must be preserved');
 
@@ -932,6 +959,47 @@ check('Infantry per-unit gun isolation generates private gun/unit templates, kee
     assert.ok(aiUnitOp, 'the AI clone needs its own unit template');
     assert.equal(aiUnitOp.block.params.find((p) => p.name === '_use').value.value, UNIT_TPL, 'the AI template must inherit the stock unit template');
     assert.ok(fs.existsSync(path.join(acesRoot, 'gamedata/weapons/wto_private/us_m16a4_standard/human_weapons/bullets/5.56x45_m193_fmj.blk')), 'the private bullet clone must be written');
+
+    // What the client info card will print, reproduced from the generated patch: it takes
+    // `human_weap__weapTemplates.primary` (airinfo.nut:191), cuts `_gun` off it (airinfo.nut:192) and
+    // reads every number from the cut template in the ECS template DB (templates.nut:7-18).
+    const blockIndex = new Map();
+    const asTree = (b) => ({
+      name: b.name,
+      params: (b.params || []).map((p) => ({ name: p.name, value: p.value })),
+      blocks: (b.blocks || []).map(asTree),
+    });
+    for (const tree of stockTrees.values()) for (const b of tree.blocks) blockIndex.set(b.name, b);
+    for (const op of weaponsPatch.ops) if (op.op === 'addBlock') blockIndex.set(op.name, asTree({ ...op.block, name: op.name }));
+    const resolveTpl = (name, seen = new Set()) => {
+      const b = blockIndex.get(name);
+      if (!b || seen.has(name)) return null;
+      seen.add(name);
+      const params = new Map();
+      const blocks = new Map();
+      for (const p of b.params) {
+        if (p.name !== '_use' || p.value.type !== 'string') continue;
+        const parent = resolveTpl(String(p.value.value), seen);
+        if (!parent) continue;
+        for (const [k, v] of parent.params) params.set(k, v);
+        for (const [k, v] of parent.blocks) blocks.set(k, v);
+      }
+      for (const p of b.params) if (p.name !== '_use') params.set(p.name, p.value.value);
+      for (const child of b.blocks) blocks.set(String(child.name).split(':')[0], child);
+      return { params, blocks };
+    };
+    const cardPrimary = slotMap.primary;
+    const cardCut = cardPrimary.endsWith('_gun') ? cardPrimary.slice(0, -'_gun'.length) : '';
+    assert.ok(cardCut !== '', 'the info card cuts _gun off the primary name; without it the card bails out');
+    const cardTpl = resolveTpl(cardCut);
+    assert.ok(cardTpl, 'the info card must find the template it cuts down to: ' + cardCut);
+    assert.equal(cardTpl.params.get('gun__shotFreq'), 22.5, 'the info card must print the edited fire rate');
+    const cardShells = cardTpl.blocks.get('gun__shells');
+    assert.ok(cardShells && String(cardShells.params[0].value.value).includes('/wto_private/'),
+      'the info card must print the private bullet');
+    assert.equal(resolveTpl(GUN_BASE).params.get('gun__shotFreq'), 15.833, 'the stock base template must stay stock');
+    // The AI clone keeps the stock primary, so its card keeps reading the stock chain untouched.
+    assert.equal((aiUnitOp.block.blocks || []).length, 0, 'the AI clone must not swap the gun');
 
     // Same data with the switch off: no per-unit bullet clone, but the gun template still isolates.
     const noPrivate = { ...inspector };
@@ -947,8 +1015,9 @@ check('Infantry per-unit gun isolation generates private gun/unit templates, kee
     fs.mkdirSync(path.join(noItemDir, 'client/packs'), { recursive: true });
     const statsNoItem = indexMod.syncClientBlkPatches(noItemDir, storeWithGun, new Set(['us_m16a4_standard']), noItemInspector);
     const noItemPatch = JSON.parse(fs.readFileSync(path.join(noItemDir, 'client/packs/aces.vromfs.bin/templates/inf/weapons.blk.patch.jsonc'), 'utf8'));
-    assert.equal(noItemPatch.ops.some((op) => op.name === 'm16a4_gun__ve_us_m16a4_standard_item'), false, 'no item may be invented without a stock one');
-    assert.equal(noItemPatch.ops.some((op) => op.name === 'm16a4_gun__ve_us_m16a4_standard'), true, 'the private gun itself must still be written');
+    assert.equal(noItemPatch.ops.some((op) => op.name === 'm16a4__ve_us_m16a4_standard_gun_item'), false, 'no item may be invented without a stock one');
+    assert.equal(noItemPatch.ops.some((op) => op.name === 'm16a4__ve_us_m16a4_standard_gun'), true, 'the private gun itself must still be written');
+    assert.equal(noItemPatch.ops.some((op) => op.name === 'm16a4__ve_us_m16a4_standard'), true, 'the info-card template is independent of the item variant');
     assert.ok((statsNoItem.warnings || []).join(' ').includes('no stock'), 'the panel must be told the item variant is missing');
 
     // Clearing the edit must remove every generated artifact again, item variant included.
@@ -1384,6 +1453,96 @@ check('Infantry quick-tuning cards edit the unit gun and bullet through the per-
   assert.ok(cleaned, 'card output must be acceptable to the server');
   assert.equal(cleaned.gunOps.length, 4);
   assert.equal(cleaned.bulletOps.length, 3);
+
+  // The "原版 / Stock" line must report the stock template value, never the value the draft carries:
+  // an already edited 1200 rpm gun used to claim "stock 1200 rpm" instead of the real 800 rpm.
+  api.tSet(cards[0].keys[0].ctx, '', 'gun__shotFreq', 'real', 2);
+  api.tSet(cards[2].keys[0].ctx, '', 'speed', 'real', 1200);
+  api.tSet(cards[1].keys[0].ctx, '', 'gun__inertialMass', 'real', 9);
+  const rebuilt = api.infantryWeaponCards();
+  const fieldOf = (cardId, key) => rebuilt.find((c) => c.id === cardId).fields.find((f) => f.key === key);
+  const rpmField = fieldOf('infantry_gun', 'rpm');
+  assert.equal(rpmField.value, '120', 'the input must still show the current value');
+  assert.equal(rpmField.stock, '60 rpm', 'the stock line must show the stock fire rate, not the edit');
+  const speedField = fieldOf('infantry_ammo', 'speed');
+  assert.equal(speedField.value, '1200', 'the ammo input must still show the current value');
+  assert.equal(speedField.stock, '900', 'the ammo stock line must show the stock velocity, not the edit');
+  const inertiaField = fieldOf('infantry_handling', 'inertia');
+  assert.equal(inertiaField.value, '9', 'the handling input must still show the current value');
+  assert.equal(inertiaField.stock, '1', 'the handling stock line must show the stock value, not the edit');
+});
+
+// 3h. A soldier's target-BLK dropdown must open on its own unit BLK, exactly like a tank's, and
+// list the unit-private gun template and ammo file right behind it in the same file-path style.
+check('Infantry target-BLK dropdown opens on the unit BLK and lists gun/ammo next to it', () => {
+  const appSrc = fs.readFileSync(path.join(rootDir, 'web/app.js'), 'utf8');
+  const uiStart = appSrc.indexOf('const UI_TEXT = {');
+  const uiEnd = appSrc.indexOf('\n};', uiStart) + 4;
+  const unitBlkStart = appSrc.indexOf('function infantryUnitBlkPath');
+  const unitBlkEnd = appSrc.indexOf('function infantrySourceList');
+  const filesStart = appSrc.indexOf('function acesTargetBlkFiles');
+  const filesEnd = appSrc.indexOf('function renderWpcostFields');
+  assert.ok(unitBlkStart > 0 && unitBlkEnd > unitBlkStart && filesStart > 0 && filesEnd > filesStart,
+    'could not slice the dropdown sources out of web/app.js');
+  const script = appSrc.slice(uiStart, uiEnd)
+    + '\nlet lang = "zh";\n'
+    + 'function esc(s) { return String(s); }\n'
+    + 'function t(key) { return (UI_TEXT[lang] && UI_TEXT[lang][key]) || UI_TEXT.zh[key] || key; }\n'
+    // The dropdown only needs the two virtual keys; their payload is covered by the check above.
+    + 'function infantrySourceList() { return [{ key: INF_GUN_SRC, kind: "gun" }, { key: INF_BULLET_SRC, kind: "bullet" }]; }\n'
+    + appSrc.slice(unitBlkStart, unitBlkEnd)
+    + appSrc.slice(filesStart, filesEnd)
+    + '\nreturn { infantryUnitBlkPath, infantrySourceLabels, acesTargetBlkFiles };';  const data = {
+    ok: true,
+    privateWeaponsEnabled: true,
+    resolution: {
+      unitBlkPath: 'gamedata/units/humans/us_m16a4_standard.blk',
+      unitTemplate: 'us_m16a4_standard_unit',
+      gunTemplate: 'm16a4_gun',
+      gunTemplateFile: 'templates/inf/weapons.blk',
+      bulletBlk: 'gamedata/weapons/human_weapons/bullets/5.56x45_m193_fmj.blk',
+    },
+    gun: { ok: true, blkPath: 'x', blockPaths: [''], params: [] },
+    bullet: { ok: true, blkPath: 'y', blockPaths: [''], params: [] },
+  };
+  const detail = { id: 'us_m16a4_standard', unitClass: 'exp_human', availableAcesBlks: ['gamedata/units/humans/us_m16a4_standard.blk', 'gamedata/weapons/human_weapons/m16a4.blk'] };
+  const make = (d) => {
+    const src = 'let currentDetail = __detail; let infantryGunData = __data; let draftAcesByFile = new Map();\n'
+      + 'const INF_GUN_SRC = "__inf_gun__"; const INF_BULLET_SRC = "__inf_bullet__";\n'
+      + 'function isInfantrySourceKey(k) { return k === INF_GUN_SRC || k === INF_BULLET_SRC; }\n'
+      + script;
+    return new Function('__detail', '__data', src)(d, data);
+  };  const api = make(detail);
+  assert.equal(api.infantryUnitBlkPath(), 'gamedata/units/humans/us_m16a4_standard.blk',
+    'the unit BLK must come from the resolved chain, not be guessed');
+  const files = api.acesTargetBlkFiles();
+  assert.equal(files[0], 'gamedata/units/humans/us_m16a4_standard.blk', 'the unit BLK must be the first entry');
+  assert.deepEqual(files.slice(1, 3), ['__inf_gun__', '__inf_bullet__'], 'gun then ammo must follow the unit BLK');
+  assert.equal(files.filter((f) => f.toLowerCase() === 'gamedata/units/humans/us_m16a4_standard.blk').length, 1,
+    'the unit BLK must not be listed twice');
+  assert.ok(files.includes('gamedata/weapons/human_weapons/m16a4.blk'), 'the remaining stock files must still be offered');
+  // Labels use the vehicle file-path style, with the template name behind the file that holds it.
+  const labels = api.infantrySourceLabels();
+  assert.equal(labels.__inf_gun__, 'templates/inf/weapons.blk → m16a4_gun（本单位私有）', 'gun label must be a file path plus the template');
+  assert.equal(labels.__inf_bullet__, 'gamedata/weapons/human_weapons/bullets/5.56x45_m193_fmj.blk（本单位私有）', 'ammo label must be its real BLK path');
+  // Opening a soldier must select the unit BLK, the way a tank opens on its model BLK.
+  assert.ok(appSrc.includes('acesCurrentBlkPath = (isInfantry && infantryGunReady())\n    ? infantryUnitBlkPath()'),
+    'opening an infantry unit must default to its unit BLK');
+});
+// 3i. The quick-tuning header must not describe modification-carried weapon copies for a soldier.
+check('Infantry quick tuning uses its own intro line instead of the modification wording', () => {
+  const tuneSrc = fs.readFileSync(path.join(rootDir, 'web/tuning.js'), 'utf8');
+  const zhPart = tuneSrc.slice(tuneSrc.indexOf('  zh: {'), tuneSrc.indexOf('  en: {'));
+  const enPart = tuneSrc.slice(tuneSrc.indexOf('  en: {'));
+  const zh = /introInfantry: '([^']+)'/.exec(zhPart);
+  const en = /introInfantry: '([^']+)'/.exec(enPart);
+  assert.ok(zh && zh[1].includes('本单位'), 'zh infantry intro must name the unit-private target');
+  assert.ok(en && /unit/i.test(en[1]), 'en infantry intro must exist and name the unit');
+  assert.ok(!zh[1].includes('改装件'), 'zh infantry intro must not talk about modifications');
+  assert.ok(!/modification/i.test(en[1]), 'en infantry intro must not talk about modifications');
+  assert.ok(tuneSrc.includes("isInfantryTuneUnit() ? 'introInfantry' : 'intro'"),
+    'the tuning header must pick the infantry intro for infantry units');
+  assert.ok(tuneSrc.includes('function isInfantryTuneUnit()'), 'the infantry check must be defined');
 });
 
 // 3b. Lifecycle-hook containment: a throwing hook must not abort server startup
@@ -1571,6 +1730,27 @@ if (rgIdx >= 0 && process.argv[rgIdx + 1]) {
     assert.equal(bullet.enExact, bullet.total, 'every bullet field on the tab needs an EN description');
   });
 
+  // The client info card reads a soldier's gun by cutting `_gun` off the primary template name
+  // (gui scripts/airinfo.nut:192) and querying the cut name in the ECS template DB; a unit whose chain
+  // breaks that shape shows an empty card, so every resolvable unit must keep it.
+  check('Real-game infantry gun chains keep the _gun / base shape the client info card reads', () => {
+    const unitIds = insp.listAcesPaths('gamedata/units/humans/')
+      .map((p) => /^gamedata\/units\/humans\/([^/]+)\.blk$/i.exec(p))
+      .filter(Boolean)
+      .map((m) => m[1]);
+    const broken = [];
+    let checked = 0;
+    for (const id of unitIds) {
+      const res = insp.resolveInfantryWeapon(id);
+      if (!res.ok) continue;
+      checked++;
+      if (!String(res.gunTemplate || '').endsWith('_gun')) broken.push(id + ': primary ' + res.gunTemplate + ' has no _gun suffix');
+      else if (!res.gunBaseTemplate) broken.push(id + ': no template ' + String(res.gunTemplate).slice(0, -4) + ' for the card to read');
+    }
+    assert.ok(checked > 20, 'expected to resolve the infantry chain for most human units, got ' + checked);
+    assert.deepEqual(broken, [], 'units whose info card would be empty: ' + broken.join('; '));
+    console.log('         info-card chain checked on ' + checked + ' infantry units');
+  });
   check('Real-game infantry common-parameter groups match real gun and bullet fields', () => {
     const groups = i18nMod.COMMON_PARAM_GROUPS.infantry_weapon;
     const ref = insp.resolveInfantryWeapon('us_m16a4_standard');
