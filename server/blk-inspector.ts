@@ -76,6 +76,13 @@ export interface InfantryWeaponResolution {
   readonly weaponSlots: Readonly<Record<string, string>>;
   readonly gunTemplate?: string;
   readonly gunTemplateFile?: string;
+  /**
+   * `<gunTemplate>` without its `_gun` suffix, when that template really exists. The client info
+   * card cuts the suffix off (`scripts/airinfo.nut:192`) and reads every number from the cut name,
+   * so this is the template a private gun has to keep addressable. Absent for a stock gun that does
+   * not follow the convention.
+   */
+  readonly gunBaseTemplate?: string;
   /** Every `gun__shells` entry of the effective gun template, in declaration order. */
   readonly shells: readonly string[];
   /** First shell BLK: the infantry equivalent of a vehicle's "bullet" file. */
@@ -1172,6 +1179,12 @@ export class VehicleBlkInspector {
         unresolvedTemplates: [...new Set([...this.#unresolvedTemplates, gunTemplate])],
       };
     }
+    // The info card addresses the gun through the name without its `_gun` suffix; only report it when
+    // the stock pack really has such a template, so callers never invent one that does not exist.
+    const gunBaseCandidate = gunTemplate.endsWith('_gun') ? gunTemplate.slice(0, -'_gun'.length) : '';
+    const gunBaseTemplate = gunBaseCandidate && this.findTemplateFile(gunBaseCandidate)
+      ? gunBaseCandidate
+      : undefined;
     const gunEffective = this.#effectiveTemplate(gunTemplate);
     const shells: string[] = [];
     for (const block of gunEffective?.blocks ?? []) {
@@ -1193,6 +1206,7 @@ export class VehicleBlkInspector {
       weaponSlots,
       gunTemplate,
       gunTemplateFile,
+      ...(gunBaseTemplate ? { gunBaseTemplate } : {}),
       shells,
       ...(bulletBlk ? { bulletBlk } : {}),
       unresolvedTemplates: [...this.#unresolvedTemplates],

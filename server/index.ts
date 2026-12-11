@@ -2183,19 +2183,42 @@ export function syncClientBlkPatches(
     }
 
     const safeInfantryId = vehId.toLowerCase().replace(/[^a-z0-9_-]/g, '_');
-    const privateGunTemplate = resolved.gunTemplate + '__ve_' + safeInfantryId;
+    // The client info card reads a soldier's gun in two steps that both have to be satisfied:
+    //   scripts/airinfo.nut:192  cutPostfix(primary, "_gun", "")   -- "" means "give up"
+    //   scripts/airinfo.nut:193  if (unitTemplateName == "" || cut == "") return   -- the card bails
+    // and then queries the *cut* name in the ECS template DB (globalscripts/templates.nut:7-13).
+    // A private gun called "<stockGun>__ve_<unit>" fails that cut, so every row of the card (squad
+    // size included) stayed empty. Keep the stock shape instead:
+    //   primary = "<gun>__ve_<unit>_gun"  ->  cut  ->  "<gun>__ve_<unit>"  (generated below with the edits)
+    // so the card reads the edited values out of the private base while the game equips the private
+    // gun, whose `_use` chain still starts at the stock gun template.
+    const stockGunBase = resolved.gunBaseTemplate
+      ?? (resolved.gunTemplate.endsWith('_gun') ? resolved.gunTemplate.slice(0, -'_gun'.length) : '');
+    const privateGunBase = (stockGunBase || resolved.gunTemplate) + '__ve_' + safeInfantryId;
+    const privateGunTemplate = privateGunBase + '_gun';
     const privateUnitTemplate = vehId.toLowerCase() + '_ve_unit';
-    if (!SAFE_TEMPLATE_NAME_RE.test(privateGunTemplate) || !SAFE_TEMPLATE_NAME_RE.test(privateUnitTemplate)) {
+    if (!SAFE_TEMPLATE_NAME_RE.test(privateGunBase)
+      || !SAFE_TEMPLATE_NAME_RE.test(privateGunTemplate)
+      || !SAFE_TEMPLATE_NAME_RE.test(privateUnitTemplate)) {
       skippedTargets.add('infantry-gun:' + vehId + ':BAD_NAME');
       continue;
     }
 
-    const gunBlock: BlkBlock = {
-      name: '',
-      params: [{ name: '_use', value: { type: 'string', value: resolved.gunTemplate } }],
-      blocks: [],
+    // Both layers carry the same overrides: the gun the game equips and the base template the info
+    // card reads. Stock does the same (`sig_xm5_gun` inherits `sig_xm5`, and the card reads `sig_xm5`).
+    const buildPrivateGunBlock = (useTarget: string): BlkBlock => {
+      const block: BlkBlock = {
+        name: '',
+        params: [{ name: '_use', value: { type: 'string', value: useTarget } }],
+        blocks: [],
+      };
+      for (const op of edit.gunOps) applyGenericOpToBlkTree(block, op);
+      return block;
     };
-    for (const op of edit.gunOps) applyGenericOpToBlkTree(gunBlock, op);
+    const gunBlock = buildPrivateGunBlock(resolved.gunTemplate);
+    const gunBaseBlock = buildPrivateGunBlock(
+      stockGunBase && inspector.findTemplateFile(stockGunBase) ? stockGunBase : resolved.gunTemplate,
+    );
 
     if (hasBulletOps) {
       const stockBullet = edit.bulletBlk!;
@@ -2215,7 +2238,9 @@ export function syncClientBlkPatches(
         plan.writes.set(join(acesRoot, ...privateBulletRel.toLowerCase().split('/')), encodeBlk(bulletTree));
         // The gun's own shell list is the only place the bullet is selected for infantry firearms.
         const stockBulletLow = stockBullet.toLowerCase();
-        gunBlock.blocks.push({
+        // Both layers need the redirect: the equipped gun fires the private bullet, and the info
+        // card reads the shell path off the base template to print caliber / velocity / energy.
+        const shellBlock = (): BlkBlock => ({
           name: 'gun__shells:array',
           params: resolved.shells.map((shell) => ({
             name: 'shells',
@@ -2223,6 +2248,8 @@ export function syncClientBlkPatches(
           })),
           blocks: [],
         });
+        gunBlock.blocks.push(shellBlock());
+        gunBaseBlock.blocks.push(shellBlock());
       }
     }
 
@@ -2262,6 +2289,7 @@ export function syncClientBlkPatches(
       // Dropping the gun spawns `item__template`; point it at the private item so the whole chain
       // (drop -> pick up) stays on the edited gun.
       setParam(gunBlock, 'item__template', { type: 'string', value: privateItemTemplate });
+      setParam(gunBaseBlock, 'item__template', { type: 'string', value: privateItemTemplate });
     } else if (SAFE_TEMPLATE_NAME_RE.test(privateItemTemplate)) {
       // No stock item means the stock gun is just as unusable in the hangar; inventing one without
       // its `collres__res` would spawn an item with no collision, so say so instead.
@@ -2273,6 +2301,14 @@ export function syncClientBlkPatches(
       path: [],
       name: privateGunTemplate,
       block: blkBlockToBlueprint(gunBlock),
+    });
+    // The base template the client info card cuts the private gun name down to. It repeats the same
+    // overrides so the card shows the edited numbers instead of the stock ones.
+    pushExtraOp('templates/inf/weapons.blk', {
+      op: 'addBlock',
+      path: [],
+      name: privateGunBase,
+      block: blkBlockToBlueprint(gunBaseBlock),
     });
 
     // Every weapon slot is restated: an `:object` component of a `_use` child replaces the inherited
