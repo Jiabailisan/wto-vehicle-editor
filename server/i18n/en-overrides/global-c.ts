@@ -19,10 +19,7 @@ export const EN_OVERRIDES_GLOBAL_C: Readonly<Record<string, ParamMetaEn>> = {
     label: "Hit-test type",
     effect: "Selects the collision and ray hit-detection mode used for this part or material.",
   },
-  "engine": {
-    label: "Engine sound preset name",
-    effect: "Binds the aircraft/helicopter engine sound-effect resource name; a pure audio parameter.",
-  },
+  "engine": { label: "Vehicle engine configuration name", effect: "Engine configuration referenced by a vehicle in car_params.blk, matching the RPM and torque settings in the engines block; exact role unconfirmed." },
   "fire": {
     label: "Fire damage coefficient",
     effect: "Correction coefficient applied when this material or projectile type triggers or receives fire damage.",
