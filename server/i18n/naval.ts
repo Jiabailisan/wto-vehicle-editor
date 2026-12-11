@@ -184,10 +184,65 @@ export const NAVAL_CONTEXT_RULES: readonly ContextParamRule[] = [
     "domains": [
       "naval"
     ],
+    "pathIncludes": "shipphys/mass",
+    "name": "Empty",
+    "zh": "舰体基础/空载质量 (排水量分量，单位待确认)",
+    "effect": "ShipPhys/mass 下的舰体空载质量参数，参与舰船浮力与惯性解算；非地面载具整备质量，不存在推重比/刹车/翻车语义。质量单位与换算未在客户端找到证据。",
+    "enZh": "Hull base / lightship mass (displacement component, unit unconfirmed)",
+    "enEffect": "Lightship hull mass under ShipPhys/mass feeding buoyancy and inertia solving; not ground-vehicle curb mass, no power-to-weight / brake / rollover semantics. Mass unit and conversion are unverified on the client."
+  },
+  {
+    "domains": [
+      "naval"
+    ],
     "pathIncludes": "wreckedparts",
     "name": "node",
     "zh": "战损残骸部件节点",
     "effect": "指定战损或沉没时生成的残骸模型节点，纯视觉参数。"
+  },
+  {
+    "domains": [
+      "naval"
+    ],
+    "pathIncludes": "wreckedparts/part",
+    "name": "mass",
+    "zh": "残骸部件质量参数 (单位待确认)",
+    "effect": "wreckedParts/part 块内的残骸部件质量，与同块 node/cutDamage/deviation 一样服务于战损残骸表现；不影响舰体吃水、稳性或航行惯性。质量单位未在客户端找到证据。",
+    "enZh": "Wreck debris part mass (unit unconfirmed)",
+    "enEffect": "Wreck debris part mass inside wreckedParts/part, serving the wreck presentation alongside node/cutDamage/deviation; it does not affect hull draft, stability or sailing inertia. Mass unit is unverified on the client."
+  },
+  {
+    "domains": [
+      "naval"
+    ],
+    "pathIncludes": "shipphys/engines",
+    "name": "maxSpeed",
+    "zh": "主机航速上限参数 (单位待确认)",
+    "effect": "ShipPhys/engines 的主机最大航速上限，与 speedToTime 加速表配套；客户端未找到单位换算证据，不要按 m/s 或节推断换算。",
+    "enZh": "Engine top-speed limit (unit unconfirmed)",
+    "enEffect": "Engine top-speed limit in ShipPhys/engines, paired with the speedToTime acceleration table; no client evidence of unit conversion — do not infer m/s or knots."
+  },
+  {
+    "domains": [
+      "naval"
+    ],
+    "pathIncludes": "shipphys/engines",
+    "name": "waterResistanceAtStopK",
+    "zh": "静止工况水阻参数",
+    "effect": "ShipPhys/engines 下的静止水阻力系数；其换算与对航速的具体倍率效果未定位，不与冷却水混淆。",
+    "enZh": "Stationary-condition water-resistance parameter",
+    "enEffect": "Stationary water-resistance coefficient under ShipPhys/engines; its conversion and exact effect on speed are not located, and it is not cooling water."
+  },
+  {
+    "domains": [
+      "naval"
+    ],
+    "pathIncludes": "wreckages",
+    "name": "speed",
+    "zh": "残骸飞散速度参数 (单位待确认)",
+    "effect": "unitFx/event 块内 wreckages 子块的残骸飞散初速区间；不影响舰船航行速度。单位未在客户端找到证据。",
+    "enZh": "Wreck debris ejection speed (unit unconfirmed)",
+    "enEffect": "Wreck debris ejection speed range in the wreckages sub-block of unitFx/event; it does not affect ship sailing speed. Unit is unverified on the client."
   },
   {
     "domains": [
