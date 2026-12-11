@@ -279,7 +279,7 @@ function famPick(map, lang, key) {
 const AIRCRAFT_PASSPORT = {
   wingspan: ['翼展（m）', '机翼左右翼尖之间的距离。', 'Wingspan (m)', 'Distance between the left and right wing tips.'],
   sweptwingangle: ['后掠角（°）', '机翼后掠角。', 'Swept wing angle (°)', 'Sweep angle of the wing.'],
-  wingtaperatio: ['翼尖收比', '机翼根弦长与翼尖弦长之比。', 'Wing taper ratio', 'Ratio of root chord to tip chord of the wing.'],
+  wingtaperratio: ['机翼尖削比', '机翼平面形状的弦长收敛比（taper ratio）；根弦/尖弦方向待确认（引擎内部值）。', 'Wing taper ratio', 'Chord-convergence ratio of the wing planform (taper ratio); root/tip direction unconfirmed (engine value).'],
   length: ['机长（m）', '机身长度。', 'Length (m)', 'Fuselage length.'],
   stabwidth: ['平尾展长（m）', '水平尾翼的展长。', 'Stabilizer span (m)', 'Span of the horizontal stabilizer.'],
   finheight: ['垂尾高度（m）', '垂直尾翼（fin）的高度。', 'Fin height (m)', 'Height of the vertical stabilizer (fin).'],
@@ -292,7 +292,7 @@ const AIRCRAFT_PASSPORT = {
   rudderangles: ['方向舵偏转角范围 [°,°]', '方向舵最大偏转角（p2 两点）。', 'Rudder deflection range [°,°]', 'Maximum rudder deflection (two-point p2).'],
   vnemach: ['最大使用马赫数', '结构不超速马赫数（Vne 的马赫值）。', 'Never-exceed Mach number', 'Structural never-exceed speed expressed as a Mach number.'],
   arcaderudersensmultiplier: ['街机方向舵灵敏度倍率', '街机模式下方向舵灵敏度的倍率。', 'Arcade rudder sensitivity multiplier', 'Rudder sensitivity multiplier in arcade mode.'],
-  arcadelimitwepmultiplier: ['街机武器限制倍率', '街机模式下武器使用限制的倍率。', 'Arcade weapon-limit multiplier', 'Multiplier on weapon restrictions in arcade mode.'],
+  arcadelimitwepmultiplier: ['街机WEP限制倍率', '街机模式下WEP（战争应急功率）的限制倍率；WEP 为功率挡位而非武器。', 'Arcade WEP-limit multiplier', 'Multiplier limiting WEP (war emergency power) in arcade mode; WEP is a power setting, not a weapon.'],
   ruddersens: ['方向舵灵敏度', '方向舵操纵灵敏度系数。', 'Rudder sensitivity', 'Rudder control sensitivity coefficient.'],
   elevatorsens: ['升降舵灵敏度', '升降舵操纵灵敏度系数。', 'Elevator sensitivity', 'Elevator control sensitivity coefficient.'],
   aileronsens: ['副翼灵敏度', '副翼操纵灵敏度系数。', 'Aileron sensitivity', 'Aileron control sensitivity coefficient.'],
@@ -415,8 +415,12 @@ function describeAircraftFamily(p, lang) {
   const lower = name.toLowerCase();
   const isEn = lang === 'en';
 
-  // Resource / BLK references (MetaPartsBlk, overheatBlk, fmFile, damageParts*Blk, ...).
-  if (/(blk|file)$/i.test(name)) {
+  // Resource / BLK references (fmFile, MetaPartsBlk, overheatBlk, damageParts*Blk, plain `blk`, ...).
+  // Restricted to string-typed fields whose name carries Blk/File as a resource word
+  // (so e.g. "profile" does not match); the value, when present, must be path-like.
+  const resName = /[a-z](Blk|File)$/.test(name) || /^blk$/i.test(name);
+  const resValue = p.value === undefined || (typeof p.value === 'string' && (/[/\\]/.test(p.value) || /\.(blk|bin|txt)$/i.test(p.value)));
+  if (resName && p.type === 'string' && resValue) {
     return isEn
       ? { zh: 'Related resource (BLK / file)', effect: 'This field references a BLK or resource file; the value is a resource name or path.' }
       : { zh: '关联资源（BLK／文件）', effect: '该字段引用一个 BLK 或资源文件；值为资源名或路径。' };
@@ -426,11 +430,12 @@ function describeAircraftFamily(p, lang) {
   if (pathStr === '') {
     const r = famPick(AIRCRAFT_PASSPORT, lang, lower);
     if (r) return r;
-    if (/^gearSinkRange/i.test(lower)) {
-      const which = lower === 'geesinkrangec' ? 'C' : (lower === 'gearSinkRangeLR'.toLowerCase() ? 'L/R' : '2C');
+    if (/^gearsinkrange/i.test(lower)) {
+      const which = lower === 'gearsinkrangelr' ? 'L/R' : (lower === 'gearsinkrangec' ? 'C' : (lower === 'gearsinkrange2c' ? '2C' : ''));
+      const suffix = which ? ' ' + which : '';
       return isEn
-        ? { zh: 'Gear sink range ' + which, effect: 'Landing-gear sink (compression stroke) range ' + which + ' (engine value).' }
-        : { zh: '起落架沉程范围 ' + which, effect: '起落架沉程（压缩行程）范围 ' + which + '（引擎内部值）。' };
+        ? { zh: 'Gear sink range' + suffix, effect: 'Landing-gear sink (compression stroke) range' + suffix + ' (engine value, unit unconfirmed).' }
+        : { zh: '起落架沉程范围' + suffix, effect: '起落架沉程（压缩行程）范围' + suffix + '（引擎内部值，单位待确认）。' };
     }
   }
 
@@ -1321,7 +1326,7 @@ function describeParamEn(p, domain) {
       if (lower === 'aviahorizon_roll1') return { zh: 'Attitude indicator roll parameter 1', effect: 'Roll display parameter 1 of the cockpit attitude indicator.' };
     }
     if (lower === 'maxclimbratenom') return { zh: 'Nominal maximum climb rate (engine value)', effect: 'Nominal maximum climb rate in the aircraft passport.' };
-    if (lower === 'arcadelimitwepmultiplier') return { zh: 'Arcade weapon-limit multiplier', effect: 'Multiplier on weapon restrictions in arcade mode.' };
+    if (lower === 'arcadelimitwepmultiplier') return { zh: 'Arcade WEP-limit multiplier', effect: 'Multiplier limiting WEP (war emergency power) in arcade mode; WEP is a power setting, not a weapon.' };
     if (pathLower.includes('gear')) {
       if (lower === 'centergeartype') return { zh: 'Centre gear type', effect: 'Layout type of the centre landing gear.' };
       if (lower === 'frontalspringsheight') return { zh: 'Front gear spring height (engine value)', effect: 'Static height of the front gear spring.' };
@@ -1585,7 +1590,7 @@ function describeParam(p, domain) {
       if (lower === 'aviahorizon_roll1') return { zh: '地平仪滚转指示参数 1', effect: '座舱地平仪的滚转指示参数 1。' };
     }
     if (lower === 'maxclimbratenom') return { zh: '标称最大爬升率（引擎内部值）', effect: '资料卡/飞机护照中的标称最大爬升率。' };
-    if (lower === 'arcadelimitwepmultiplier') return { zh: '街机模式武器限制倍率', effect: '街机模式下武器使用限制的倍率。' };
+    if (lower === 'arcadelimitwepmultiplier') return { zh: '街机模式WEP限制倍率', effect: '街机模式下WEP（战争应急功率）的限制倍率；WEP 为功率挡位而非武器。' };
     if (pathLower.includes('gear')) {
       if (lower === 'centergeartype') return { zh: '中央起落架类型', effect: '中央起落架的布局类型。' };
       if (lower === 'frontalspringsheight') return { zh: '前起落架弹簧高度（引擎内部值）', effect: '前起落架弹簧的静态高度。' };

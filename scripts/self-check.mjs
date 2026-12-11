@@ -725,6 +725,48 @@ check('Semantic fixes keep path context, units and ZH/EN parity', () => {
   assert.ok(appJs.includes('Math.round(v * 1e6) / 1e6'), 'formatBlkVal must round reals');
   assert.ok(html.includes('等 32 个全局文件'), 'global page tooltip must match GLOBAL_BLK_CATALOG');
 });
+check('Structural family regressions: WEP semantics, taper direction, gear-sink suffixes, resource-suffix negatives', () => {
+  const describeEnd = appJs.indexOf('function detectVehicleDomain');
+  const build = (lg) => new Function(i18nJs + '\nlet lang = ' + JSON.stringify(lg) + '\n' + appJs.slice(0, describeEnd) + '\nreturn { describeParam };')();
+  const zh = build('zh');
+  const en = build('en');
+  const q = (env, name, pathStr, domain, type, value) => env.describeParam(Object.assign({ name, pathStr, type: type || 'real' }, value !== undefined ? { value } : {}), domain);
+
+  // WEP = war emergency power (a power setting), not weapon. Data context: engine05_*_WEP
+  // engine templates, FuelConsumptionOnWEP, wepOverspeed, maxSpeedWep/minClimbTimeWep curves.
+  const wepZ = q(zh, 'arcadeLimitWepMultiplier', '', 'aircraft');
+  assert.ok(wepZ.zh.includes('WEP') && wepZ.effect.includes('战争应急功率') && !wepZ.zh.includes('武器'), 'WEP zh: ' + wepZ.zh + ' / ' + wepZ.effect);
+  const wepE = q(en, 'arcadeLimitWepMultiplier', '', 'aircraft');
+  assert.ok(wepE.zh.includes('WEP') && wepE.effect.includes('emergency power') && !wepE.zh.includes('weapon'), 'WEP en: ' + wepE.zh + ' / ' + wepE.effect);
+
+  // Taper: no fabricated root/tip direction (aviation also uses tip/root; the value 4.2
+  // alone does not settle it). Whole-aircraft WingTaperRatio (family passport) and the
+  // per-surface TaperRatio (stock dictionary) must both leave the direction unconfirmed.
+  const wtr = q(zh, 'WingTaperRatio', '', 'aircraft');
+  assert.ok(wtr.effect.includes('待确认') && !wtr.effect.includes('翼根弦长与翼尖弦长之比'), 'WingTaperRatio aircraft must not assert direction: ' + wtr.effect);
+  const wtrH = q(zh, 'WingTaperRatio', '', 'helicopter');
+  assert.ok(wtrH.effect.includes('待确认') && !wtrH.effect.includes('翼根与翼尖弦长比例'), 'WingTaperRatio helicopter must not assert direction: ' + wtrH.effect);
+  const tr = q(zh, 'TaperRatio', 'Aerodynamics/WingPlane', 'aircraft');
+  assert.ok(tr.effect.includes('待确认') && !tr.effect.includes('翼根弦长与翼尖弦长之比'), 'TaperRatio must not assert direction: ' + tr.effect);
+  const wtrE = q(en, 'WingTaperRatio', '', 'aircraft');
+  assert.ok(wtrE.effect.includes('unconfirmed'), 'WingTaperRatio en must stay unconfirmed: ' + wtrE.effect);
+
+  // gearSinkRange suffixes are distinct fields: C (前/尾) and LR (主) carry the stock
+  // dictionary text with unit (m); 2C is absent from the dictionary and falls to the
+  // family rule, whose unit stays unconfirmed.
+  const gC = q(zh, 'gearSinkRangeC', '', 'aircraft');
+  const gLR = q(zh, 'gearSinkRangeLR', '', 'aircraft');
+  const g2C = q(zh, 'gearSinkRange2C', '', 'aircraft');
+  assert.ok(gC.zh.includes('前/尾') && gLR.zh.includes('主起落架') && g2C.zh.includes('2C'), 'gear-sink C/LR/2C must differ: ' + gC.zh + ' / ' + gLR.zh + ' / ' + g2C.zh);
+  assert.ok(g2C.effect.includes('单位待确认'), 'gearSinkRange2C unit must stay unconfirmed: ' + g2C.effect);
+
+  // Resource-suffix rule: only string-typed Blk/File resource words get the generic
+  // resource text; "profile" ends in -file but is not a resource word, so it must not.
+  const pos = q(zh, 'damagePartsToWeaponsMapBlk', '', 'aircraft', 'string', 'gamedata/dm/x.blk');
+  assert.ok(pos.zh.includes('关联资源'), 'resource word must match the rule: ' + pos.zh);
+  const prof = q(zh, 'profile', '', 'aircraft', 'string', 'some/profile');
+  assert.ok(!prof.zh.includes('关联资源'), 'profile must not match the resource rule: ' + prof.zh);
+});
 check('wpcost proven consumers: five fields carry their real units and uses', () => {
   const describeEnd = appJs.indexOf('function detectVehicleDomain');
   const build = (lg) => new Function(i18nJs + '\nlet lang = ' + JSON.stringify(lg) + ';\n' + appJs.slice(0, describeEnd) + '\nreturn { describeParam };')();

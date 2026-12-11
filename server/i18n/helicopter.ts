@@ -72,7 +72,7 @@ export const HELICOPTER_PARAM_META: Readonly<Record<string, ParamMeta>> = {
   ClToCmCoeff: { zh: "升力→俯仰力矩耦合系数", effect: "控制机翼升力变化引起的抬头/低头配平力矩。" },
   Wingspan: { zh: "主机翼总翼展 (m)", effect: "定义机翼左右翼尖总跨度，影响展弦比与滚转惯量。" },
   SweptWingAngle: { zh: "主机翼后掠角 (°)", effect: "定义机翼几何后掠角，影响高速波阻与低速失速特性。" },
-  WingTaperRatio: { zh: "主机翼根梢比/尖削比", effect: "定义翼根与翼尖弦长比例。" },
+  WingTaperRatio: { zh: "主机翼尖削比", effect: "定义主机翼弦长沿展向的收敛比（尖削比）；根/梢方向待确认。" },
   StabWidth: { zh: "水平尾翼展长 (m)", effect: "定义水平尾翼宽度，影响俯仰阻尼与安定性。" },
   FinHeight: { zh: "垂直尾翼高度 (m)", effect: "定义垂直尾翼高度，影响偏航安定性。" },
   WingAngle: { zh: "主机翼安装角 (°)", effect: "定义机翼相对机身纵轴的几何安装迎角。" },

@@ -151,7 +151,7 @@ export const INFANTRY_WEAPON_SAMPLE = {
 };
 const GENERIC_ZH = /^(费用类参数|倍率\/系数类参数|性能类参数|防护\/耐久类参数|概率类参数|角度\/限位类参数|多值列表参数|多维向量\/区间参数|文本配置项|数值参数|布尔开关项)：/;
 const GENERIC_EN = /(boolean toggle|asset path, preset, or identifier|Duration \/ timing parameter|Multiplier \/ scaling coefficient|Performance parameter|Protection \/ durability parameter|Probability \/ weight parameter|Angle \/ arc limit parameter|Multi-value list|vector\/range parameter|numeric parameter)\.?$/;
-const UNCONFIRMED = /(待实机确认|待确认|待实机验证|实机验证|由游戏内核决定|由引擎决定|未见客户端调用点|未公开|engine-side|engine decides|verify in game|not visible in client|unverified|unconfirmed)/i;
+const UNCONFIRMED = /(待实机确认|待确认|待实机验证|实机验证|由游戏内核决定|由引擎决定|引擎内部值|由引擎解释|未见客户端调用点|未公开|engine-side|engine decides|engine value|engine interprets|verify in game|not visible in client|unverified|unconfirmed)/i;
 
 // Data identifiers (template names, resource paths, ids, dynamic keyed blocks) are not user
 // parameters. They are counted separately and kept in the full denominator, never mixed into the

@@ -379,7 +379,7 @@ export const AIR_SHARED_PARAM_META: Readonly<Record<string, ParamMeta>> = {
   RollLim: { zh: "飞控/教官最大允许滚转坡度 (°)", effect: "限制自动瞄准或增稳模式下的最大压坡角度。" },
   PitchLim: { zh: "飞控/教官最大允许俯仰角 (°)", effect: "限制自动瞄准或增稳模式下的最大仰俯角度。" },
   SweptAngle: { zh: "机翼后掠角 (°)", effect: "定义该气动构型下的机翼后掠角度，大后掠角高速阻力更低。" },
-  TaperRatio: { zh: "机翼根梢比/尖削比", effect: "翼根弦长与翼尖弦长之比，影响翼尖失速特性与滚转阻尼。" },
+  TaperRatio: { zh: "机翼尖削比", effect: "机翼弦长沿展向的收敛比（尖削比），影响翼尖失速特性与滚转阻尼；根/梢方向待确认。" },
   VAngle: { zh: "机翼上反角/下反角 (°)", effect: "正值为上反角（增强横滚自稳），负值为下反角（增强滚转敏捷度）。" },
   SpinCdloss: { zh: "尾旋状态阻力损失系数", effect: "影响飞机进入尾旋时的阻力变化。" },
   SpinClloss: { zh: "尾旋状态升力损失系数", effect: "影响飞机进入尾旋时的升力跌落幅度。" },
