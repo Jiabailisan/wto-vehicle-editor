@@ -59,6 +59,8 @@ export interface CommonGroupRule {
   /** 'infantry' restricts a group to the per-unit gun template / bullet BLK of an infantry unit. */
   readonly fileScope?: 'unit' | 'weapon' | 'any' | 'infantry';
   readonly pathIncludes?: readonly string[];
+  /** Block paths a group never claims: a generic name such as `Power` also lives in the fire extinguisher, RWR or IRCM blocks. */
+  readonly pathExcludes?: readonly string[];
   readonly names: readonly string[];
   readonly nameContains?: readonly string[];
 }

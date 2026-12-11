@@ -485,6 +485,16 @@ export const NAVAL_COMMON_GROUPS: readonly CommonGroupRule[] = [
       "rudderArea",
       "rudderDeflection",
       "rudderTime",
+      "maxSpeed",
+      "maxReverseSpeed"
+    ]
+  },
+  {
+    "id": "cn_damage",
+    "titleZh": "损管、进水与火灾",
+    "titleEn": "Damage Control, Flooding & Fire",
+    "fileScope": "unit",
+    "names": [
       "pumpSpeed",
       "repairSpeed",
       "breachRepairSpeed",
@@ -492,7 +502,6 @@ export const NAVAL_COMMON_GROUPS: readonly CommonGroupRule[] = [
       "minCaliberToBreach",
       "maxHeelingAngle",
       "fatalBreachDrownTime",
-      "maxReverseSpeed",
       "fireDamageMult",
       "dstrElevatorDisablesShooting"
     ]

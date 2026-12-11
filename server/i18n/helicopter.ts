@@ -364,9 +364,15 @@ export const HELI_SECTION_RULES: readonly SectionRule[] = [
 export const HELICOPTER_COMMON_GROUPS: readonly CommonGroupRule[] = [
   {
     "id": "ch_power",
-    "titleZh": "发动机推力/功率、最大速度与质量",
-    "titleEn": "Engine Power, Speed & Mass",
+    "titleZh": "发动机推力与功率",
+    "titleEn": "Engine Thrust & Power",
     "fileScope": "unit",
+    "pathExcludes": [
+      "fireextinguisher",
+      "rwr",
+      "ircmprojector",
+      "autopilot"
+    ],
     "names": [
       "Power",
       "PowerMax",
@@ -375,18 +381,34 @@ export const HELICOPTER_COMMON_GROUPS: readonly CommonGroupRule[] = [
       "horsePowers",
       "RPMMax",
       "maxRPM",
+      "Altitude_6",
+      "PitchMax",
+      "BladeNumber"
+    ]
+  },
+  {
+    "id": "ch_speed",
+    "titleZh": "最大速度与过载",
+    "titleEn": "Speed Limits & G-Load",
+    "fileScope": "unit",
+    "names": [
       "VNE",
       "Vne",
       "CritOverload",
       "CritGLoad",
-      "MaxSpeedNearGround",
-      "Altitude_6",
+      "MaxSpeedNearGround"
+    ]
+  },
+  {
+    "id": "ch_mass",
+    "titleZh": "质量、燃油与油耗",
+    "titleEn": "Mass, Fuel & Consumption",
+    "fileScope": "unit",
+    "names": [
       "EmptyMass",
       "MaxFuelMass0",
       "Empty",
       "Fuel",
-      "PitchMax",
-      "BladeNumber",
       "ConsumptionMult",
       "FuelConsumptionOnIdle",
       "FuelConsumptionOnHalfThr",

@@ -709,8 +709,8 @@ export const GROUND_COMMON_GROUPS: readonly CommonGroupRule[] = [
   },
   {
     "id": "cg_ammo",
-    "titleZh": "备弹量、搬待发弹与殉爆开关",
-    "titleEn": "Ammo Count, Ready Rack & Detonation",
+    "titleZh": "备弹量、搬待发弹、殉爆与乘员换位",
+    "titleEn": "Ammo, Ready Rack, Detonation & Crew Swap",
     "fileScope": "unit",
     "names": [
       "bullets",

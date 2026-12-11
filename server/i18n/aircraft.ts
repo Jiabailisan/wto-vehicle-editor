@@ -398,6 +398,12 @@ export const AIRCRAFT_COMMON_GROUPS: readonly CommonGroupRule[] = [
     "titleZh": "发动机推力、功率与极限海拔",
     "titleEn": "Thrust, Power & Altitude",
     "fileScope": "unit",
+    "pathExcludes": [
+      "fireextinguisher",
+      "rwr",
+      "ircmprojector",
+      "autopilot"
+    ],
     "names": [
       "ThrustMax0",
       "Thrust",
@@ -453,18 +459,18 @@ export const AIRCRAFT_COMMON_GROUPS: readonly CommonGroupRule[] = [
       "FlapsDestructionIndSpeedP2",
       "flapsLimByIas",
       "flapsLimByMach",
-      "AirbrakeDestructionIndSpeed",
+      "AirbrakeDestructionIndSpeed"
+    ]
+  },
+  {
+    "id": "ca_mass",
+    "titleZh": "质量、燃油与油耗",
+    "titleEn": "Mass, Fuel & Consumption",
+    "fileScope": "unit",
+    "names": [
       "EmptyMass",
       "MaxFuelMass0",
       "Takeoff",
-      "CdMin",
-      "WingArea",
-      "AileronPowerLoss",
-      "ElevatorPowerLoss",
-      "RudderPowerLoss",
-      "AileronAngles",
-      "ElevatorAngles",
-      "RudderAngles",
       "ConsumptionMult",
       "FuelConsumptionOnIdle",
       "FuelConsumptionOnHalfThr",
@@ -473,6 +479,26 @@ export const AIRCRAFT_COMMON_GROUPS: readonly CommonGroupRule[] = [
     ],
     "nameContains": [
       "_capacity"
+    ]
+  },
+  {
+    "id": "ca_aero",
+    "titleZh": "气动阻力与舵面效率",
+    "titleEn": "Drag & Control Surfaces",
+    "fileScope": "unit",
+    "pathExcludes": [
+      "propeller",
+      "propellor"
+    ],
+    "names": [
+      "CdMin",
+      "WingArea",
+      "AileronPowerLoss",
+      "ElevatorPowerLoss",
+      "RudderPowerLoss",
+      "AileronAngles",
+      "ElevatorAngles",
+      "RudderAngles"
     ]
   },
   {

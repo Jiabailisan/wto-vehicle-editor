@@ -3541,6 +3541,7 @@ function renderCommonPhysView() {
         // For engine temperature group, keep Boiling temps at Temperature root and Load* thresholds (skip Mode*/RadiatorMode*)
         if (grp.id.endsWith('_temp') && (pl.includes('/mode') || pl.includes('/radiatormode'))) return false;
       }
+      if (grp.pathExcludes && grp.pathExcludes.some((sub) => pl.includes(sub))) return false;
       const nl = p.name.toLowerCase();
       const nameHit = exactSet.has(nl) || containsList.some((sub) => nl.includes(sub) && p.type !== 'string');
       if (!nameHit) return false;
