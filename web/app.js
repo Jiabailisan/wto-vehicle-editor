@@ -2350,6 +2350,40 @@ const UI_TEXT = {
     aiIsoOnToast: '已开启 AI 原版副本隔离（已生成 {n} 个原版 AI 副本）：AI 照常满编出战且保持原版性能，重启游戏后生效。',
     aiIsoOffToast: '已关闭 AI 原版副本隔离（已清理原版 AI 副本）：重启游戏后 AI 将直接使用当前改版单位。',
     aiIsoFail: '更新设置失败：',
+    backToVehicles: '← 返回载具参数编辑',
+    globalSearchPh: '搜索全局文件名 / 中文用途（如 explosive、超压、装甲、乘员）...',
+    allCategories: '全部分类',
+    catDamageModel: '💥 毁伤与弹道模型',
+    catWorldPhysics: '⚙ 物理与战场规则',
+    catGlobalEconomy: '💰 经济、乘员与研发',
+    catProjectileTypes: '🎯 弹种全局预设 (179)',
+    openCustomGlobal: '+ 打开自定义路径全局 BLK',
+    customPathPh: '如 gamedata/damage_model/projectile_types/ap.blk',
+    openBtn: '打开',
+    globalEmptyTitle: '🌐 全游全局参数编辑',
+    globalEmptyDesc: '从左侧选择任意全局 BLK 文件（如 explosive.blk、armor_classes.blk、gameparams.blk、crew_skills.blk）。',
+    globalEmptyNote: '⚠ 注意：全局文件作用于全游所有载具、武器与 AI，不参与单车隔离。',
+    globalAppliesBadge: '🌐 全局生效（含 AI）',
+    gSearchPh: '搜索中文含义 / 参数名 / 块路径（如 当量、超压、破片、跳弹、strengthEquivalent）...',
+    allBlocks: '全部数据块',
+    rawModeTitle: '直接以原始 BLK 文本格式编辑当前全局文件，保存时原样保留，不进行任何格式化',
+    rawBannerMsg: '当前全局文件已启用「原始格式编辑」（原样保存不格式化）；下方表格已实时同步预览原始文本内容，并支持在表格中继续叠加微调。',
+    bannerOpenRaw: '进入原始编辑',
+    bannerClearRaw: '清除原始覆盖',
+    rawValidate: '语法检查',
+    rawCopy: '复制全文',
+    rawClear: '清除原始覆盖',
+    rawHint: '直接编辑原始 BLK 文本（Tab 键插入两空格）。保存时将原样写入，不对你的内容进行任何格式化；切回表格视图可实时预览修改项。',
+    rawTextareaPh: '正在读取全局 BLK 原始文本...',
+    addCustomParam: '+ 手动添加自定义全局参数',
+    customGPathPh: '块路径（如 explosiveTypes/tnt）',
+    customGNamePh: '参数名（如 strengthEquivalent）',
+    customGValPh: '数值（勾选多值列表时用逗号分隔）',
+    multiValue: '多值列表',
+    addBtn: '添加',
+    globalFooterHint: '保存后客户端全局补丁已写入，通过启动器重启游戏后生效。',
+    resetGlobalFile: '还原当前全局文件',
+    gSelectFileHint: '请选择全局文件...',
   },
   en: {
     title: 'WT-Offline Vehicle Parameter Editor',
@@ -2388,6 +2422,40 @@ const UI_TEXT = {
     aiIsoOnToast: 'AI Stock Clone ON ({n} stock AI clones generated): AI keeps full lineup diversity with stock performance after restart.',
     aiIsoOffToast: 'AI Stock Clone OFF (clones cleaned up): AI will use your modified units after restart.',
     aiIsoFail: 'Failed to update setting: ',
+    backToVehicles: '← Back to Vehicle Params',
+    globalSearchPh: 'Search global file name / use (e.g. explosive, overpressure, armor, crew)...',
+    allCategories: 'All Categories',
+    catDamageModel: '💥 Damage & Ballistic Model',
+    catWorldPhysics: '⚙ World Physics & Rules',
+    catGlobalEconomy: '💰 Economy, Crew & Research',
+    catProjectileTypes: '🎯 Global Projectile Presets (179)',
+    openCustomGlobal: '+ Open custom-path global BLK',
+    customPathPh: 'e.g. gamedata/damage_model/projectile_types/ap.blk',
+    openBtn: 'Open',
+    globalEmptyTitle: '🌐 Global-Wide Parameter Editing',
+    globalEmptyDesc: 'Select any global BLK file on the left (e.g. explosive.blk, armor_classes.blk, gameparams.blk, crew_skills.blk).',
+    globalEmptyNote: '⚠ Note: global files apply to every vehicle, weapon and AI; they are not isolated per vehicle.',
+    globalAppliesBadge: '🌐 Global (incl. AI)',
+    gSearchPh: 'Search meaning / param name / block path (e.g. strengthEquivalent)...',
+    allBlocks: 'All Blocks',
+    rawModeTitle: 'Edit this global file as raw BLK text, saved verbatim without any formatting',
+    rawBannerMsg: 'Raw editing is on for this global file (saved verbatim, no reformatting); the table below previews the raw text live and still accepts table edits.',
+    bannerOpenRaw: 'Enter Raw Editing',
+    bannerClearRaw: 'Clear Raw Override',
+    rawValidate: 'Check Syntax',
+    rawCopy: 'Copy All',
+    rawClear: 'Clear Raw Override',
+    rawHint: 'Edit the raw BLK text directly (Tab inserts two spaces). It is written verbatim on save without reformatting; switch back to the table view to preview changes live.',
+    rawTextareaPh: 'Reading global BLK raw text...',
+    addCustomParam: '+ Manually add a custom global param',
+    customGPathPh: 'Block path (e.g. explosiveTypes/tnt)',
+    customGNamePh: 'Param name (e.g. strengthEquivalent)',
+    customGValPh: 'Value (comma-separated when multi-value is checked)',
+    multiValue: 'Multi-value list',
+    addBtn: 'Add',
+    globalFooterHint: 'On save the client global patch is written; it takes effect after restarting the game via the launcher.',
+    resetGlobalFile: 'Reset Current Global File',
+    gSelectFileHint: 'Select a global file...',
   },
 };
 
@@ -2503,6 +2571,61 @@ function applyUiLanguage() {
   if (typeof updatePrivateWeaponsBtn === 'function') updatePrivateWeaponsBtn();
   if (typeof updateAiIsolationBtn === 'function') updateAiIsolationBtn();
   if (typeof updateGlobalPageButtonLabel === 'function') updateGlobalPageButtonLabel();
+  // --- Global workspace chrome (i18n) ---
+  const setT = (id, key) => { const el = document.getElementById(id); if (el) el.textContent = t(key); };
+  const setPHK = (id, key) => { const el = document.getElementById(id); if (el) el.placeholder = t(key); };
+  setT('btnBackToVehicles', 'backToVehicles');
+  setPHK('globalFileSearch', 'globalSearchPh');
+  setT('t_globalOnlyMod', 'onlyModBlk');
+  const gCatSel = document.getElementById('globalCatSelect');
+  if (gCatSel && gCatSel.options.length >= 5) {
+    gCatSel.options[0].textContent = t('allCategories');
+    gCatSel.options[1].textContent = t('catDamageModel');
+    gCatSel.options[2].textContent = t('catWorldPhysics');
+    gCatSel.options[3].textContent = t('catGlobalEconomy');
+    gCatSel.options[4].textContent = t('catProjectileTypes');
+  }
+  const gOpenSum = document.querySelector('#globalWorkspace details summary');
+  if (gOpenSum) gOpenSum.textContent = t('openCustomGlobal');
+  setPHK('globalCustomPath', 'customPathPh');
+  setT('btnLoadCustomGlobal', 'openBtn');
+  setT('gAppliesBadge', 'globalAppliesBadge');
+  setT('t_gOnlyMod', 'onlyModBlk');
+  setT('t_gPinMod', 'pinModBlk');
+  setPHK('gSearchInput', 'gSearchPh');
+  const gBlockSel = document.getElementById('gBlockSelect');
+  if (gBlockSel && gBlockSel.options.length >= 1) gBlockSel.options[0].textContent = t('allBlocks');
+  setT('btnGToggleAll', 'toggleAll');
+  const gRawBtnEl = document.getElementById('btnGRawMode');
+  if (gRawBtnEl) gRawBtnEl.title = t('rawModeTitle');
+  const gBannerMsg = document.querySelector('#gRawOverrideBanner span');
+  if (gBannerMsg) gBannerMsg.textContent = t('rawBannerMsg');
+  setT('btnGBannerOpenRaw', 'bannerOpenRaw');
+  setT('btnGBannerClearRaw', 'bannerClearRaw');
+  setT('btnGRawValidate', 'rawValidate');
+  setT('btnGRawCopy', 'rawCopy');
+  setT('btnGRawClear', 'rawClear');
+  const gRawHintEl = document.querySelector('#gRawEditorBox .raw-editor-hint');
+  if (gRawHintEl) gRawHintEl.textContent = t('rawHint');
+  setPHK('gRawTextarea', 'rawTextareaPh');
+  const gAddSum = document.querySelector('#gCustomParamBox summary');
+  if (gAddSum) gAddSum.textContent = t('addCustomParam');
+  setPHK('customGPath', 'customGPathPh');
+  setPHK('customGName', 'customGNamePh');
+  setPHK('customGVal', 'customGValPh');
+  setT('t_multiValue', 'multiValue');
+  setT('btnAddCustomG', 'addBtn');
+  setT('gFooterHint', 'globalFooterHint');
+  setT('btnResetGlobalFile', 'resetGlobalFile');
+  setT('btnSaveGlobalFile', 'saveVeh');
+  setT('gPrevBtn', 'prev');
+  setT('gNextBtn', 'next');
+  if (typeof globalSelectedItem !== 'undefined' && !globalSelectedItem) { const gStat = document.getElementById('gParamStats'); if (gStat) gStat.textContent = t('gSelectFileHint'); }
+  const gEmptyH2 = document.querySelector('#globalEmptyState h2');
+  if (gEmptyH2) gEmptyH2.textContent = t('globalEmptyTitle');
+  const gEmptyPs = document.querySelectorAll('#globalEmptyState p');
+  if (gEmptyPs[0]) gEmptyPs[0].textContent = t('globalEmptyDesc');
+  if (gEmptyPs[1]) gEmptyPs[1].textContent = t('globalEmptyNote');
   if (typeof globalPageOpen !== 'undefined' && globalPageOpen) {
     renderGlobalFileList();
     if (globalSelectedItem) { renderGlobalBlkView(); syncGlobalRawModeUi(); }
@@ -5050,6 +5173,7 @@ document.getElementById('btnLang').addEventListener('click', () => {
       updateGlobalModSummary();
       syncGlobalRawModeUi();
       renderGlobalBlkView();
+      if (globalInspected) renderGlobalSourceBadge(globalInspected);
     }
   }
 });
@@ -6479,6 +6603,13 @@ function renderGlobalBlkView() {
 }
 
 let globalSelectSeq = 0;
+function renderGlobalSourceBadge(res) {
+  const el = document.getElementById('gSourceBadge');
+  if (!el) return;
+  el.textContent = res.ok
+    ? (res.source === 'stock' ? (lang === 'zh' ? '原版备份 stock' : 'Stock') : (lang === 'zh' ? '当前包' : 'Active')) + ' · ' + res.params.length + (lang === 'zh' ? ' 项' : ' params')
+    : (lang === 'zh' ? '读取失败: ' : 'Load failed: ') + (res.error || 'unknown');
+}
 async function selectGlobalFile(item, skipDirtyCheck) {
   if (!skipDirtyCheck && globalDirty && globalSelectedItem && (globalSelectedItem.pack !== item.pack || globalSelectedItem.path !== item.path)) {
     const choice = await openUnsavedGuardModal();
@@ -6523,13 +6654,11 @@ async function selectGlobalFile(item, skipDirtyCheck) {
     }
     globalDraftRawText = (typeof res.rawText === 'string' && res.rawText.length > 0) ? res.rawText : null;
     globalSavedRawText = globalDraftRawText;
+    renderGlobalSourceBadge(res);
     if (res.ok) {
-      document.getElementById('gSourceBadge').textContent = (res.source === 'stock' ? (lang === 'zh' ? '原版备份 stock' : 'Stock') : (lang === 'zh' ? '当前包' : 'Active')) + ' · ' + res.params.length + (lang === 'zh' ? ' 项' : ' params');
       const bSel = document.getElementById('gBlockSelect');
       bSel.innerHTML = '<option value="">' + (lang === 'zh' ? '全部数据块' : 'All Blocks') + ' (' + res.blockPaths.length + ')</option>'
         + res.blockPaths.map((bp) => '<option value="' + esc(bp) + '">' + esc(bp || (lang === 'zh' ? '(root 根级)' : '(root)')) + '</option>').join('');
-    } else {
-      document.getElementById('gSourceBadge').textContent = (lang === 'zh' ? '读取失败: ' : 'Load failed: ') + (res.error || 'unknown');
     }
     if (res.ok && globalDraftRawText) {
       await refreshGlobalRawPreview();

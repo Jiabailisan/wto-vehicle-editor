@@ -283,7 +283,7 @@
             <option value="global_economy">💰 经济、乘员与研发</option>
             <option value="projectile_types">🎯 弹种全局预设 (179)</option>
           </select>
-          <label class="check-label"><input type="checkbox" id="globalFileOnlyMod"> <span>仅看已修改</span></label>
+          <label class="check-label"><input type="checkbox" id="globalFileOnlyMod"> <span id="t_globalOnlyMod">仅看已修改</span></label>
         </div>
         <details style="margin-top:2px">
           <summary style="cursor:pointer;font-size:11px;color:var(--muted)">+ 打开自定义路径全局 BLK</summary>
@@ -318,7 +318,7 @@
             <div class="veh-meta">
               <span class="badge info mono" id="gFilePack">-</span>
               <span class="mono" style="color:var(--muted)" id="gFilePath">-</span>
-              <span class="badge accent">🌐 全局生效（含 AI）</span>
+              <span class="badge accent" id="gAppliesBadge">🌐 全局生效（含 AI）</span>
             </div>
             <div style="font-size:11px;color:var(--muted);margin-top:4px" id="gFileDesc">-</div>
           </div>
@@ -330,8 +330,8 @@
             <div class="blk-row">
               <input id="gSearchInput" type="text" placeholder="搜索中文含义 / 参数名 / 块路径（如 当量、超压、破片、跳弹、strengthEquivalent）...">
               <select id="gBlockSelect" style="max-width:240px"><option value="">全部数据块</option></select>
-              <label class="check-label"><input type="checkbox" id="gOnlyModCheck"> <span>仅看已修改</span></label>
-              <label class="check-label"><input type="checkbox" id="gPinModCheck"> <span>已修改置顶</span></label>
+              <label class="check-label"><input type="checkbox" id="gOnlyModCheck"> <span id="t_gOnlyMod">仅看已修改</span></label>
+              <label class="check-label"><input type="checkbox" id="gPinModCheck"> <span id="t_gPinMod">已修改置顶</span></label>
               <button class="small" id="btnGToggleAll">折叠/展开全部</button>
               <button class="small" id="btnGRawMode" title="直接以原始 BLK 文本格式编辑当前全局文件，保存时原样保留，不进行任何格式化">以原始格式编辑</button>
               <span class="badge info" id="gSourceBadge">-</span>
@@ -388,7 +388,7 @@
                 <option value="int64">int64</option>
               </select>
               <input id="customGVal" type="text" class="mono" placeholder="数值（勾选多值列表时用逗号分隔）">
-              <label class="check-label"><input type="checkbox" id="customGRepeated"> <span>多值列表</span></label>
+              <label class="check-label"><input type="checkbox" id="customGRepeated"> <span id="t_multiValue">多值列表</span></label>
               <button class="small primary" id="btnAddCustomG">添加</button>
             </div>
           </details>
@@ -397,7 +397,7 @@
         <div class="footer-bar">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
             <span class="dirty-pill" id="gDirtyPill">● 有未保存修改</span>
-            <span style="font-size:12px;color:var(--muted)">保存后客户端全局补丁已写入，通过启动器重启游戏后生效。</span>
+            <span id="gFooterHint" style="font-size:12px;color:var(--muted)">保存后客户端全局补丁已写入，通过启动器重启游戏后生效。</span>
           </div>
           <div style="display:flex;gap:8px">
             <button class="danger" id="btnResetGlobalFile">还原当前全局文件</button>
