@@ -676,6 +676,20 @@ check('Semantic fixes keep path context, units and ZH/EN parity', () => {
   assert.ok(!mass.effect.includes('直接决定') && !mass.effect.includes('同时提高穿深与后坐'), 'mass claim must stay cautious: ' + mass.effect);
   assert.ok(q(en, 'mass', '', 'infantry_weapon').effect.includes('verify in game'));
 
+  // Cross-domain / suffix negative regressions.
+  const navalMass = q(zh, 'massRange', 'targetPriority', 'naval');
+  assert.ok(!navalMass.zh.includes('(t)') && !navalMass.effect.includes('吨位(t)'), 'naval massRange must not reuse ground tonne: ' + navalMass.zh);
+  const heliAz = q(zh, 'azimuth', '', 'helicopter');
+  assert.ok(heliAz.zh.includes('RWR'), 'helicopter azimuth must use RWR wording: ' + heliAz.zh);
+  const head1 = q(zh, 'head_temperature1', 'cockpit/devices', 'helicopter');
+  assert.ok(head1.zh.includes('气缸头') && !head1.zh.includes('头部'), 'head_temperature1 must be cylinder-head: ' + head1.zh);
+  const chute = q(zh, 'chuteFlapVarName', 'parachutes', 'aircraft');
+  assert.ok(chute.zh.includes('减速伞') && !/^襟翼/.test(chute.zh), 'chuteFlapVarName must be parachute: ' + chute.zh);
+  const splash = q(zh, 'waterSplashFx', 'Effects', 'naval');
+  assert.ok(splash.zh.includes('水花') && !/^冷却水/.test(splash.zh), 'waterSplashFx must be splash: ' + splash.zh);
+  const skinParam = q(zh, 'param', 'user_skin/set_tex[0]', 'naval');
+  assert.ok(skinParam.zh.includes('换装纹理参数名'), 'set_tex param must resolve outside infantry: ' + skinParam.zh);
+
   // leanDegrees is a real angle: passed to human_phys_calcGunTm as a rotation.
   const lean = q(zh, 'leanDegrees', '', 'infantry_unit');
   assert.ok(lean.zh.includes('°') && lean.effect.includes('human_fpv_cam_lookat'), 'leanDegrees wording: ' + lean.zh + ' / ' + lean.effect);

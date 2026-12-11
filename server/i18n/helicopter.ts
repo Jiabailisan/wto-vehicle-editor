@@ -152,7 +152,7 @@ export const HELICOPTER_PARAM_META: Readonly<Record<string, ParamMeta>> = {
   propellerStrainCoeff: { zh: "旋翼/螺旋桨应变系数（引擎内部值）", effect: "旋翼或螺旋桨受力应变的系数。" },
   AileronCd: { zh: "副翼阻力系数", effect: "副翼产生的附加阻力系数。" },
   hmdScreenBlockRad: { zh: "头显屏幕遮挡半径（引擎内部值）", effect: "头显（HMD）屏幕遮挡区域半径。" },
-  head_temperature1: { zh: "头部温度参数 1（引擎内部值）", effect: "座舱设备/头部温度模型参数 1。" },
+  head_temperature1: { zh: "气缸头温度表量程 1 (°C)", effect: "风冷活塞机气缸头温度表的第二指针/量程 1，与 head_temperature 同表。" },
   helmetDesignatorZone0: { zh: "头盔指示器分区 0 角度范围", effect: "头盔瞄准/指示器在分区 0 的角度范围。" },
   helmetDesignatorZone1: { zh: "头盔指示器分区 1 角度范围", effect: "头盔瞄准/指示器在分区 1 的角度范围。" },
   helmetDesignatorZone2: { zh: "头盔指示器分区 2 角度范围", effect: "头盔瞄准/指示器在分区 2 的角度范围。" },

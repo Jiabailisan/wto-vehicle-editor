@@ -420,7 +420,7 @@ function describeParamEn(p, domain) {
     }
     if (pathLower.includes('bulletsiconparams')) return { zh: 'Ammo icon parameter (key: ' + name + ')', effect: 'Entry of this weapon in the ammo-icon parameter table; the key is the weapon id and the value the icon parameter.' };
   }
-  if (domain === 'infantry_unit' && pathLower.includes('set_tex') && lower === 'param') return { zh: 'Skin texture parameter name', effect: 'Texture parameter replaced by this skin set_tex entry (e.g. camo_skin_tex).' };
+  if (pathLower.includes('set_tex') && lower === 'param') return { zh: 'Skin texture parameter name', effect: 'Texture parameter replaced by this skin set_tex entry (e.g. camo_skin_tex).' };
   const coreEn = ownLookup(EN_CORE_EFFECTS, lower);
   if (coreEn) {
     return { zh: label, effect: coreEn };
@@ -637,7 +637,7 @@ function describeParam(p, domain) {
     }
     if (pathLower.includes('bulletsiconparams')) return { zh: '弹药图标参数（键：' + name + '）', effect: '该武器在弹药图标参数表中的条目；键是武器 ID，值是图标参数。' };
   }
-  if (domain === 'infantry_unit' && pathLower.includes('set_tex') && lower === 'param') return { zh: '换装纹理参数名', effect: '皮肤 set_tex 条目中要替换的纹理参数名（如 camo_skin_tex）。' };
+  if (pathLower.includes('set_tex') && lower === 'param') return { zh: '换装纹理参数名', effect: '皮肤 set_tex 条目中要替换的纹理参数名（如 camo_skin_tex）。' };
   if (domain === 'global') {
     if (pathLower.includes('partweight')) {
       const cls = pathLower.includes('partweightships') ? '海战舰艇' : (pathLower.includes('partweighttanks') ? '陆战载具' : '空战载具');

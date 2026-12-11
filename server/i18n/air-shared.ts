@@ -496,4 +496,11 @@ export const AIR_SHARED_PARAM_META: Readonly<Record<string, ParamMeta>> = {
   targetingPodFov: { zh: "瞄准吊舱视场角（引擎内部值）", effect: "瞄准吊舱的视场角参数。" },
   trimmer_indicator: { zh: "配平指示器参数", effect: "座舱配平指示器的显示参数。" },
   shadowSphereMultiplier: { zh: "阴影球倍率", effect: "座舱/机体阴影包围球的缩放倍率，纯视觉。" },
+  azimuth: { zh: "RWR 接收天线水平朝向（角度单位待确认）", effect: "告警接收器覆盖扇区的中心水平方位；客户端无换算。" },
+  elevation: { zh: "RWR 接收天线俯仰朝向（角度单位待确认）", effect: "告警接收器覆盖扇区的中心俯仰角；客户端无换算。" },
+  elevationWidth: { zh: "RWR 接收扇区俯仰张角（角度单位待确认）", effect: "告警接收器覆盖扇区的垂直张角；客户端无换算。" },
+  lamp: { zh: "RWR 威胁类型指示灯编号", effect: "绑定的座舱告警灯编号。" },
+  priorityLamp: { zh: "RWR 最高威胁指示灯编号", effect: "代表最高优先级威胁的座舱灯编号。" },
+  receiver: { zh: "关联 RWR 接收天线编号", effect: "该告警灯绑定的外部接收天线序号。" },
+  chuteFlapVarName: { zh: "减速伞开伞动画变量名（非襟翼）", effect: "与 chuteAnimVarName/chuteTimeScaleParam 同组，是减速伞展开动画的 FM 变量名，不是襟翼。" },
 };
