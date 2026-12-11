@@ -49,19 +49,23 @@ function blkSegmentName(seg) {
 
 // Data identifiers (template names, resource paths, ids, dynamic keyed blocks) are labelled as
 // such instead of being described as tunable parameters. Coverage counts them separately.
+const ENUM_PARAM_NAMES = new Set([
+  'subclass', 'modclass', 'unitclass', 'unitmovetype', 'spawntype',
+  'atgmvisibilitytype', 'aamguidancetype', 'guidedbombvisibilitytype', 'visibilitytype',
+]);
 const DATA_ID_NAMES = new Set([
-  'ecstemplate', 'subclass', 'unit__classname', 'unit_crew__template', 'inventoryitemecstemplate',
-  'reqmodification', 'prevmodification', 'modclass', 'tutorialmission', 'tutorialmissionweapon',
+  'ecstemplate', 'unit__classname', 'unit_crew__template', 'inventoryitemecstemplate',
+  'reqmodification', 'prevmodification', 'tutorialmission', 'tutorialmissionweapon',
   'image', 'icon', 'customclassico', 'customimage', 'customtooltipimage', 'supportunitclass',
   'supportunittag', 'offscheckrightnode', 'helmetprotectiontemplate', 'bodyprotectiontemplate', 'commonskinpreset',
   'armordefaultlangid', 'armordefaulticon', 'model', 'stat_name', 'selweaponvar', 'commonweaponimage',
-  'weaponupgrade1', 'weaponupgrade2', 'weaponupgrade3', 'country', 'unitclass', 'unitmovetype',
-  'spawntype', 'atgmvisibilitytype', 'aamguidancetype', 'guidedbombvisibilitytype', 'visibilitytype',
+  'weaponupgrade1', 'weaponupgrade2', 'weaponupgrade3', 'country',
   'blk', 'path', 'name',
 ]);
 const DATA_ID_PATH = /(sum_weapons|bannedweaponpreset|dependentweaponpreset|gun_mods__slots|inventory__itemcreatetemplates|human_equipment__weartemplates|weaponpresets?|custom_presets|weaponslot\[\d+\]\/weaponpreset)/i;
 function isDataIdentifierParam(name, pathStr) {
   const n = String(name || '').toLowerCase();
+  if (ENUM_PARAM_NAMES.has(n)) return false;
   if (n === 'weaponmask') return false;
   if (DATA_ID_NAMES.has(n)) return true;
   return DATA_ID_PATH.test(String(pathStr || ''));

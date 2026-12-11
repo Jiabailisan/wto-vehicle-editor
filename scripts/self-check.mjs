@@ -35,6 +35,7 @@ const tuningMod = await import(path.join(rootDir, 'server/panel-tuning.ts'));
 const htmlMod = await import(path.join(rootDir, 'server/panel-html.ts'));
 const inspMod = await import(path.join(rootDir, 'server/blk-inspector.ts'));
 const indexMod = await import(path.join(rootDir, 'server/index.ts'));
+const covMod = await import(path.join(rootDir, 'scripts/i18n-coverage.mjs'));
 
 check('All server TypeScript modules import cleanly', () => {
   assert.equal(typeof indexMod.default, 'object');
@@ -682,6 +683,32 @@ check('Semantic fixes keep path context, units and ZH/EN parity', () => {
   // Display formatting: the stock line rounds float32 noise, and the tooltip counts 32 files.
   assert.ok(appJs.includes('Math.round(v * 1e6) / 1e6'), 'formatBlkVal must round reals');
   assert.ok(html.includes('等 32 个全局文件'), 'global page tooltip must match GLOBAL_BLK_CATALOG');
+});
+check('wpcost proven consumers: five fields carry their real units and uses', () => {
+  const describeEnd = appJs.indexOf('function detectVehicleDomain');
+  const build = (lg) => new Function(i18nJs + '\nlet lang = ' + JSON.stringify(lg) + ';\n' + appJs.slice(0, describeEnd) + '\nreturn { describeParam };')();
+  const zh = build('zh');
+  const en = build('en');
+  const q = (env, name) => env.describeParam({ name, pathStr: '', type: 'real' }, 'wpcost');
+  const wd = q(zh, 'weaponDamage');
+  assert.ok(wd.zh.includes('伤害点数') && wd.effect.includes('不是现实伤害倍率'), 'weaponDamage wording: ' + wd.zh + ' / ' + wd.effect);
+  assert.ok(wd.effect.includes('econweaponutils'), 'weaponDamage must cite the consumer: ' + wd.effect);
+  assert.ok(q(en, 'weaponDamage').zh.includes('damage points'));
+  assert.ok(q(zh, 'mass_per_sec').zh.includes('kg/s') && q(en, 'mass_per_sec').zh.includes('kg/s'));
+  assert.ok(q(zh, 'totalBombRocketMass').zh.includes('kg') && q(en, 'totalBombRocketMass').zh.includes('kg'));
+  assert.ok(q(zh, 'totalGuidedBombMass').zh.includes('kg') && q(en, 'totalGuidedBombMass').zh.includes('kg'));
+  assert.ok(q(zh, 'atgmMaxDistance').zh.includes('m') && q(en, 'atgmMaxDistance').zh.includes('m'));
+  assert.ok(q(zh, 'atgmMaxDistance').effect.includes('ranks_common_shared'), 'atgmMaxDistance must cite the consumer');
+});
+
+check('Editable enums are parameter denominators, not data identifiers', () => {
+  const enums = ['subclass', 'modClass', 'unitClass', 'unitMoveType', 'spawnType', 'atgmVisibilityType', 'aamGuidanceType', 'guidedBombVisibilityType', 'visibilityType'];
+  for (const name of enums) {
+    assert.ok(covMod.ENUM_PARAM_NAMES.has(name.toLowerCase()), name + ' missing from ENUM_PARAM_NAMES');
+    assert.equal(covMod.isDataParam({ name, pathStr: '', type: 'string' }), false, name + ' must stay in the parameter denominator');
+  }
+  assert.equal(covMod.isDataParam({ name: 'ecsTemplate', pathStr: '', type: 'string' }), true, 'resource id must stay data');
+  assert.equal(covMod.isDataParam({ name: 'image', pathStr: '', type: 'string' }), true, 'resource path must stay data');
 });
 check('Infantry weapon domain: own meanings for shared names, path-labelled slots, and ZH/EN key parity', () => {
   const describeEnd = appJs.indexOf('function detectVehicleDomain');
