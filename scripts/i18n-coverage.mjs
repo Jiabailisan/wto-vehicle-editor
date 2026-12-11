@@ -218,6 +218,7 @@ function addParams(acc, params, domain, describe) {
       if (!ps) { ps = { total: 0, exact: 0 }; acc.namesParam.set(nl, ps); }
       ps.total++;
       if (b === 'exact') ps.exact++;
+      if (b === 'unconfirmed') ps.unconfirmed = (ps.unconfirmed || 0) + 1;
     }
   }
 }
@@ -279,6 +280,7 @@ function finish(acc) {
   for (const v of all) fullBuckets[v.bucket]++;
   const nameTotal = acc.namesParam.size;
   const nameExact = [...acc.namesParam.values()].filter((n) => n.exact === n.total).length;
+  const namePurpose = [...acc.namesParam.values()].filter((n) => n.exact + (n.unconfirmed || 0) === n.total).length;
   const pct = (n, t) => t > 0 ? +(n / t * 100).toFixed(2) : 0;
   return {
     files: acc.files,
@@ -301,6 +303,10 @@ function finish(acc) {
     fallback: buckets.fallback,
     unconfirmed: buckets.unconfirmed,
     exactPct: pct(buckets.exact, total),
+    purpose: buckets.exact + buckets.unconfirmed,
+    purposePct: pct(buckets.exact + buckets.unconfirmed, total),
+    namesPurpose: namePurpose,
+    namesPurposePct: pct(namePurpose, nameTotal),
     fallbackPct: pct(buckets.fallback, total),
     unconfirmedPct: pct(buckets.unconfirmed, total),
     fullExactPct: pct(fullBuckets.exact, all.length),
