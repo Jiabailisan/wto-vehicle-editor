@@ -213,6 +213,7 @@ export class VehicleBlkInspector {
   #wpcostRoot: BlkBlock | null | undefined;
   #wpcostByName: Map<string, BlkBlock> | undefined;
   #unittagsNames: Set<string> | null | undefined;
+  #unittagsRoot: BlkBlock | null | undefined;
   #weaponCatalogCache: ReadonlyArray<{ readonly path: string; readonly name: string; readonly category: string }> | undefined;
   #sensorCatalogCache: ReadonlyArray<{ readonly path: string; readonly name: string; readonly category: string }> | undefined;
   readonly #vehicleBlksCache = new Map<string, readonly string[]>();
@@ -323,6 +324,28 @@ export class VehicleBlkInspector {
         this.#unittagsNames = root ? new Set(root.blocks.map((b) => b.name)) : null;
       }
       return this.#unittagsNames ? this.#unittagsNames.has(vehicleId) : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * Numeric value of `<vehicleId>/Shop/<name>` in the stock `config/unittags.blk` (the client's
+   * precomputed info-card statistics). `null` when the unit or the field does not exist there;
+   * `undefined` when `char.vromfs.bin` cannot be read.
+   */
+  getUnittagsShopValue(vehicleId: string, name: string): number | null | undefined {
+    const pack = this.#getPack('char.vromfs.bin');
+    if (!pack) return undefined;
+    try {
+      if (this.#unittagsRoot === undefined) this.#unittagsRoot = this.#readBlkFromPack(pack, 'config/unittags.blk') ?? null;
+      if (!this.#unittagsRoot) return undefined;
+      const unit = this.#unittagsRoot.blocks.find((b) => b.name === vehicleId);
+      const shop = unit?.blocks.find((b) => b.name === 'Shop');
+      const param = shop?.params.find((p) => p.name === name);
+      if (!param) return null;
+      const v = param.value;
+      return (v.type === 'real' || v.type === 'int') && typeof v.value === 'number' && Number.isFinite(v.value) ? v.value : null;
     } catch {
       return undefined;
     }

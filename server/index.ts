@@ -1514,6 +1514,55 @@ function escapeCsvCell(text: string): string {
   return `"${text.replaceAll('"', '""')}"`;
 }
 
+/**
+ * Info-card statistics the client keeps precomputed in `config/unittags.blk` (`<unit>/Shop`) that equal a
+ * unit BLK field exactly. Verified against the full stock catalogue: ship `Shop.maxSpeed` equals
+ * `ShipPhys/engines maxSpeed` (exact for every ship whose catalogue entry is current), and submarine
+ * `Shop.maxDepth` equals the root `maxSubmarineControlDepth`. Every other card statistic is a simulation
+ * output or a hand-set value and is deliberately not derived.
+ */
+export const CARD_SHOP_SYNC_RULES: readonly { readonly path: readonly string[]; readonly name: string; readonly shop: string }[] = [
+  { path: ['shipphys', 'engines'], name: 'maxspeed', shop: 'maxSpeed' },
+  { path: [], name: 'maxsubmarinecontroldepth', shop: 'maxDepth' },
+];
+
+/**
+ * `setParam` ops that make the info card follow the player's edits of the fields in `CARD_SHOP_SYNC_RULES`.
+ * Only fields that already exist in the stock `Shop` block are written; raw-text overrides are not parsed.
+ */
+export function deriveCardShopOps(
+  store: { vehicles: Record<string, { aces: { targetBlk: string; ops: { path: string[]; name: string; value: unknown }[] }[] }> },
+  vehicleIds: readonly string[],
+  validVehicleIds: ReadonlySet<string>,
+  inspector: Pick<VehicleBlkInspector, 'getUnittagsShopValue'> & { resolveUnitBlk(vehId: string): string | undefined },
+): SerializedBlkOp[] {
+  const ops: SerializedBlkOp[] = [];
+  for (const vehId of vehicleIds) {
+    if (validVehicleIds.size > 0 && !validVehicleIds.has(vehId)) continue;
+    const entry = store.vehicles[vehId];
+    if (!entry || entry.aces.length === 0) continue;
+    const unitBlk = inspector.resolveUnitBlk(vehId)?.toLowerCase();
+    if (!unitBlk) continue;
+    for (const rule of CARD_SHOP_SYNC_RULES) {
+      let value: number | undefined;
+      for (const acesEntry of entry.aces) {
+        if (acesEntry.targetBlk.toLowerCase() !== unitBlk) continue;
+        for (const op of acesEntry.ops) {
+          if (op.name.toLowerCase() !== rule.name) continue;
+          if (op.path.map((s) => s.toLowerCase()).join('/') !== rule.path.join('/')) continue;
+          const num = typeof op.value === 'number' ? op.value : Number(op.value);
+          if (Number.isFinite(num)) value = num;
+        }
+      }
+      if (value === undefined) continue;
+      const stock = inspector.getUnittagsShopValue(vehId, rule.shop);
+      if (typeof stock !== 'number') continue;
+      ops.push({ op: 'setParam', path: [vehId, 'Shop'], name: rule.shop, value: { type: 'real', value } });
+    }
+  }
+  return ops;
+}
+
 function resolvePrimaryStockUnitBlk(vehId: string, inspector: VehicleBlkInspector): string | undefined {
   const low = vehId.toLowerCase();
   const candidates = [
@@ -2378,9 +2427,16 @@ export function syncClientBlkPatches(
       newName: toAiCloneId(vehId),
       replaceExisting: true,
     }));
+  // Info-card statistics derived exactly from a unit BLK field follow the player's edit. AI clones are
+  // cloned first, so they copy the stock entry before the player's values are written.
+  const cardShopOps = deriveCardShopOps(store, sortedIds, validVehicleIds, {
+    getUnittagsShopValue: (vehId, name) => (typeof inspector.getUnittagsShopValue === 'function' ? inspector.getUnittagsShopValue(vehId, name) : undefined),
+    resolveUnitBlk: (vehId) => resolvePrimaryStockUnitBlk(vehId, inspector),
+  });
+  const unittagsOps: SerializedBlkOp[] = [...aiUnittagsCloneOps, ...cardShopOps];
   const unittagsPatchPath = join(modDir, 'client', 'packs', 'char.vromfs.bin', 'config', 'unittags.blk.patch.jsonc');
-  if (aiUnittagsCloneOps.length > 0) {
-    plan.writes.set(unittagsPatchPath, `${JSON.stringify({ ops: aiUnittagsCloneOps }, null, 2)}\n`);
+  if (unittagsOps.length > 0) {
+    plan.writes.set(unittagsPatchPath, `${JSON.stringify({ ops: unittagsOps }, null, 2)}\n`);
   } else if (existsSync(unittagsPatchPath)) {
     plan.deletes.add(unittagsPatchPath);
   }
@@ -2490,7 +2546,7 @@ export function syncClientBlkPatches(
   // 4. Global char.vromfs.bin overrides (verbatim .blk and/or .patch.jsonc, strictly preserving wpcost/unittags)
   const charRoot = join(modDir, 'client', 'packs', 'char.vromfs.bin');
   const desiredCharPatches = new Set<string>(['config/wpcost.blk.patch.jsonc']);
-  if (aiUnittagsCloneOps.length > 0) desiredCharPatches.add('config/unittags.blk.patch.jsonc');
+  if (unittagsOps.length > 0) desiredCharPatches.add('config/unittags.blk.patch.jsonc');
   const desiredCharRawBlks = new Set<string>();
   let globalCharFiles = 0;
 

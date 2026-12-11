@@ -252,6 +252,12 @@
   .raw-editor-hint {
     font-size: 11px; color: var(--muted); line-height: 1.45;
   }
+  .card-source-notice {
+    margin: 6px 0 8px; padding: 6px 12px; border-radius: 8px; font-size: 12px;
+    background: rgba(88,166,255,0.08); border: 1px solid rgba(88,166,255,0.30); color: #8cc4ff;
+  }
+  .card-source-notice summary { cursor: pointer; }
+  .card-source-notice-body { margin-top: 6px; color: var(--muted); line-height: 1.55; white-space: pre-line; }
   .raw-blk-textarea {
     width: 100%; min-height: 480px; height: 60vh; resize: vertical;
     background: #0b1017; color: #dbe6f2; border: 1px solid var(--border); border-radius: 6px;

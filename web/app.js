@@ -2383,6 +2383,8 @@ const UI_TEXT = {
     emptyDesc: '选中载具后将自动识别其所属大类（地面载具 / 固定翼 / 直升机 / 水面载具），按专属功能分区列出全部可修改参数，并将高频参数置顶标注。',
     presets: '快捷预设:', pFreeRepair: '0 维修费', pDouble: '2× 收益倍率', pCheap: '1 银狮购车 / 0 研发', pSyncBr: '三模式 BR 同步为历史',
     tabWpcost: '常用经济分房参数修改', tabTuning: '快速调校', tabCommon: '常用载具参数修改', tabAces: '完整载具参数修改', tabWpRaw: '完整经济分房参数修改',
+    cardNoticeTitle: '资料卡数值说明：游戏内资料卡不一定显示修改后的数值，对局中以修改值为准',
+    cardNoticeBody: '· 飞机与直升机的最大速度、爬升率、转弯时间、升限、起飞距离、翼载、推重比，以及坦克与舰船的装甲厚度、舰船排水量，来自客户端预先计算的静态统计（char.vromfs.bin 的 config/unittags.blk），再叠加改装件增量；修改单位数据后，资料卡仍可能显示原版基础值。\n· 坦克的重量、最高速度、炮塔转速、马力与装填时间等由游戏按单位数据计算，可能随修改变化。\n· 舰船最高航速与潜艇最大深度可由单位数据精确换算，修改后会同步改写资料卡；其余预计算值无法精确换算，本模组不会改写，以免显示不准确的数字。\n· 步兵资料卡只显示射速、装填时间、武器重量、口径、初速、弹丸质量、枪口动能与后坐力等少数行；其中后坐力按“弹丸质量 × 初速 ÷ 武器重量”计算，与“单发后坐力”参数无关；散布、伤害倍率、射程等参数没有对应行。\n· 资料卡数值需在启动器重建并应用客户端副本、重新进入游戏后才会更新。',
     copySyncTag: '副本同步', copySyncTip: '改装件（如烟雾弹）携带的武器副本里也有这个参数，修改时会一起写入，装上改装件后改动依然有效。',
     colParam: '参数名称与字段名', colEffect: '修改效果', colValue: '参数值', colAction: '操作',
     revert: '↺ 还原', stock: '原版', stockValPrefix: '原值: ',
@@ -2456,6 +2458,8 @@ const UI_TEXT = {
     emptyDesc: 'Automatically detects vehicle domain (Ground / Aircraft / Helicopter / Naval) and presents curated common parameters plus full BLK trees.',
     presets: 'Presets:', pFreeRepair: '0 Repair', pDouble: '2× Rewards', pCheap: '1 SL / 0 RP', pSyncBr: 'Sync BR to RB',
     tabWpcost: 'Common Economy & BR', tabTuning: 'Quick Tuning', tabCommon: 'Common Vehicle Params', tabAces: 'Full Vehicle BLK', tabWpRaw: 'Full wpcost.blk',
+    cardNoticeTitle: 'About info-card values: the in-game info card may not show edited values; battles use the edited values',
+    cardNoticeBody: '· Aircraft and helicopter top speed, climb rate, turn time, ceiling, take-off run, wing loading and thrust-to-weight, plus tank and ship armour thickness and ship displacement, come from statistics precomputed by the client (config/unittags.blk in char.vromfs.bin) plus modification bonuses; after editing a unit, the card may still show the stock base value.\n· Tank weight, top speed, turret traverse, horsepower and reload time are computed by the game from unit data and may follow your edits.\n· Ship top speed and submarine maximum depth can be derived exactly from unit data and are rewritten on the card when you edit them; other precomputed values cannot be derived exactly and are left unchanged rather than shown inaccurately.\n· The infantry card shows only a few rows: rate of fire, reload times, weapon weight, calibre, muzzle velocity, bullet mass, muzzle energy and recoil. Its recoil is computed as bullet mass × muzzle velocity ÷ weapon weight and is unrelated to the per-shot recoil parameter; spread, damage multipliers and ranges have no row.\n· Card values update only after the launcher rebuilds and applies the client copy and the game is restarted.',
     copySyncTag: 'Synced copies', copySyncTip: 'Modification weapon copies (e.g. smoke grenades) carry this parameter too; edits are written to them as well so they still apply with the modification installed.',
     colParam: 'Parameter & Field', colEffect: 'Effect', colValue: 'Value', colAction: 'Action',
     revert: '↺ Revert', stock: 'Stock', stockValPrefix: 'Stock: ',
@@ -2538,6 +2542,10 @@ function setDirty(flag) {
 
 function applyUiLanguage() {
   document.getElementById('t_title').textContent = t('title');
+  const cardNoticeTitle = document.getElementById('t_cardNoticeTitle');
+  if (cardNoticeTitle) cardNoticeTitle.textContent = t('cardNoticeTitle');
+  const cardNoticeBody = document.getElementById('t_cardNoticeBody');
+  if (cardNoticeBody) cardNoticeBody.textContent = t('cardNoticeBody');
   document.getElementById('btnExport').textContent = t('exportBtn');
   document.getElementById('btnImport').textContent = t('importBtn');
   document.getElementById('btnResetAll').textContent = t('resetAllBtn');
