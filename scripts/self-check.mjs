@@ -767,6 +767,26 @@ check('Structural family regressions: WEP semantics, taper direction, gear-sink 
   const prof = q(zh, 'profile', '', 'aircraft', 'string', 'some/profile');
   assert.ok(!prof.zh.includes('关联资源'), 'profile must not match the resource rule: ' + prof.zh);
 });
+check('Weapon EN module: dictionary EN labels resolve, engine-value entries stay unconfirmed, ZH/EN parity', () => {
+  const describeEnd = appJs.indexOf('function detectVehicleDomain');
+  const envEn = new Function(i18nJs + '\nlet lang = "en";\n' + appJs.slice(0, describeEnd) + '\nreturn { describeParamEn, DOMAIN_PARAM_META_EN };')();
+  const envZh = new Function(i18nJs + '\nlet lang = "zh";\n' + appJs.slice(0, describeEnd) + '\nreturn { describeParam };')();
+  // EN dictionary resolves real labels (not the generic tail or the family fallback).
+  const cEn = envEn.describeParamEn({ name: 'caliber', pathStr: '', type: 'real' }, 'weapon');
+  assert.ok(cEn.zh === 'Calibre (m)' && cEn.effect.includes('0.125'), 'weapon EN caliber: ' + cEn.zh);
+  const sfEn = envEn.describeParamEn({ name: 'gun__shotFreq', pathStr: '', type: 'real' }, 'weapon');
+  assert.ok(sfEn.zh.includes('Rate of fire') && sfEn.zh.includes('rounds/s'), 'weapon EN shotFreq: ' + sfEn.zh);
+  // Engine-value entries are NOT upgraded to exact by an EN copy.
+  const napEn = envEn.describeParamEn({ name: 'nearArmorPower', pathStr: '', type: 'real' }, 'weapon');
+  assert.ok(/engine value|unconfirmed/i.test(napEn.effect), 'weapon EN nearArmorPower must stay unconfirmed: ' + napEn.effect);
+  const nhEn = envEn.describeParamEn({ name: 'nearHitpower', pathStr: '', type: 'real' }, 'weapon');
+  assert.ok(/engine value|unconfirmed/i.test(nhEn.effect), 'weapon EN nearHitpower family must stay unconfirmed: ' + nhEn.effect);
+  // ZH side unchanged.
+  const cZh = envZh.describeParam({ name: 'caliber', pathStr: '', type: 'real' }, 'weapon');
+  assert.ok(cZh.zh.includes('口径') && cZh.zh.includes('(m)'), 'weapon ZH caliber: ' + cZh.zh);
+  // EN dictionary wired into DOMAIN_PARAM_META_EN.weapon.
+  assert.ok(envEn.DOMAIN_PARAM_META_EN.weapon && envEn.DOMAIN_PARAM_META_EN.weapon.caliber, 'weapon EN dictionary not wired');
+});
 check('wpcost proven consumers: five fields carry their real units and uses', () => {
   const describeEnd = appJs.indexOf('function detectVehicleDomain');
   const build = (lg) => new Function(i18nJs + '\nlet lang = ' + JSON.stringify(lg) + ';\n' + appJs.slice(0, describeEnd) + '\nreturn { describeParam };')();
