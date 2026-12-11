@@ -2187,6 +2187,14 @@ function classifyParamSection(p, rules) {
   const topBlock = pathLower ? pathLower.split('/')[0].replace(/\[\d+\]$/, '') : '';
   const byId = (id) => rules.find((r) => r.id === id);
 
+  // Aircraft root-level visual FX exact-name override (e.g. afterburnerExhaustFxType):
+  // must run before Stage 3 nameKeywords, otherwise the "afterburner" keyword routes the
+  // FX type to a_engine. Guarded by the fixed-wing a_visual rule existing and root-level path.
+  const visualRule = byId("a_visual");
+  if (visualRule && Array.isArray(visualRule.exactNames) && visualRule.exactNames.length > 0 && !pathLower) {
+    if (visualRule.exactNames.some((en) => en.toLowerCase() === nameLower)) return visualRule;
+  }
+
   // Stage 1: Exact top-level structural isolation (DM, visual FX, modifications, ammoStowages)
   // prevents cross-pollution (e.g. ammo_turret_dm -> turret, DamageParts/armor_engine -> engine).
   if (topBlock) {

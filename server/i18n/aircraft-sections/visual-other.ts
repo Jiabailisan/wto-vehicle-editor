@@ -23,6 +23,9 @@ export const VISUAL_OTHER_SECTION_RULES: readonly SectionRule[] = [
       "wingvapors"
     ],
     "pathKeywords": [],
+    "exactNames": [
+      "afterburnerExhaustFxType"
+    ],
     "nameKeywords": []
   },
   {
