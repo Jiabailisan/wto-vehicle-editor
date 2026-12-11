@@ -688,8 +688,16 @@ check('Semantic fixes keep path context, units and ZH/EN parity', () => {
   const wrongPath = q(zh, 'rpm1_hour', 'cockpit', 'aircraft');
   assert.ok(!wrongPath.zh.includes('指针'), 'non-devices path must not normalise: ' + wrongPath.zh);
   assert.ok(q(en, 'rpm1_hour', 'cockpit/devices', 'aircraft').zh.includes('gauge (pointer 1'), 'EN instrument label missing');
+  for (const n of ['rpm1_hour','rpm2_hour','rpm3_hour','rpm11_hour','rpm12_hour','rpm13_hour','rpm21_hour']) {
+    const d = q(en, n, 'cockpit/devices', 'aircraft');
+    assert.ok(!/\d+(?:st|nd|rd|th)\b/.test(d.zh) && d.zh.includes('pointer '), 'EN instrument ordinal must be absent for ' + n + ': ' + d.zh);
+    assert.ok(!/\d+(?:st|nd|rd|th)\b/.test(d.effect), 'EN instrument effect ordinal must be absent: ' + d.effect);
+  }
   assert.ok(q(zh, 'beamShape', 'cockpit/multifunctionDisplays/display[0]/page[0]', 'aircraft').zh.includes('MFD 波束形状'));
   assert.ok(q(zh, 'format', 'cockpit/digitalDevices/FUEL', 'helicopter').zh.includes('printf'));
+  assert.ok(q(zh, 'value', 'cockpit/digitalDevices/FUEL', 'helicopter').zh.includes('数据源键'));
+  assert.ok(q(zh, 'netRowCnt', 'cockpit/multifunctionDisplays/display[0]/page[0]', 'aircraft').zh.includes('网格行数'));
+  assert.ok(q(zh, 'targetColor', 'cockpit/multifunctionDisplays/display[0]/page[0]', 'aircraft').zh.includes('目标符号颜色'));
 
   // Cross-domain / suffix negative regressions.
   const navalMass = q(zh, 'massRange', 'targetPriority', 'naval');
