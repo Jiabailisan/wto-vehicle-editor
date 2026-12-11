@@ -650,7 +650,7 @@ check('Semantic fixes keep path context, units and ZH/EN parity', () => {
 
   // Extinguisher speed and fire damage use the units the stock presets imply.
   assert.ok(q(zh, 'engineExtinguishFireSpeed', '', 'global').zh.includes('单位待确认'));
-  assert.ok(q(en, 'engineExtinguishFireSpeed', '', 'global').label.includes('unit unconfirmed'));
+  assert.ok(q(en, 'engineExtinguishFireSpeed', '', 'global').zh.includes('unit unconfirmed'));
   assert.ok(q(zh, 'fireDamagePower', '', 'global').zh.includes('起火伤害'));
   assert.ok(q(en, 'fireDamagePower', '', 'global').zh.includes('Fire damage'));
 
