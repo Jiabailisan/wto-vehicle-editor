@@ -676,6 +676,21 @@ check('Semantic fixes keep path context, units and ZH/EN parity', () => {
   assert.ok(!mass.effect.includes('直接决定') && !mass.effect.includes('同时提高穿深与后坐'), 'mass claim must stay cautious: ' + mass.effect);
   assert.ok(q(en, 'mass', '', 'infantry_weapon').effect.includes('verify in game'));
 
+  // Cockpit gauge suffix: narrow whitelist on aircraft/helicopter cockpit/devices only.
+  const rpm1 = q(zh, 'rpm1_hour', 'cockpit/devices', 'aircraft');
+  assert.ok(rpm1.zh.includes('转速仪表') && rpm1.zh.includes('第 1 指针') && rpm1.zh.includes('hour'), 'rpm1_hour label: ' + rpm1.zh);
+  assert.ok(rpm1.effect.includes('不能据此断言单位换算'), 'rpm1_hour must not convert hour: ' + rpm1.effect);
+  const alt1 = q(zh, 'altitude1_10k', 'cockpit/devices', 'helicopter');
+  assert.ok(alt1.zh.includes('高度仪表') && alt1.zh.includes('10k'), 'altitude1_10k label: ' + alt1.zh);
+  assert.ok(q(zh, 'head_temperature1', 'cockpit/devices', 'helicopter').zh.includes('气缸头温度表量程 1'), 'exact head_temperature1 must win');
+  const groundRpm = q(zh, 'rpm1_hour', 'cockpit/devices', 'ground');
+  assert.ok(!groundRpm.zh.includes('指针'), 'ground rpm1_hour must not normalise: ' + groundRpm.zh);
+  const wrongPath = q(zh, 'rpm1_hour', 'cockpit', 'aircraft');
+  assert.ok(!wrongPath.zh.includes('指针'), 'non-devices path must not normalise: ' + wrongPath.zh);
+  assert.ok(q(en, 'rpm1_hour', 'cockpit/devices', 'aircraft').zh.includes('gauge (pointer 1'), 'EN instrument label missing');
+  assert.ok(q(zh, 'beamShape', 'cockpit/multifunctionDisplays/display[0]/page[0]', 'aircraft').zh.includes('MFD 波束形状'));
+  assert.ok(q(zh, 'format', 'cockpit/digitalDevices/FUEL', 'helicopter').zh.includes('printf'));
+
   // Cross-domain / suffix negative regressions.
   const navalMass = q(zh, 'massRange', 'targetPriority', 'naval');
   assert.ok(!navalMass.zh.includes('(t)') && !navalMass.effect.includes('吨位(t)'), 'naval massRange must not reuse ground tonne: ' + navalMass.zh);

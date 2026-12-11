@@ -63,6 +63,31 @@ const DATA_ID_NAMES = new Set([
   'blk', 'path', 'name',
 ]);
 const DATA_ID_PATH = /(sum_weapons|bannedweaponpreset|dependentweaponpreset|gun_mods__slots|inventory__itemcreatetemplates|human_equipment__weartemplates|weaponpresets?|custom_presets|weaponslot\[\d+\]\/weaponpreset)/i;
+// Cockpit gauge fields repeat as <base><index>[_hour|_min|_10k]. Only these known bases are
+// normalised, and only under cockpit/devices for aircraft/helicopter; the suffix is kept visible
+// and is never turned into a unit conversion without evidence.
+const INSTRUMENT_BASE_ZH = {
+  rpm: '转速', altitude: '高度', head_temperature: '气缸头温度', fuel_consume: '燃料消耗',
+  throttle: '油门', manifold_pressure: '进气压力', oil_temperature: '机油温度',
+  water_temperature: '水温', oil_pressure: '机油压力', fuel_pressure: '燃油压力', fuel: '燃油量',
+  ammo_counter: '弹药计数', clock_hour: '时钟小时', clock_min: '时钟分钟', clock_sec: '时钟秒',
+  aoa_indexer: '迎角指示器',
+};
+const INSTRUMENT_BASE_EN = {
+  rpm: 'RPM', altitude: 'altitude', head_temperature: 'cylinder-head temperature',
+  fuel_consume: 'fuel consumption', throttle: 'throttle', manifold_pressure: 'manifold pressure',
+  oil_temperature: 'oil temperature', water_temperature: 'water temperature',
+  oil_pressure: 'oil pressure', fuel_pressure: 'fuel pressure', fuel: 'fuel quantity',
+  ammo_counter: 'ammo counter', clock_hour: 'clock hour', clock_min: 'clock minute',
+  clock_sec: 'clock second', aoa_indexer: 'AoA indexer',
+};
+function matchInstrumentSuffix(name) {
+  const m = /^([a-z_]+?)([0-9]+)(?:_(hour|min|10k))?$/i.exec(String(name || ''));
+  if (!m) return null;
+  const base = m[1].toLowerCase();
+  if (!INSTRUMENT_BASE_ZH[base]) return null;
+  return { base, index: m[2], suffix: m[3] ? m[3].toLowerCase() : '' };
+}
 function isDataIdentifierParam(name, pathStr) {
   const n = String(name || '').toLowerCase();
   if (ENUM_PARAM_NAMES.has(n)) return false;
@@ -277,6 +302,13 @@ function describeParamEn(p, domain) {
 
   if (isDataIdentifierParam(name, pathStr)) {
     return { zh: 'Data identifier (not a user parameter)', effect: 'Template name, resource path, id or dynamic key; it is not a tunable number and must be a valid identifier the engine accepts.' };
+  }
+  if ((domain === 'aircraft' || domain === 'helicopter') && pathLower.includes('cockpit/devices')) {
+    const ins = matchInstrumentSuffix(name);
+    if (ins) {
+      const suffixEn = ins.suffix ? ', suffix ' + ins.suffix : '';
+      return { zh: INSTRUMENT_BASE_EN[ins.base] + ' gauge (pointer ' + ins.index + suffixEn + ')', effect: 'Scale [min, max] of this gauge pointer; the number is the ' + ins.index + 'th pointer/scale on the same gauge' + (ins.suffix ? ', and "' + ins.suffix + '" is only the stock naming suffix' : '') + ', not a proven unit conversion.' };
+    }
   }
   // Path-scoped parameter families whose bare names repeat across blocks (English side).
   if (domain === 'ground') {
@@ -528,6 +560,13 @@ function describeParam(p, domain) {
   // Data identifiers are named as data, not described as tunable numbers.
   if (isDataIdentifierParam(name, pathStr)) {
     return { zh: '数据标识（非用户参数）', effect: '该字段是模板名、资源路径、ID 或动态键，不是可调数值；修改需填有效标识，并由游戏内核校验。' };
+  }
+  if ((domain === 'aircraft' || domain === 'helicopter') && pathLower.includes('cockpit/devices')) {
+    const ins = matchInstrumentSuffix(name);
+    if (ins) {
+      const suffixZh = ins.suffix ? '，后缀 ' + ins.suffix : '';
+      return { zh: INSTRUMENT_BASE_ZH[ins.base] + '仪表（第 ' + ins.index + ' 指针' + suffixZh + '）', effect: '该仪表指针的 [最小, 最大] 刻度值；数字表示同一仪表的第 ' + ins.index + ' 组指针/刻度' + (ins.suffix ? '，后缀 ' + ins.suffix + ' 仅为原版命名' : '') + '，不能据此断言单位换算。' };
+    }
   }
   // Path-scoped parameter families whose bare names repeat across blocks.
   if (domain === 'ground') {

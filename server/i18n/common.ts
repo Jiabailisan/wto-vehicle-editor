@@ -320,6 +320,13 @@ export const PARAM_META_EXACT: Readonly<Record<string, ParamMeta>> = {
 
 /** Shared L1 context-sensitive rules (combined with per-domain context rules in index.ts). */
 export const SHARED_CONTEXT_RULES: readonly ContextParamRule[] = [
+  { "domains": ["aircraft","helicopter"], "pathIncludes": "multifunctiondisplays", "name": "beamShape", "zh": "MFD 波束形状", "effect": "雷达/RWR 页面波束符号形状（如 caret），纯界面渲染。", "enZh": "MFD beam shape", "enEffect": "Beam symbol shape on the radar/RWR page (e.g. caret); UI rendering only." },
+  { "domains": ["aircraft","helicopter"], "pathIncludes": "multifunctiondisplays", "name": "targetForm", "zh": "MFD 目标符号形状", "effect": "雷达页面目标符号形状（square/triangle），纯界面渲染。", "enZh": "MFD target symbol shape", "enEffect": "Target symbol shape on the radar page (square/triangle); UI rendering only." },
+  { "domains": ["aircraft","helicopter"], "pathIncludes": "multifunctiondisplays", "name": "fontScale", "zh": "MFD 字体缩放", "effect": "该页面文字的显示缩放倍率，纯界面。", "enZh": "MFD font scale", "enEffect": "Display scale of the page text; UI only." },
+  { "domains": ["aircraft","helicopter"], "pathIncludes": "multifunctiondisplays", "name": "bloomForce", "zh": "MFD 泛光强度", "effect": "该页面符号/文字的泛光强度，纯界面。", "enZh": "MFD bloom strength", "enEffect": "Bloom strength of the page symbols/text; UI only." },
+  { "domains": ["aircraft","helicopter"], "pathIncludes": "digitaldevices", "name": "format", "zh": "数字仪表 printf 格式", "effect": "数字仪表数值的 printf 格式串（如 %d），GUI 直接读取。", "enZh": "Digital gauge printf format", "enEffect": "printf format string for the digital gauge value (e.g. %d), read directly by the GUI." },
+  { "domains": ["aircraft","helicopter"], "pathIncludes": "digitaldevices", "name": "padding", "zh": "数字仪表内边距", "effect": "数字仪表文字的内边距（像素），纯界面。", "enZh": "Digital gauge padding", "enEffect": "Text padding of the digital gauge in pixels; UI only." },
+  { "domains": ["aircraft","helicopter"], "pathIncludes": "digitaldevices", "name": "multiplier", "zh": "数字仪表显示倍率", "effect": "数字仪表显示值相对原始值的倍率，GUI 直接读取。", "enZh": "Digital gauge display multiplier", "enEffect": "Multiplier applied to the raw value for display, read directly by the GUI." },
   {
     "domains": [
       "aircraft",
