@@ -70,7 +70,7 @@ assert.ok(/C/.test(gc.zh) && !/视觉行程/.test(gc.zh + gc.effect) && !/\(m\)/
 const gl = describe('zh', 'gearSinkRangeLR', '', 'helicopter');
 assert.ok(/L\/R/.test(gl.zh) && !/视觉行程/.test(gl.zh + gl.effect) && !/\(m\)/.test(gl.zh), 'gearSinkRangeLR zh: ' + s(gl));
 const gce = describe('en', 'gearSinkRangeC', '', 'helicopter');
-assert.ok(/unit unconfirmed|engine value/i.test(gce.effect), 'gearSinkRangeC EN stays unit-unconfirmed: ' + s(gce));
+assert.ok(/unit.*(?:unconfirmed|unverified)|engine value/i.test(gce.effect), 'gearSinkRangeC EN stays unit-unconfirmed: ' + s(gce));
 
 // --- negative: rwr/fireextinguisher power contexts are not hijacked by the engine entry
 const rwrZh = describe('zh', 'power', 'rwr/threat1', 'helicopter');
@@ -83,8 +83,18 @@ assert.ok(/灭火/.test(feZh.zh), 'fireextinguisher power zh context intact: ' +
 // --- negative: non-target domains unchanged (sensor radar power, ground damage power)
 const sens = describe('en', 'power', 'transiver', 'sensor');
 assert.ok(/Radar transmitter power \(W\)/i.test(sens.effect), 'sensor power EN unchanged: ' + s(sens));
-const wpc = describe('zh', 'power', 'wpcost', 'wpcost');
-assert.ok(/WPCOST_PARAM_META|wpcost/.test('') || typeof wpc.zh === 'string', 'wpcost power resolves: ' + s(wpc));
-assert.ok(!/涡轴/.test(wpc.zh), 'wpcost power zh must not inherit heli wording: ' + s(wpc));
+// Both aviation domains must agree on confidence: an unknown unit cannot still be
+// asserted by the other language or in the label while only the effect disclaims it.
+for (const domain of ['aircraft', 'helicopter']) {
+  for (const lang of ['zh', 'en']) {
+    for (const name of ['power', 'TurbineTimeConstant', 'gearSinkRangeC', 'gearSinkRangeLR']) {
+      const r = describe(lang, name, name === 'power' ? 'engine0/main' : '', domain);
+      const text = r.zh + ' ' + r.effect;
+      assert.match(text, lang === 'zh' ? /单位待确认/ : /unit.*(?:unconfirmed|unverified)|unverified.*unit/i);
+      assert.ok(!/\((?:hp|s|m)\)/i.test(r.zh), domain + '/' + lang + '/' + name + ' label asserts an unproven unit: ' + s(r));
+      if (name === 'TurbineTimeConstant') assert.ok(!/smaller.*faster|数值越大.*越慢/i.test(text), 'Do not reassert an unaudited response law: ' + s(r));
+    }
+  }
+}
 
 console.log('heli-context-check: all assertions passed');
