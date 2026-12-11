@@ -154,7 +154,7 @@ const GENERIC_ZH = /^(费用类参数|倍率\/系数类参数|性能类参数|�
 // describeGlobalFamily). They carry a path suffix ("... under <block>") or a name-keyword guess, so
 // the anchored patterns above missed them and counted them as dedicated text. Tightening this only
 // moves rows from "dedicated" to "fallback"; it never changes the sample or the denominators.
-const GENERIC_ZH_MORE = /^(布尔开关|时间类参数|维修\/损管类参数)：|^绑定 3D 模型或内构毁伤节点名，通常保持默认|^引用游戏内置预设、路径或类型标识|^按字段名推断为/;
+const GENERIC_ZH_MORE = /^(布尔开关|时间类参数|维修\/损管类参数)：|^绑定 3D 模型或内构毁伤节点名，通常保持默认|^引用游戏内置预设、路径或类型标识|^按字段名推断为|^全局配置块字段（/;
 const GENERIC_EN_MORE = /^(3D model or damage-model node binding|Duration \/ timing parameter|Economy cost parameter|Field repair \/ damage-control parameter|Multiplier \/ scaling coefficient|Performance parameter|Protection \/ durability parameter|Probability \/ weight parameter|Angle \/ arc limit parameter|Multi-value list|Global config block field named by)\b|(boolean toggle|asset path, preset, or identifier|vector\/range parameter|numeric parameter)( under [^;]*?)?( \(true = enabled, false = disabled\))?\.?$/;
 const GENERIC_EN = /(boolean toggle|asset path, preset, or identifier|Duration \/ timing parameter|Multiplier \/ scaling coefficient|Performance parameter|Protection \/ durability parameter|Probability \/ weight parameter|Angle \/ arc limit parameter|Multi-value list|vector\/range parameter|numeric parameter)\.?$/;
 const UNCONFIRMED = /(待实机确认|待确认|待实机验证|实机验证|由游戏内核决定|由引擎决定|引擎内部值|由引擎解释|未见客户端调用点|未公开|engine-side|engine decides|engine value|engine interprets|verify in game|not visible in client|unverified|unconfirmed)/i;

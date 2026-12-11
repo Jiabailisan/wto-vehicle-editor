@@ -9,6 +9,7 @@ import { EN_OVERRIDES_SENSOR } from "./en-overrides/sensor.ts";
 import { EN_OVERRIDES_GLOBAL } from "./en-overrides/global.ts";
 import { EN_OVERRIDES_GLOBAL_A } from "./en-overrides/global-a.ts";
 import { EN_OVERRIDES_GLOBAL_B } from "./en-overrides/global-b.ts";
+import { EN_OVERRIDES_GLOBAL_C } from "./en-overrides/global-c.ts";
 
 /**
  * English overrides for the vehicle/sensor/global fields whose Chinese entry was reworded for
@@ -23,5 +24,5 @@ export const EN_PARAM_META_OVERRIDES: Readonly<Partial<Record<ParamDomain, Reado
   helicopter: EN_OVERRIDES_HELICOPTER,
   naval: EN_OVERRIDES_NAVAL,
   sensor: EN_OVERRIDES_SENSOR,
-  global: { ...EN_OVERRIDES_GLOBAL_A, ...EN_OVERRIDES_GLOBAL_B, ...EN_OVERRIDES_GLOBAL },
+  global: { ...EN_OVERRIDES_GLOBAL_A, ...EN_OVERRIDES_GLOBAL_B, ...EN_OVERRIDES_GLOBAL_C, ...EN_OVERRIDES_GLOBAL },
 };
