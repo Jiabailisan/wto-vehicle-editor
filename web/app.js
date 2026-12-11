@@ -1275,12 +1275,12 @@ const UI_TEXT = {
     onlyModBlk: '仅看已修改', pinModBlk: '已修改置顶', allSections: '全部分区', swapWep: '🔄 换武器', swapSensor: '📡 换传感器', addSensorBtn: '+ 加装新传感器', addCmSysBtn: '+ 添加干扰物对抗系统',
     syncSkipped: '补丁同步已跳过：无法读取原版数据包，客户端补丁保持上次结果',
     modDegraded: '模组功能降级：启动钩子执行失败，补丁保持上次结果',
-    igIsolationOn: '已启用单位私有化：保存后本单位的枪械与弹药改动只写入该单位专属副本，其他单位与 AI 步兵继续使用原版数值。',
-    igIsolationOff: '私有武器克隆已关闭：伤害与初速（弹药文件）无法按单位隔离，只有枪械本体参数能保存为单位私有。',
-    igGlobalHint: '全局模板页仍保留全部步兵模板的编辑入口，那边的改动对所有单位与 AI 生效；这三个页签只改本单位，改动写入该单位专属副本。',
-    igAiNote: '本单位改动不会外溢到 AI：AI 步兵始终使用原版枪械与弹药，改动只对玩家操控的这个单位生效。',
-    igChainLine: '当前单位的主武器与弹种（详细模板链见悬停提示）：',
-    igUnsupported: '该单位不是可隔离的步兵单位（缺少 squad_spawner+<unit>_unit 模板链），无法按单位编辑枪械。',
+    igIsolationOn: '本单位私有：枪械与弹药改动只写入该单位的专属副本，其他单位与 AI 步兵仍用原版数值。',
+    igIsolationOff: '本单位私有（弹药隔离已关闭）：只有枪械本体参数按单位保存。',
+    igUnsupported: '该单位缺少 squad_spawner+<unit>_unit 模板链，无法按单位编辑枪械。',
+    igPrivateSuffix: '（本单位私有）',
+    igPrivateBadge: '本单位私有',
+    igPrivateTip: '保存时写入该单位专属的枪械模板与弹药副本：其他单位与 AI 步兵继续使用原版数值',
     aiIsoOn: 'AI 原版隔离: 开',
     aiIsoOff: 'AI 原版隔离: 关',
     aiIsoTitle: '开启后自动为改过性能的载具与步兵克隆原版 AI 副本（__wto_ai）：AI 照常满编出战且始终保持原版性能，不减少可用单位；副本沿用原单位的多语言名称，与原单位同名（重启游戏生效）',
@@ -1313,12 +1313,12 @@ const UI_TEXT = {
     onlyModBlk: 'Modified Only', pinModBlk: 'Pin Modified', allSections: 'All Sections', swapWep: '🔄 Swap', swapSensor: '📡 Swap Sensor', addSensorBtn: '+ Add Sensor', addCmSysBtn: '+ Add Countermeasure System',
     syncSkipped: 'Patch sync skipped: stock pack unreadable, client patches keep the last result',
     modDegraded: 'Mod degraded: a startup hook failed, patches keep the last result',
-    igIsolationOn: 'Per-unit isolation is ON: your gun and bullet edits are saved into a private copy that only this unit reads, while every other unit and AI infantry keep the stock values.',
-    igIsolationOff: 'Private weapon cloning is OFF: damage and muzzle velocity cannot be isolated per unit; only the gun body parameters are saved per unit.',
-    igGlobalHint: 'The global template page still exposes every infantry template, and edits there affect all units and AI. These tabs only touch this unit, through a private copy of its gun and ammo.',
-    igAiNote: 'Your edits never leak into AI infantry: AI units keep the stock gun and bullet, so the change applies only to the unit you play.',
-    igChainLine: 'Primary weapon and ammunition of this unit (hover for the internal template chain):',
-    igUnsupported: 'This unit has no isolatable infantry template chain (squad_spawner+<unit>_unit), so its gun cannot be edited per unit.',
+    igIsolationOn: 'Unit-private: gun and ammo edits go into a copy only this unit reads; other units and AI infantry keep the stock values.',
+    igIsolationOff: 'Unit-private (ammo isolation off): only the gun body parameters are saved per unit.',
+    igUnsupported: 'This unit has no squad_spawner+<unit>_unit template chain, so its gun cannot be edited per unit.',
+    igPrivateSuffix: ' (unit-private)',
+    igPrivateBadge: 'Unit-private',
+    igPrivateTip: 'Saved into a gun template and bullet copy private to this unit: other units and AI infantry keep the stock values',
     aiIsoOn: 'AI Stock Clone: ON',
     aiIsoOff: 'AI Stock Clone: OFF',
     aiIsoTitle: 'When ON, clones untouched stock __wto_ai units for modified vehicles and infantry so AI keeps full lineup diversity with stock performance; each clone keeps its original unit name in every language (takes effect on restart)',
@@ -1966,8 +1966,10 @@ async function selectVehicle(id, skipDirtyCheck) {
   // (the field set the per-unit isolation actually writes) is what a player expects to see.
   const isInfantry = isInfantryUnitClass(currentDetail.unitClass);
   if (isInfantry) await loadInfantryGun();
+  // A vehicle opens on its own unit BLK (gamedata/units/tankmodels/<id>.blk), so a soldier opens on
+  // gamedata/units/humans/<id>.blk; the gun template and the ammo file follow in the same dropdown.
   acesCurrentBlkPath = (isInfantry && infantryGunReady())
-    ? INF_GUN_SRC
+    ? infantryUnitBlkPath()
     : ((currentDetail.availableAcesBlks && currentDetail.availableAcesBlks[0]) || currentDetail.defaultAcesTarget || '');
 
   renderEditor();
@@ -2036,21 +2038,7 @@ function renderEditor() {
   document.getElementById('vehTags').innerHTML = tags.join('');
 
   const sel = document.getElementById('acesFileSelect');
-  const seenFiles = new Set();
-  const files = [];
-  // Per-unit infantry gun/bullet come first: for a soldier they are the files with the real numbers.
-  const infSources = infantrySourceList();
-  for (const src of infSources) {
-    files.push(src.key);
-    seenFiles.add(src.key.toLowerCase());
-  }
-  for (const f of [...(v.availableAcesBlks || []), ...draftAcesByFile.keys()]) {
-    const low = String(f).toLowerCase();
-    if (!low || seenFiles.has(low)) continue;
-    seenFiles.add(low);
-    files.push(f);
-  }
-  if (files.length === 0 && v.defaultAcesTarget) files.push(v.defaultAcesTarget);
+  const files = acesTargetBlkFiles();
   const labels = infantrySourceLabels();
   sel.innerHTML = files.map((f) => {
     const label = isInfantrySourceKey(f) ? (labels[f] || f) : f;
@@ -2062,6 +2050,37 @@ function renderEditor() {
   renderWpcostFields();
   syncInfantryHints();
   updateModSummaryBadges();
+}
+
+/**
+ * The entries of the "target BLK" dropdown, in order. Vehicles list their unit BLK first and then the
+ * weapon files; a soldier follows the same shape: its own unit BLK, then the unit-private gun template
+ * and ammo file, then everything else the unit references.
+ */
+function acesTargetBlkFiles() {
+  const v = currentDetail || {};
+  const seen = new Set();
+  const files = [];
+  const infSources = infantrySourceList();
+  if (infSources.length > 0) {
+    const unitBlk = infantryUnitBlkPath();
+    if (unitBlk) {
+      files.push(unitBlk);
+      seen.add(unitBlk.toLowerCase());
+    }
+  }
+  for (const src of infSources) {
+    files.push(src.key);
+    seen.add(src.key.toLowerCase());
+  }
+  for (const f of [...(v.availableAcesBlks || []), ...draftAcesByFile.keys()]) {
+    const low = String(f).toLowerCase();
+    if (!low || seen.has(low)) continue;
+    seen.add(low);
+    files.push(f);
+  }
+  if (files.length === 0 && v.defaultAcesTarget) files.push(v.defaultAcesTarget);
+  return files;
 }
 
 function renderWpcostFields() {
@@ -2352,10 +2371,8 @@ function renderCommonPhysView() {
       }
 
       const privateBadge = (privateWeaponsEnabled
-        ? '<span class="badge ok" style="font-size:10px;padding:1px 5px" title="' + (lang === 'zh'
-          ? '保存时写入该单位专属的枪械模板与弹药副本：其他单位与 AI 步兵继续使用原版数值'
-          : 'Saved into a gun template and bullet copy private to this unit: other units and AI infantry keep the stock values')
-          + '">' + (lang === 'zh' ? '单位私有' : 'Unit-private') + '</span>'
+        ? '<span class="badge ok" style="font-size:10px;padding:1px 5px" title="' + esc(t('igPrivateTip')) + '">'
+          + esc(t('igPrivateBadge')) + '</span>'
         : '<span class="shared-tag" title="' + esc(t('sharedTip')) + '">' + esc(t('sharedTag')) + '</span>');
       const sharedBadge = (isWeaponFile || isInfantryWeapon)
         ? privateBadge
@@ -3212,7 +3229,7 @@ function renderInfantryAcesSource(key) {
   acesInspected = { ...src.inspected, blkPath: key };
   acesPage = 0;
   acesRawPreviewInspected = null;
-  document.getElementById('acesSourceBadge').textContent = src.label + ' · ' + src.params.length + (lang === 'zh' ? ' 项' : ' params');
+  document.getElementById('acesSourceBadge').textContent = t('igPrivateBadge') + ' · ' + src.params.length + (lang === 'zh' ? ' 项' : ' params');
   const bSel = document.getElementById('acesBlockSelect');
   const blocks = (src.inspected.blockPaths || []).filter(Boolean);
   bSel.innerHTML = '<option value="">' + (lang === 'zh' ? '全部数据块' : 'All Blocks') + ' (' + blocks.length + ')</option>'
@@ -3225,7 +3242,13 @@ function renderInfantryAcesSource(key) {
 function renderAcesBlkView() {
   const infSrc = infantrySourceFor(acesCurrentBlkPath);
   const ovMap = infSrc ? infSrc.ov : (acesCurrentBlkPath ? getOrCreateAcesFileMap(acesCurrentBlkPath) : new Map());
-  const domain = infSrc ? infSrc.domain : (currentDetail ? detectVehicleDomain(currentDetail.unitClass, acesCurrentBlkPath) : 'ground');
+  // A soldier's own unit BLK is not a ground vehicle: its fields are stance/state nodes, hit zones,
+  // weapon slots and the ECS template link, so it gets its own section wording instead of
+  // transmission/armour sections (which would label a soldier's block "main gun & secondary").
+  const blkLow = String(acesCurrentBlkPath || '').toLowerCase();
+  const domain = infSrc ? infSrc.domain
+    : (blkLow.startsWith('gamedata/units/humans/') ? 'infantry_unit'
+      : (currentDetail ? detectVehicleDomain(currentDetail.unitClass, acesCurrentBlkPath) : 'ground'));
   const rules = DOMAIN_SECTION_RULES[domain] || DOMAIN_SECTION_RULES.ground;
   // A section id from another domain would filter everything out; drop it when the source changes.
   if (acesSectionFilter && !rules.some((r) => r.id === acesSectionFilter)) acesSectionFilter = '';
@@ -3345,14 +3368,31 @@ async function loadInfantryGun() {
   seedInfGunDrafts();
 }
 
-/** Human label for a virtual source, e.g. "步兵枪械 · sig_xm5_gun / 步兵弹药 · 6.8x51_m1186_ep". */
+/**
+ * The unit BLK a soldier is defined by: the first entry of the target-BLK dropdown, exactly like a
+ * tank's model BLK is for a vehicle. Resolved from the live chain so the name can never drift.
+ */
+function infantryUnitBlkPath() {
+  const res = (infantryGunData && infantryGunData.resolution) || {};
+  const fromChain = String(res.unitBlkPath || '').trim();
+  if (fromChain) return fromChain;
+  if (!currentDetail) return '';
+  return 'gamedata/units/humans/' + String(currentDetail.id || '').toLowerCase() + '.blk';
+}
+
+/**
+ * Labels for the two virtual infantry sources, in the same "file path" style the vehicle dropdown
+ * uses: the template file plus the template name, and the bullet BLK path, each marked unit-private.
+ */
 function infantrySourceLabels() {
   const res = (infantryGunData && infantryGunData.resolution) || {};
   const gunTpl = String(res.gunTemplate || '').trim();
-  const bullet = String(res.bulletBlk || '').split('/').pop().replace(/\.blk$/i, '');
+  const gunFile = String(res.gunTemplateFile || 'templates/inf/weapons.blk').trim();
+  const bulletPath = String(res.bulletBlk || '').trim();
+  const suffix = t('igPrivateSuffix');
   return {
-    [INF_GUN_SRC]: (lang === 'zh' ? '步兵枪械（本单位）' : 'Infantry Gun (this unit)') + (gunTpl ? ' · ' + gunTpl : ''),
-    [INF_BULLET_SRC]: (lang === 'zh' ? '步兵弹药（本单位）' : 'Infantry Ammo (this unit)') + (bullet ? ' · ' + bullet : ''),
+    [INF_GUN_SRC]: (gunTpl ? gunFile + ' → ' + gunTpl : gunFile) + suffix,
+    [INF_BULLET_SRC]: (bulletPath || gunFile) + suffix,
   };
 }
 
@@ -3429,7 +3469,10 @@ function acesOvMapForCurrent() {
   return src ? src.ov : getOrCreateAcesFileMap(acesCurrentBlkPath);
 }
 
-/** Short inline explanation of what the per-unit isolation does, shown in the shared tabs. */
+/**
+ * One-line note for the shared tabs, written in the same style and length as the vehicle summary
+ * line above the common-parameter list. The template chain itself stays in the hover title.
+ */
 function infantryHintHtml() {
   if (!infantryGunReady()) {
     return '<span style="color:#ffb4ae">' + esc(t('igUnsupported')) + '</span>'
@@ -3437,20 +3480,15 @@ function infantryHintHtml() {
   }
   const res = infantryGunData.resolution || {};
   const privateOn = infantryGunData.privateWeaponsEnabled !== false;
-  const labels = infantrySourceLabels();
   const chainTitle = [res.unitBlkPath, res.ecsTemplate, res.gunTemplate, res.bulletBlk].filter(Boolean).join(' → ');
-  return '<span>' + esc(privateOn ? t('igIsolationOn') : t('igIsolationOff')) + '</span>'
-    + '<br><span style="color:var(--muted)">' + esc(t('igAiNote')) + '</span>'
-    + '<br><span style="color:var(--muted)">' + esc(t('igGlobalHint')) + '</span>'
-    + '<br><span style="color:var(--muted)" title="' + esc(chainTitle) + '">' + esc(t('igChainLine')) + '</span> '
-    + '<span class="mono">' + esc(labels[INF_GUN_SRC]) + '</span>'
-    + (infantrySourceFor(INF_BULLET_SRC) ? ' · <span class="mono">' + esc(labels[INF_BULLET_SRC]) + '</span>' : '');
+  return '<span style="color:var(--muted)" title="' + esc(chainTitle) + '">'
+    + esc(privateOn ? t('igIsolationOn') : t('igIsolationOff')) + '</span>';
 }
 
 /** Fill the per-unit infantry hint strip of the shared tabs (or hide it for other vehicles). */
 function syncInfantryHints() {
   const show = Boolean(currentDetail && isInfantryUnitClass(currentDetail.unitClass));
-  for (const id of ['acesInfHint', 'commonInfHint']) {
+  for (const id of ['acesInfHint', 'commonInfHint', 'tuningInfHint']) {
     const el = document.getElementById(id);
     if (!el) continue;
     el.style.display = show ? 'block' : 'none';
@@ -3706,8 +3744,11 @@ document.getElementById('btnResetVehicle').addEventListener('click', async () =>
   const ok = await openConfirmModal(
     lang === 'zh' ? '还原当前载具' : 'Reset Current Vehicle',
     lang === 'zh'
-      ? ('确定要将「' + currentDetail.nameZh + '」的所有经济与物理自定义参数还原为原版吗？')
-      : ('Reset all custom economy and physics overrides for "' + currentDetail.nameEn + '"?'),
+      ? ('确定要将「' + currentDetail.nameZh + '」的所有经济与物理自定义参数'
+        + (isInfantryUnitClass(currentDetail.unitClass) ? '（含本单位私有枪械与弹药）' : '') + '还原为原版吗？')
+      : ('Reset all custom economy and physics overrides'
+        + (isInfantryUnitClass(currentDetail.unitClass) ? ' (including the unit-private gun and ammo)' : '')
+        + ' for "' + currentDetail.nameEn + '"?'),
   );
   if (!ok) return;
   const res = await apiPost('/vehicle/reset', { id: targetId });
@@ -4424,6 +4465,7 @@ function openDiffModal() {
 
   // 4. Per-unit infantry gun / bullet edits: they never appear as aces patches, so list them here
   // against the stock gun template / bullet BLK the unit chain resolved.
+  const infLabels = infantrySourceLabels();
   for (const [kind, ops, src] of [
     ['gun', draftInfGunOps, infantrySourceFor(INF_GUN_SRC)],
     ['bullet', draftInfBulletOps, infantrySourceFor(INF_BULLET_SRC)],
@@ -4435,9 +4477,7 @@ function openDiffModal() {
       rows.push({
         kind: kind === 'gun' ? 'infGun' : 'infBullet',
         path: key,
-        group: (kind === 'gun'
-          ? (lang === 'zh' ? '步兵枪械 · 本单位私有模板' : 'Infantry gun · unit-private template')
-          : (lang === 'zh' ? '步兵弹药 · 本单位私有副本' : 'Infantry ammo · unit-private copy')),
+        group: infLabels[kind === 'gun' ? INF_GUN_SRC : INF_BULLET_SRC],
         key,
         label: desc.zh + ' (' + name + ')',
         from: stock ? formatBlkVal(stock.value, stock.type, stock.repeated) : (lang === 'zh' ? '(新增字段)' : '(new field)'),

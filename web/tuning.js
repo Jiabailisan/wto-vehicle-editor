@@ -23,6 +23,7 @@ const TUNE_TEXT = {
     noData: '未能读取该载具的 BLK 数据，请到「完整载具参数修改」手动指定路径。',
     noCards: '当前载具没有可用的快速调校项目，请使用「常用载具参数修改」或「完整载具参数修改」。',
     intro: '输入想要的结果，面板会反算底层参数并预览将要写入的改动。点「应用」后改动进入草稿，最后点底部的「保存并应用」。武器参数会同时写入改装件携带的武器副本（例如装上烟雾弹改件后游戏换用的那一份）。',
+    introInfantry: '输入想要的结果，面板会反算底层参数并预览将要写入的改动。点「应用」后改动进入草稿，最后点底部的「保存并应用」。步兵的枪械与弹药改动写入本单位专属副本，其他单位与 AI 步兵仍用原版数值。',
     apply: '应用', applyAll: '全部应用到草稿', appliedAll: '已将 {n} 张卡片的改动写入草稿，记得点底部的「保存并应用」。',
     revert: '还原本组', stock: '原版', willWrite: '将写入', noChange: '没有改动',
     synced: '同时写入 {n} 处改装件武器副本',
@@ -131,6 +132,7 @@ const TUNE_TEXT = {
     noData: 'Could not read this vehicle\'s BLK data. Pick a path in "Full Vehicle BLK".',
     noCards: 'No quick-tuning items for this vehicle. Use "Common Vehicle Params" or "Full Vehicle BLK".',
     intro: 'Type the result you want; the panel derives the underlying parameters and previews every write. "Apply" puts the changes into the draft, then use "Save & Apply" at the bottom. Weapon edits are also written into the weapon copies carried by modifications (e.g. the set the game switches to when the smoke-grenade modification is installed).',
+    introInfantry: 'Type the result you want; the panel derives the underlying parameters and previews every write. "Apply" puts the changes into the draft, then use "Save & Apply" at the bottom. Infantry gun and ammo edits go into this unit\'s own copy; other units and AI infantry keep the stock values.',
     apply: 'Apply', applyAll: 'Apply All to Draft', appliedAll: 'Applied {n} cards to draft. Remember to click "Save & Apply".',
     revert: 'Revert group', stock: 'Stock', willWrite: 'Will write', noChange: 'No changes',
     synced: 'also written to {n} modification weapon copies',
@@ -241,6 +243,12 @@ function tt(key, vars) {
 }
 
 const WEAPON_PATH_RE = /^((?:modifications\/[^/]+\/effects\/)?)commonWeapons\/Weapon(?:\[\d+\])?$/;
+
+/** Infantry units tune their own gun and ammo, so their intro line must not talk about modifications. */
+function isInfantryTuneUnit() {
+  const c = String((currentDetail && currentDetail.unitClass) || '').toLowerCase();
+  return c.includes('human') || c.includes('soldier') || c.includes('infantry');
+}
 
 /**
  * Index the Weapon blocks of a unit BLK. A modification copy is matched to the main weapon with
@@ -2417,8 +2425,13 @@ function infantryTuneCtx(src) {
   return makeTuneCtx({ blkPath: src.key, params: src.params }, src.ov);
 }
 
-function infantryGunValues(ctx) {
-  const num = (name) => tNum(tCur(ctx, '', name));
+/**
+ * Gun numbers of the unit, either as they currently stand (draft applied) or as the stock template
+ * really is. The "原版 / Stock" line of a card must come from the second form: an edited gun that
+ * already carries 1200 rpm is not its own stock value.
+ */
+function infantryGunValues(ctx, useStock) {
+  const num = (name) => tNum(useStock ? tStock(ctx, '', name) : tCur(ctx, '', name));
   return {
     shotFreq: num('gun__shotFreq'),
     recoil: num('gun__recoilAmount'),
@@ -2434,16 +2447,17 @@ function infantryGunValues(ctx) {
 function infantryGunCard(src) {
   const ctx = infantryTuneCtx(src);
   const v = infantryGunValues(ctx);
+  const s = infantryGunValues(ctx, true);
   if (!Number.isFinite(v.shotFreq)) return null;
   const fields = [
-    { key: 'rpm', label: tt('iwRpm'), unit: 'rpm', min: 1, step: 1, value: fmt(v.shotFreq * 60, 0), stock: fmt(v.shotFreq * 60, 0) + ' rpm' },
-    { key: 'recoil', label: tt('iwRecoil'), unit: 'rad', min: 0, step: 0.002, value: fmt(v.recoil, 4), stock: fmt(v.recoil, 4) },
-    { key: 'recoilCtrl', label: tt('iwRecoilCtrl'), unit: '×', min: 0, step: 0.01, value: fmt(v.recoilCtrl, 3), stock: fmt(v.recoilCtrl, 3) },
-    { key: 'spread', label: tt('iwSpread'), unit: '×', min: 0, step: 0.05, value: fmt(v.spread, 3), stock: fmt(v.spread, 3) },
-    { key: 'spreadAngle', label: tt('iwSpreadAngle'), unit: '°', min: 0, step: 0.005, value: fmt(v.spreadAngle, 4), stock: fmt(v.spreadAngle, 4) },
-    { key: 'reload', label: tt('iwReload'), unit: 's', min: 0.05, step: 0.1, value: fmt(v.reload, 2), stock: fmt(v.reload, 2) },
-    { key: 'altReload', label: tt('iwAltReload'), unit: 's', min: 0.05, step: 0.1, value: fmt(v.altReload, 2), stock: fmt(v.altReload, 2) },
-    { key: 'quickReload', label: tt('iwQuickReload'), unit: 's', min: 0.05, step: 0.1, value: fmt(v.quickReload, 2), stock: fmt(v.quickReload, 2) },
+    { key: 'rpm', label: tt('iwRpm'), unit: 'rpm', min: 1, step: 1, value: fmt(v.shotFreq * 60, 0), stock: fmt(s.shotFreq * 60, 0) + ' rpm' },
+    { key: 'recoil', label: tt('iwRecoil'), unit: 'rad', min: 0, step: 0.002, value: fmt(v.recoil, 4), stock: fmt(s.recoil, 4) },
+    { key: 'recoilCtrl', label: tt('iwRecoilCtrl'), unit: '×', min: 0, step: 0.01, value: fmt(v.recoilCtrl, 3), stock: fmt(s.recoilCtrl, 3) },
+    { key: 'spread', label: tt('iwSpread'), unit: '×', min: 0, step: 0.05, value: fmt(v.spread, 3), stock: fmt(s.spread, 3) },
+    { key: 'spreadAngle', label: tt('iwSpreadAngle'), unit: '°', min: 0, step: 0.005, value: fmt(v.spreadAngle, 4), stock: fmt(s.spreadAngle, 4) },
+    { key: 'reload', label: tt('iwReload'), unit: 's', min: 0.05, step: 0.1, value: fmt(v.reload, 2), stock: fmt(s.reload, 2) },
+    { key: 'altReload', label: tt('iwAltReload'), unit: 's', min: 0.05, step: 0.1, value: fmt(v.altReload, 2), stock: fmt(s.altReload, 2) },
+    { key: 'quickReload', label: tt('iwQuickReload'), unit: 's', min: 0.05, step: 0.1, value: fmt(v.quickReload, 2), stock: fmt(s.quickReload, 2) },
   ];
   const keys = ['gun__shotFreq', 'gun__recoilAmount', 'gun__recoilControlMult', 'gun__spreadMult',
     'gun_spread__maxDeltaAngle', 'gun__reloadTime', 'gun__altReloadTime', 'gun__quickReloadTime']
@@ -2488,13 +2502,18 @@ function infantryAmmoCard(src) {
   const effDist = tNum(tCur(ctx, '', 'effectiveDistance'));
   const maxDist = tNum(tCur(ctx, '', 'maxDistance'));
   const hitPower = [...ctx.byKey.values()].filter((p) => p.pathStr === 'hitpower' && /^hitpower\d+m$/i.test(p.name));
+  // Stock baseline of the bullet BLK itself (the draft is the edited value, never the stock one).
+  const stockSpeed = tNum(tStock(ctx, '', 'speed'));
+  const stockMassG = tNum(tStock(ctx, '', 'mass')) * 1000;
+  const stockEffDist = tNum(tStock(ctx, '', 'effectiveDistance'));
+  const stockMaxDist = tNum(tStock(ctx, '', 'maxDistance'));
   const fields = [
-    { key: 'speed', label: tt('iwSpeed'), unit: 'm/s', min: 1, step: 5, value: fmt(speed, 0), stock: fmt(speed, 0) },
-    { key: 'massG', label: tt('iwMass'), unit: 'g', min: 0.1, step: 0.1, value: fmt(massKg * 1000, 2), stock: fmt(massKg * 1000, 2) },
+    { key: 'speed', label: tt('iwSpeed'), unit: 'm/s', min: 1, step: 5, value: fmt(speed, 0), stock: fmt(stockSpeed, 0) },
+    { key: 'massG', label: tt('iwMass'), unit: 'g', min: 0.1, step: 0.1, value: fmt(massKg * 1000, 2), stock: fmt(stockMassG, 2) },
     { key: 'penMul', label: tt('iwPenMul'), unit: '×', min: 0.1, step: 0.1, value: '1', stock: '1.00×' },
     { key: 'dmgMul', label: tt('iwDmgMul'), unit: '×', min: 0.1, step: 0.1, value: '1', stock: '1.00×' },
-    { key: 'effDist', label: tt('iwEffDist'), unit: 'm', min: 1, step: 10, value: fmt(effDist, 0), stock: fmt(effDist, 0) },
-    { key: 'maxDist', label: tt('iwMaxDist'), unit: 'm', min: 1, step: 50, value: fmt(maxDist, 0), stock: fmt(maxDist, 0) },
+    { key: 'effDist', label: tt('iwEffDist'), unit: 'm', min: 1, step: 10, value: fmt(effDist, 0), stock: fmt(stockEffDist, 0) },
+    { key: 'maxDist', label: tt('iwMaxDist'), unit: 'm', min: 1, step: 50, value: fmt(maxDist, 0), stock: fmt(stockMaxDist, 0) },
   ];
   const keys = [
     { ctx, pathStr: '', name: 'speed' },
@@ -2559,15 +2578,16 @@ function infantryHandlingCard(src) {
   const mag = tNum(tCur(ctx, '', 'gun__magnification'));
   const zero = tNum(tCur(ctx, '', 'gun__zeroingDistance'));
   const weight = tNum(tCur(ctx, '', 'item__weight'));
+  const stock = (name) => fmt(tNum(tStock(ctx, '', name)), 2);
   const fields = [
-    { key: 'inertia', label: tt('iwInertia'), unit: 'kg', min: 0.1, step: 0.1, value: fmt(inertia, 2), stock: fmt(inertia, 2) },
-    { key: 'equip', label: tt('iwEquip'), unit: 's', min: 0.05, step: 0.05, value: fmt(equip, 2), stock: fmt(equip, 2) },
-    { key: 'holster', label: tt('iwHolster'), unit: 's', min: 0.05, step: 0.05, value: fmt(holster, 2), stock: fmt(holster, 2) },
-    { key: 'adsSpeed', label: tt('iwAds'), unit: '×', min: 0.1, step: 0.05, value: fmt(ads, 2), stock: fmt(ads, 2) },
-    { key: 'sights', label: tt('iwSights'), unit: 'm', min: 0.01, step: 0.01, value: fmt(sights, 2), stock: fmt(sights, 2) },
-    { key: 'mag', label: tt('iwMag'), unit: '×', min: 0.5, step: 0.5, value: fmt(mag, 2), stock: fmt(mag, 2) },
-    { key: 'zero', label: tt('iwZero'), unit: 'm', min: 1, step: 50, value: fmt(zero, 0), stock: fmt(zero, 0) },
-    { key: 'weight', label: tt('iwWeight'), unit: 'kg', min: 0.1, step: 0.1, value: fmt(weight, 2), stock: fmt(weight, 2) },
+    { key: 'inertia', label: tt('iwInertia'), unit: 'kg', min: 0.1, step: 0.1, value: fmt(inertia, 2), stock: stock('gun__inertialMass') },
+    { key: 'equip', label: tt('iwEquip'), unit: 's', min: 0.05, step: 0.05, value: fmt(equip, 2), stock: stock('weapon__equipTime') },
+    { key: 'holster', label: tt('iwHolster'), unit: 's', min: 0.05, step: 0.05, value: fmt(holster, 2), stock: stock('weapon__holsterTime') },
+    { key: 'adsSpeed', label: tt('iwAds'), unit: '×', min: 0.1, step: 0.05, value: fmt(ads, 2), stock: stock('gun__adsSpeedMult') },
+    { key: 'sights', label: tt('iwSights'), unit: 'm', min: 0.01, step: 0.01, value: fmt(sights, 2), stock: stock('gun__sightsDistance') },
+    { key: 'mag', label: tt('iwMag'), unit: '×', min: 0.5, step: 0.5, value: fmt(mag, 2), stock: stock('gun__magnification') },
+    { key: 'zero', label: tt('iwZero'), unit: 'm', min: 1, step: 50, value: fmt(zero, 0), stock: fmt(tNum(tStock(ctx, '', 'gun__zeroingDistance')), 0) },
+    { key: 'weight', label: tt('iwWeight'), unit: 'kg', min: 0.1, step: 0.1, value: fmt(weight, 2), stock: stock('item__weight') },
   ];
   const names = ['gun__inertialMass', 'weapon__equipTime', 'weapon__holsterTime', 'gun__adsSpeedMult',
     'gun__sightsDistance', 'gun__magnification', 'gun__zeroingDistance', 'item__weight'];
@@ -2771,7 +2791,9 @@ function renderTuningView() {
 
   const countPendingCards = () => tuneCards.filter((c) => effectiveTuneChanges(c.compute(tuneStateFor(c)).changes).length > 0).length;
   const initPending = countPendingCards();
-  let html = '<div class="tune-topbar"><p class="tune-intro">' + esc(tt('intro')) + '</p>'
+  // Infantry has no modification-carried weapon copies; its own note says where the edits go.
+  const introKey = isInfantryTuneUnit() ? 'introInfantry' : 'intro';
+  let html = '<div class="tune-topbar"><p class="tune-intro">' + esc(tt(introKey)) + '</p>'
     + '<div class="tune-topbar-actions"><button class="primary" id="btnTuneApplyAll"' + (initPending ? '' : ' disabled') + '>'
     + esc(tt('applyAll')) + (initPending ? ' (' + initPending + ')' : '') + '</button></div></div><div class="tune-grid">';
   tuneCards.forEach((card, ci) => {

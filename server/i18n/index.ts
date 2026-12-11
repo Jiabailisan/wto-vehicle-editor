@@ -10,6 +10,7 @@ export { WEAPON_CONTEXT_RULES, WEAPON_PARAM_META, WEAPON_SECTION_RULES } from ".
 export { SENSOR_CONTEXT_RULES, SENSOR_PARAM_META, SENSOR_SECTION_RULES } from "./sensor.ts";
 export { GLOBAL_CONTEXT_RULES, GLOBAL_PARAM_META, GLOBAL_SECTION_RULES } from "./global.ts";
 export { INFANTRY_WEAPON_COMMON_GROUPS, INFANTRY_WEAPON_CONTEXT_RULES, INFANTRY_WEAPON_EN_META, INFANTRY_WEAPON_PARAM_META, INFANTRY_WEAPON_PATH_RULES, INFANTRY_WEAPON_SECTION_RULES } from "./infantry-weapon.ts";
+export { INFANTRY_UNIT_EN_META, INFANTRY_UNIT_PARAM_META, INFANTRY_UNIT_SECTION_RULES } from "./infantry-unit.ts";
 
 import type { CommonGroupRule, ContextParamRule, ParamDomain, ParamMeta, ParamMetaEn, PathLabelRule, SectionRule } from "./types.ts";
 import { SHARED_CONTEXT_RULES } from "./common.ts";
@@ -22,6 +23,7 @@ import { WEAPON_CONTEXT_RULES, WEAPON_PARAM_META, WEAPON_SECTION_RULES } from ".
 import { SENSOR_CONTEXT_RULES, SENSOR_PARAM_META, SENSOR_SECTION_RULES } from "./sensor.ts";
 import { GLOBAL_CONTEXT_RULES, GLOBAL_PARAM_META, GLOBAL_SECTION_RULES } from "./global.ts";
 import { INFANTRY_WEAPON_COMMON_GROUPS, INFANTRY_WEAPON_CONTEXT_RULES, INFANTRY_WEAPON_EN_META, INFANTRY_WEAPON_PARAM_META, INFANTRY_WEAPON_PATH_RULES, INFANTRY_WEAPON_SECTION_RULES } from "./infantry-weapon.ts";
+import { INFANTRY_UNIT_EN_META, INFANTRY_UNIT_PARAM_META, INFANTRY_UNIT_SECTION_RULES } from "./infantry-unit.ts";
 
 /** Combined L1 context-sensitive rules: domain-specific context rules first, then shared context rules. */
 export const CONTEXT_PARAM_META: readonly ContextParamRule[] = [
@@ -47,11 +49,13 @@ export const DOMAIN_PARAM_META: Readonly<Record<ParamDomain, Readonly<Record<str
   sensor: SENSOR_PARAM_META,
   global: GLOBAL_PARAM_META,
   infantry_weapon: INFANTRY_WEAPON_PARAM_META,
+  infantry_unit: INFANTRY_UNIT_PARAM_META,
 };
 
 /** English labels/effects per domain, where a domain needs more than the generic humanized text. */
 export const DOMAIN_PARAM_META_EN: Readonly<Partial<Record<ParamDomain, Readonly<Record<string, ParamMetaEn>>>>> = {
   infantry_weapon: INFANTRY_WEAPON_EN_META,
+  infantry_unit: INFANTRY_UNIT_EN_META,
 };
 
 /** Name-agnostic rules for keyed object blocks, per domain. */
@@ -68,6 +72,7 @@ export const DOMAIN_SECTION_RULES: Readonly<Record<Exclude<ParamDomain, "wpcost"
   sensor: SENSOR_SECTION_RULES,
   global: GLOBAL_SECTION_RULES,
   infantry_weapon: INFANTRY_WEAPON_SECTION_RULES,
+  infantry_unit: INFANTRY_UNIT_SECTION_RULES,
 };
 
 export const COMMON_PARAM_GROUPS: Readonly<Record<"ground" | "aircraft" | "helicopter" | "naval" | "infantry_weapon", readonly CommonGroupRule[]>> = {
