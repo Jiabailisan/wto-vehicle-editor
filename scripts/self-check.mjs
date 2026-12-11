@@ -676,6 +676,10 @@ check('Semantic fixes keep path context, units and ZH/EN parity', () => {
   assert.ok(!mass.effect.includes('直接决定') && !mass.effect.includes('同时提高穿深与后坐'), 'mass claim must stay cautious: ' + mass.effect);
   assert.ok(q(en, 'mass', '', 'infantry_weapon').effect.includes('verify in game'));
 
+  // leanDegrees is a real angle: passed to human_phys_calcGunTm as a rotation.
+  const lean = q(zh, 'leanDegrees', '', 'infantry_unit');
+  assert.ok(lean.zh.includes('°') && lean.effect.includes('human_fpv_cam_lookat'), 'leanDegrees wording: ' + lean.zh + ' / ' + lean.effect);
+
   // `item__id:i` is an instance id in both languages, not a generic enum value.
   assert.ok(q(zh, 'value', 'm1a1_thompson/item__id:i', 'infantry_weapon').zh.includes('物品实例编号'));
   assert.ok(q(en, 'value', 'm1a1_thompson/item__id:i', 'infantry_weapon').zh.includes('Item instance id'));
