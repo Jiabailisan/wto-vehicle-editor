@@ -213,6 +213,219 @@ export const GROUND_PARAM_META: Readonly<Record<string, ParamMeta>> = {
   changeMass: { zh: "改装件质量变化量 (kg)", effect: "定义安装该改装件后载具整备质量的增减值，调小可减轻车重。" },
   turret_turn: { zh: "炮塔旋转音效事件名", effect: "绑定炮塔/转塔转动时的电机或液压音效，纯音效参数。" },
   radarAntenaSpeed: { zh: "雷达天线旋转角速度 (°/s)", effect: "控制雷达天线视觉旋转扫描速度。" },
+  allowSupportPlane: { zh: "允许呼叫支援机", effect: "允许呼叫支援机：该改装件生效时允许呼叫支援机/无人侦察机，随改装件移除而关闭。" },
+  animatedEmitter: { zh: "动画发射点节点", effect: "动画发射点节点名：指定该武器随武器动画联动的发射点骨骼节点名（如 bone_commander_sight_v），与 emitter 同类的节点绑定。" },
+  bone_turret: { zh: "座舱炮塔骨骼", effect: "座舱炮塔骨骼：座舱/观瞄视角绑定的炮塔骨骼节点名（如 bone_turret_02）。" },
+  composite_armor_hull_08_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 composite_armor_hull_08_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  composite_armor_hull_09_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 composite_armor_hull_09_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  composite_armor_hull_10_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 composite_armor_hull_10_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  composite_armor_hull_11_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 composite_armor_hull_11_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  composite_armor_hull_12_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 composite_armor_hull_12_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  composite_armor_hull_13_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 composite_armor_hull_13_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  composite_armor_turret_01_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 composite_armor_turret_01_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  composite_armor_turret_02_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 composite_armor_turret_02_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  composite_armor_turret_04_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 composite_armor_turret_04_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  composite_armor_turret_05_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 composite_armor_turret_05_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  country_germany: { zh: "国家标签：德国", effect: "国家标签：标记该载具国籍为德国；tags 布尔标签供载具分类与筛选使用。" },
+  country_ussr: { zh: "国家标签：苏联", effect: "国家标签：标记该载具国籍为苏联；tags 布尔标签供载具分类与筛选使用。" },
+  diggingActivateTime: { zh: "挖掘启动耗时", effect: "挖掘启动耗时：从启动推土到进入挖掘状态所需时间，数值越小展开越快，单位待实机确认。" },
+  diggingAvailable: { zh: "推土挖掘可用", effect: "推土挖掘可用：该改装件启用推土/挖掘动作，配合 diggingActivateTime、diggingLevel 等参数使用。" },
+  diggingLevel: { zh: "挖掘等级", effect: "挖掘等级：推土铲的挖掘能力参数（引擎内部值），调大通常提升推土效果；具体刻度与单位待实机确认。" },
+  embedded: { zh: "内嵌标记", effect: "内嵌标记：DamageParts 中标记该装甲板是否为内嵌式安装（布尔标记，引擎内部判定）。" },
+  errExplTime: { zh: "AI 引爆时序误差", effect: "AI 引爆时序误差：AI 炮手估算炮弹到达目标（引爆）时刻的误差参数，与 forestallTime 等提前量参数同组；数值越小 AI 提前量越精准。" },
+  ex_armor_01_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_01_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_02_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_02_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_03_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_03_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_04_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_04_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_05_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_05_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_09_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_09_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_10_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_10_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_11_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_11_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_12_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_12_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_13_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_13_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_17_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_17_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_19_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_19_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_27_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_27_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_01_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_01_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_02_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_02_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_03_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_03_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_04_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_04_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_05_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_05_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_06_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_06_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_07_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_07_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_09_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_09_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_10_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_10_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_12_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_12_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_13_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_13_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_14_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_14_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_15_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_15_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_16_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_16_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_21_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_21_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_22_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_22_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_23_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_23_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_24_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_24_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_25_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_25_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_26_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_26_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_27_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_27_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_28_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_28_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_30_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_30_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_32_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_32_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_33_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_33_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_61_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_61_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_62_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_62_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_63_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_63_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_64_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_64_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_l_06_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_l_06_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_l_07_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_l_07_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_l_08_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_l_08_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_l_11_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_l_11_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_l_12_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_l_12_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_l_13_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_l_13_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_l_14_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_l_14_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_l_15_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_l_15_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_l_16_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_l_16_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_r_07_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_r_07_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_r_11_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_r_11_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_r_12_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_r_12_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_r_13_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_r_13_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_r_14_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_r_14_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_r_15_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_r_15_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_r_16_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_r_16_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_body_r_23_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_body_r_23_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_turret_01_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_turret_01_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_turret_02_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_turret_02_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_turret_03_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_turret_03_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_turret_04_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_turret_04_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_turret_05_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_turret_05_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_turret_06_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_turret_06_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_turret_07_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_turret_07_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_turret_08_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_turret_08_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_turret_09_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_turret_09_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_turret_10_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_turret_10_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_turret_11_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_turret_11_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_turret_12_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_turret_12_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_turret_13_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_turret_13_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_turret_16_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_turret_16_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_turret_17_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_turret_17_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_turret_21_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_turret_21_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_turret_22_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_turret_22_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_turret_24_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_turret_24_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_turret_25_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_turret_25_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_turret_l_01_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_turret_l_01_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_turret_l_02_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_turret_l_02_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_turret_l_03_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_turret_l_03_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_turret_l_04_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_turret_l_04_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_turret_l_05_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_turret_l_05_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_turret_l_06_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_turret_l_06_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_turret_l_07_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_turret_l_07_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_turret_r_01_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_turret_r_01_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_turret_r_02_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_turret_r_02_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_turret_r_03_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_turret_r_03_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_turret_r_04_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_turret_r_04_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_turret_r_05_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_turret_r_05_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_armor_turret_r_07_dm: { zh: "装甲板挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_armor_turret_r_07_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_01_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_01_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_02_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_02_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_03_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_03_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_04_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_04_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_05_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_05_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_06_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_06_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_07_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_07_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_08_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_08_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_09_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_09_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_10_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_10_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_13_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_13_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_15_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_15_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_21_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_21_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_22_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_22_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_23_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_23_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_26_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_26_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_28_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_28_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_body_l_01_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_body_l_01_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_body_l_02_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_body_l_02_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_body_l_03_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_body_l_03_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_body_l_04_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_body_l_04_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_body_l_05_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_body_l_05_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_body_l_06_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_body_l_06_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_body_l_07_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_body_l_07_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_body_l_08_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_body_l_08_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_body_l_09_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_body_l_09_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_body_r_01_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_body_r_01_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_body_r_02_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_body_r_02_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_body_r_03_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_body_r_03_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_body_r_04_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_body_r_04_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_body_r_05_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_body_r_05_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_body_r_06_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_body_r_06_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_body_r_07_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_body_r_07_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_body_r_08_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_body_r_08_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_body_r_09_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_body_r_09_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_l_02_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_l_02_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_l_08_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_l_08_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_l_09_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_l_09_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_l_10_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_l_10_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_l_11_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_l_11_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_l_12_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_l_12_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_l_13_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_l_13_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_l_14_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_l_14_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_l_15_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_l_15_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_l_16_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_l_16_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_l_17_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_l_17_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_l_18_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_l_18_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_l_19_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_l_19_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_r_02_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_r_02_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_r_08_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_r_08_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_r_09_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_r_09_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_r_10_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_r_10_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_r_11_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_r_11_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_r_12_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_r_12_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_r_13_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_r_13_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_r_14_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_r_14_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_r_15_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_r_15_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_r_16_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_r_16_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_r_17_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_r_17_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_r_18_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_r_18_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_r_19_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_r_19_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_decor_r_21_dm: { zh: "装饰挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_decor_r_21_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_lantern_01_dm: { zh: "车灯挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_lantern_01_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  ex_lantern_02_dm: { zh: "车灯挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 ex_lantern_02_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  gun_mask_06_dm: { zh: "防盾挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 gun_mask_06_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  hasSuspensionOnDriveGear: { zh: "主动轮悬挂", effect: "主动轮悬挂：标记传动主动轮（驱动轮）也参与悬挂/减震模拟（与 defaultGearRadius、dampening* 同属 suspension 块）。" },
+  jammedReloadTime: { zh: "卡弹重新装填耗时", effect: "卡弹重新装填耗时：武器卡弹或哑火后重新装填的耗时；数值越小恢复越快，单位待实机确认。" },
+  modRequired: { zh: "改装需求标记", effect: "改装需求标记：标记修复或更换该部件是否需要装备对应改装件（引擎内部判定）。" },
+  modern: { zh: "时代标签：现代", effect: "时代标签：标记该载具属于现代载具；tags 布尔标签供载具分类与筛选使用。" },
+  openedCockpit: { zh: "开敞座舱标记", effect: "开敞座舱标记：cockpit 块中声明座舱为开敞式（无封闭舱盖），供座舱视角与外观判定使用。" },
+  parkInDeadzone: { zh: "死区停靠", effect: "死区停靠：瞄准/指向越过活动死区后自动停靠在死区边界处；设为 false 时保持当前位置。" },
+  pressureOpen: { zh: "超压开启标记", effect: "超压开启标记：开敞战斗室（open_fightning_compartment）内构部件的效果开关，标记该战斗室部件启用超压/开敞表现（引擎内部值）。" },
+  rearmCartridgeTime: { zh: "单发弹药再装填耗时", effect: "单发弹药再装填耗时：武器重新装填一发炮弹的耗时参数，数值越小装填间隔越短；单位待实机确认。" },
+  rearmTime: { zh: "主动防护再装填时间", effect: "主动防护再装填时间：APS 拦截发射后的再装填/恢复间隔，数值越小拦截恢复越快，单位待实机确认。" },
+  requiresModelReload: { zh: "模型重载标记", effect: "模型重载标记：标记该改装件安装或移除时需要重新加载载具 3D 模型（改变车体外观结构）。" },
+  shatterArmorQuality: { zh: "抗破片等效材质系数", effect: "抗破片等效材质系数：该装甲板对破片（shatter）伤害的等效防御倍率，与同块 explosionArmorQuality、cumulativeArmorQuality 同族。" },
+  superstructure_back_dm: { zh: "车体挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 superstructure_back_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  superstructure_front_dm: { zh: "车体挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 superstructure_front_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  supportPlaneClass: { zh: "支援机类型", effect: "支援机类型：指定呼叫的支援机（如无人侦察机）所属的内置类型标识（如 ucav_recon_micro）。" },
+  tank: { zh: "类别标签：坦克", effect: "类别标签：标记该载具为坦克类别；tags 布尔标签供载具分类与筛选使用。" },
+  tracked: { zh: "履带式行走机构", effect: "履带式行走机构：VehiclePhys 力学块中标记该载具以履带行走（区别于车轮式行走机构）。" },
+  turret_01_back_dm: { zh: "炮塔挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 turret_01_back_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  turret_02_front_dm: { zh: "炮塔挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 turret_02_front_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  turret_03_bottom_dm: { zh: "炮塔挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 turret_03_bottom_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  turret_03_side_dm: { zh: "炮塔挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 turret_03_side_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  turret_05_bottom_dm: { zh: "炮塔挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 turret_05_bottom_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  turret_05_front_dm: { zh: "炮塔挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 turret_05_front_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  turret_06_side_dm: { zh: "炮塔挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 turret_06_side_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  turret_07_side_dm: { zh: "炮塔挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 turret_07_side_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  turret_07_top_dm: { zh: "炮塔挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 turret_07_top_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  turret_08_back_dm: { zh: "炮塔挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 turret_08_back_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  turret_08_front_dm: { zh: "炮塔挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 turret_08_front_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  turret_08_top_dm: { zh: "炮塔挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 turret_08_top_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  turret_09_front_dm: { zh: "炮塔挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 turret_09_front_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  turret_09_side_dm: { zh: "炮塔挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 turret_09_side_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  turret_11_top_dm: { zh: "炮塔挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 turret_11_top_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  turret_back_dm: { zh: "炮塔挂件挂点", effect: "挂件挂点开关：attachables 块列出内构节点 turret_back_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。" },
+  type_medium_tank: { zh: "类别标签：中型坦克", effect: "类别标签：标记该载具为中型坦克类别；tags 布尔标签供载具分类与筛选使用。" },
+  updateAnimBonesAlways: { zh: "动画骨骼常更新", effect: "动画骨骼常更新开关：该武器 BLK 的动画骨骼是否始终更新的引擎开关。" },
+  useAnimFlashNode: { zh: "动画炮口焰节点", effect: "动画炮口焰节点开关：设为 true 时炮口焰改用武器模型上的动画节点呈现。" },
+  useRealShatters: { zh: "真实破片标记", effect: "真实破片标记：该拦截弹的 shatter（破片）毁伤是否按真实破片处理（引擎内部判定）。" },
+  xrayArmorClass: { zh: "X 光视图装甲材质", effect: "X 光视图装甲材质：该 X 光装甲层显示所用的装甲材质类型名（对应装甲材质预设，如 rubber_tank）。" },
 };
 
 export const GROUND_CONTEXT_RULES: readonly ContextParamRule[] = [
@@ -223,8 +436,9 @@ export const GROUND_CONTEXT_RULES: readonly ContextParamRule[] = [
     "pathIncludes": "skin",
     "name": "from",
     "zh": "涂装贴图替换源名称",
-    "effect": "指定原版模型中被该涂装替换掉的原始贴图名，纯外观参数。"
-  },
+    "effect": "指定原版模型中被该涂装替换掉的原始贴图名，纯外观参数。",
+    "enZh": "Livery texture source",
+    "enEffect": "Original texture name replaced by this livery; visual only."  },
   {
     "domains": [
       "ground"
@@ -232,8 +446,9 @@ export const GROUND_CONTEXT_RULES: readonly ContextParamRule[] = [
     "pathIncludes": "skin",
     "name": "to",
     "zh": "涂装贴图目标名称",
-    "effect": "指定替换后的新贴图资源名，纯外观参数。"
-  },
+    "effect": "指定替换后的新贴图资源名，纯外观参数。",
+    "enZh": "Livery texture target",
+    "enEffect": "Replacement texture name of this livery; visual only."  },
   {
     "domains": [
       "ground"
@@ -241,8 +456,9 @@ export const GROUND_CONTEXT_RULES: readonly ContextParamRule[] = [
     "pathIncludes": "physsys",
     "name": "from",
     "zh": "物理约束起始节点",
-    "effect": "定义悬挂/履带或物理关节约束连接的起始部件节点。"
-  },
+    "effect": "定义悬挂/履带或物理关节约束连接的起始部件节点。",
+    "enZh": "Physics constraint start node",
+    "enEffect": "Start part node connected by the suspension, track or physics-joint constraint."  },
   {
     "domains": [
       "ground"
@@ -250,8 +466,9 @@ export const GROUND_CONTEXT_RULES: readonly ContextParamRule[] = [
     "pathIncludes": "physsys",
     "name": "to",
     "zh": "物理约束目标节点",
-    "effect": "定义悬挂/履带或物理关节约束连接的目标部件节点。"
-  },
+    "effect": "定义悬挂/履带或物理关节约束连接的目标部件节点。",
+    "enZh": "Physics constraint target node",
+    "enEffect": "Target part node connected by the suspension, track or physics-joint constraint."  },
   {
     "domains": [
       "ground"
@@ -259,8 +476,9 @@ export const GROUND_CONTEXT_RULES: readonly ContextParamRule[] = [
     "pathIncludes": "smokescreenexhaustemitters",
     "name": "emitter",
     "zh": "热烟幕排气口节点",
-    "effect": "指定发动机制造热烟幕时的喷口模型节点。"
-  },
+    "effect": "指定发动机制造热烟幕时的喷口模型节点。",
+    "enZh": "Heat-smoke exhaust node",
+    "enEffect": "Model node of the exhaust that produces the engine heat-smoke screen."  },
   {
     "domains": [
       "ground"
@@ -268,8 +486,9 @@ export const GROUND_CONTEXT_RULES: readonly ContextParamRule[] = [
     "pathIncludes": "unitfx",
     "name": "emitter",
     "zh": "受损火焰 / 烟雾特效发射点",
-    "effect": "指定载具受损起火或冒烟时的特效生成节点，纯视觉参数。"
-  },
+    "effect": "指定载具受损起火或冒烟时的特效生成节点，纯视觉参数。",
+    "enZh": "Damaged fire / smoke FX emitter",
+    "enEffect": "Node where the damaged fire or smoke FX spawn; visual only."  },
   {
     "domains": [
       "ground"
@@ -277,8 +496,9 @@ export const GROUND_CONTEXT_RULES: readonly ContextParamRule[] = [
     "pathIncludes": "commonweapons",
     "name": "emitter",
     "zh": "炮口 / 枪口发射点节点",
-    "effect": "绑定炮弹或子弹实际射出的 3D 炮口节点名。"
-  },
+    "effect": "绑定炮弹或子弹实际射出的 3D 炮口节点名。",
+    "enZh": "Muzzle / gun emitter node",
+    "enEffect": "3D muzzle node from which shells or bullets are actually fired."  },
   {
     "domains": [
       "ground"
@@ -286,8 +506,9 @@ export const GROUND_CONTEXT_RULES: readonly ContextParamRule[] = [
     "pathIncludes": "sensors",
     "name": "blk",
     "zh": "车载雷达 / 告警传感器配置",
-    "effect": "指向该载具搭载的搜索/跟踪雷达或激光告警器配置文件。"
-  },
+    "effect": "指向该载具搭载的搜索/跟踪雷达或激光告警器配置文件。",
+    "enZh": "Radar / warning sensor config",
+    "enEffect": "Config file of the search/track radar or laser warning receiver carried by this vehicle."  },
   {
     "domains": [
       "ground"
@@ -295,8 +516,9 @@ export const GROUND_CONTEXT_RULES: readonly ContextParamRule[] = [
     "pathIncludes": "weapon_presets",
     "name": "blk",
     "zh": "武器挂载预设配置文件",
-    "effect": "指向该载具的武器挂载预设 BLK 路径。"
-  },
+    "effect": "指向该载具的武器挂载预设 BLK 路径。",
+    "enZh": "Weapon mount preset config",
+    "enEffect": "Weapon-mount preset BLK path of this vehicle."  },
   {
     "domains": [
       "ground"
@@ -307,7 +529,106 @@ export const GROUND_CONTEXT_RULES: readonly ContextParamRule[] = [
     "effect": "干扰强度参数，单位待确认；调大增强红外干扰机的干扰输出，无客户端作用距离换算证据。",
     "enZh": "IRCM projector emission strength",
     "enEffect": "Interference output strength of the infrared countermeasure projector; unit unconfirmed, no client-side range conversion evidence."
-  }
+  },
+  {
+    "domains": [
+      "ground"
+    ],
+    "pathIncludes": "activesystem",
+    "name": "emitter",
+    "zh": "APS 发射口节点",
+    "effect": "绑定主动防护系统模块的发射口或挂载模型节点名。",
+    "enZh": "APS emitter node",
+    "enEffect": "Emitter or mount model node bound to an active-protection-system module."
+  },
+  {
+    "domains": [
+      "ground"
+    ],
+    "pathIncludes": "attachables",
+    "name": "ex_decor_l_06_dm",
+    "zh": "装饰挂件挂点",
+    "effect": "挂件挂点开关：attachables 块列出内构节点 ex_decor_l_06_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。",
+    "enZh": "Decoration attachable mount",
+    "enEffect": "Attachable-mount flag: listing internal node ex_decor_l_06_dm in the attachables block enables the mount for decoration attachments (skulls, road signs, insignia, etc.); engine value."
+  },
+  {
+    "domains": [
+      "ground"
+    ],
+    "pathIncludes": "attachables",
+    "name": "ex_decor_r_07_dm",
+    "zh": "装饰挂件挂点",
+    "effect": "挂件挂点开关：attachables 块列出内构节点 ex_decor_r_07_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。",
+    "enZh": "Decoration attachable mount",
+    "enEffect": "Attachable-mount flag: listing internal node ex_decor_r_07_dm in the attachables block enables the mount for decoration attachments (skulls, road signs, insignia, etc.); engine value."
+  },
+  {
+    "domains": [
+      "ground"
+    ],
+    "pathIncludes": "attachables",
+    "name": "ex_decor_l_07_dm",
+    "zh": "装饰挂件挂点",
+    "effect": "挂件挂点开关：attachables 块列出内构节点 ex_decor_l_07_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。",
+    "enZh": "Decoration attachable mount",
+    "enEffect": "Attachable-mount flag: listing internal node ex_decor_l_07_dm in the attachables block enables the mount for decoration attachments (skulls, road signs, insignia, etc.); engine value."
+  },
+  {
+    "domains": [
+      "ground"
+    ],
+    "pathIncludes": "attachables",
+    "name": "ex_decor_r_06_dm",
+    "zh": "装饰挂件挂点",
+    "effect": "挂件挂点开关：attachables 块列出内构节点 ex_decor_r_06_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。",
+    "enZh": "Decoration attachable mount",
+    "enEffect": "Attachable-mount flag: listing internal node ex_decor_r_06_dm in the attachables block enables the mount for decoration attachments (skulls, road signs, insignia, etc.); engine value."
+  },
+  {
+    "domains": [
+      "ground"
+    ],
+    "pathIncludes": "attachables",
+    "name": "ex_decor_r_01_dm",
+    "zh": "装饰挂件挂点",
+    "effect": "挂件挂点开关：attachables 块列出内构节点 ex_decor_r_01_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。",
+    "enZh": "Decoration attachable mount",
+    "enEffect": "Attachable-mount flag: listing internal node ex_decor_r_01_dm in the attachables block enables the mount for decoration attachments (skulls, road signs, insignia, etc.); engine value."
+  },
+  {
+    "domains": [
+      "ground"
+    ],
+    "pathIncludes": "attachables",
+    "name": "ex_decor_r_05_dm",
+    "zh": "装饰挂件挂点",
+    "effect": "挂件挂点开关：attachables 块列出内构节点 ex_decor_r_05_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。",
+    "enZh": "Decoration attachable mount",
+    "enEffect": "Attachable-mount flag: listing internal node ex_decor_r_05_dm in the attachables block enables the mount for decoration attachments (skulls, road signs, insignia, etc.); engine value."
+  },
+  {
+    "domains": [
+      "ground"
+    ],
+    "pathIncludes": "attachables",
+    "name": "ex_decor_l_01_dm",
+    "zh": "装饰挂件挂点",
+    "effect": "挂件挂点开关：attachables 块列出内构节点 ex_decor_l_01_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。",
+    "enZh": "Decoration attachable mount",
+    "enEffect": "Attachable-mount flag: listing internal node ex_decor_l_01_dm in the attachables block enables the mount for decoration attachments (skulls, road signs, insignia, etc.); engine value."
+  },
+  {
+    "domains": [
+      "ground"
+    ],
+    "pathIncludes": "attachables",
+    "name": "ex_decor_l_05_dm",
+    "zh": "装饰挂件挂点",
+    "effect": "挂件挂点开关：attachables 块列出内构节点 ex_decor_l_05_dm 时启用该挂件挂点，可挂载骷髅、路标、徽标等装饰件；引擎内部值。",
+    "enZh": "Decoration attachable mount",
+    "enEffect": "Attachable-mount flag: listing internal node ex_decor_l_05_dm in the attachables block enables the mount for decoration attachments (skulls, road signs, insignia, etc.); engine value."
+  },
 ];
 /** Ground section rules (pure re-export split across ./ground-sections/*). */
 export const GROUND_SECTION_RULES: readonly SectionRule[] = [
