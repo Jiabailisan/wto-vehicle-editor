@@ -629,6 +629,138 @@ export const GROUND_CONTEXT_RULES: readonly ContextParamRule[] = [
     "enZh": "Decoration attachable mount",
     "enEffect": "Attachable-mount flag: listing internal node ex_decor_l_05_dm in the attachables block enables the mount for decoration attachments (skulls, road signs, insignia, etc.); engine value."
   },
+  {
+    "domains": [
+      "ground"
+    ],
+    "pathIncludes": "activeprotectionsystem",
+    "name": "shotCount",
+    "zh": "主动防护 (APS) 拦截弹数量",
+    "effect": "APS 可用的拦截弹数：顶层为全系统总数，模块内为该模块的弹数；0 表示不发射拦截弹（软杀伤型）。",
+    "enZh": "APS interceptor count",
+    "enEffect": "Interceptors available to the APS: the system total at the top level, the module's own rounds inside a module; 0 means it fires none (soft-kill type)."
+  },
+  {
+    "domains": [
+      "ground"
+    ],
+    "pathIncludes": "activeprotectionsystem",
+    "name": "reloadTime",
+    "zh": "主动防护 (APS) 拦截间隔（秒，待确认）",
+    "effect": "两次拦截之间的冷却时间；调小可更快连续拦截。单位按原版量级推断为秒，待实机确认。",
+    "enZh": "APS interception interval (s, unconfirmed)",
+    "enEffect": "Cool-down between two interceptions; lower values intercept again sooner. Seconds is inferred from stock magnitudes."
+  },
+  {
+    "domains": [
+      "ground"
+    ],
+    "pathIncludes": "activeprotectionsystem",
+    "name": "rearmTime",
+    "zh": "主动防护 (APS) 补弹时间（秒，待确认）",
+    "effect": "拦截弹用完后重新装满所需的时间。单位按原版量级推断为秒，待实机确认。",
+    "enZh": "APS rearm time (s, unconfirmed)",
+    "enEffect": "Time to refill the interceptors once they are used up. Seconds is inferred from stock magnitudes."
+  },
+  {
+    "domains": [
+      "ground"
+    ],
+    "pathIncludes": "activeprotectionsystem",
+    "name": "reactionTime",
+    "zh": "主动防护 (APS) 反应时间（秒，待确认）",
+    "effect": "探测到来袭目标到发射拦截的延迟；调小可拦截更近、更快的目标。",
+    "enZh": "APS reaction time (s, unconfirmed)",
+    "enEffect": "Delay from detecting a threat to launching the interceptor; lower values engage closer, faster threats."
+  },
+  {
+    "domains": [
+      "ground"
+    ],
+    "pathIncludes": "activeprotectionsystem",
+    "name": "sensorDistance",
+    "zh": "主动防护 (APS) 探测距离（米，待确认）",
+    "effect": "APS 传感器发现来袭目标的距离。",
+    "enZh": "APS detection range (m, unconfirmed)",
+    "enEffect": "Range at which the APS sensor detects incoming threats."
+  },
+  {
+    "domains": [
+      "ground"
+    ],
+    "pathIncludes": "activeprotectionsystem",
+    "name": "distance",
+    "zh": "主动防护 (APS) 拦截距离（米，待确认）",
+    "effect": "拦截弹与来袭目标交会的最大距离。",
+    "enZh": "APS interception distance (m, unconfirmed)",
+    "enEffect": "Maximum distance at which the interceptor meets the threat."
+  },
+  {
+    "domains": [
+      "ground"
+    ],
+    "pathIncludes": "activeprotectionsystem",
+    "name": "targetSpeed",
+    "zh": "主动防护 (APS) 可拦截目标速度区间 (m/s)",
+    "effect": "来袭目标速度落在此区间内才会被拦截；调宽可拦截更快的弹药。",
+    "enZh": "APS interceptable target speed range (m/s)",
+    "enEffect": "Only threats whose speed falls in this range are engaged; widening it covers faster munitions."
+  },
+  {
+    "domains": [
+      "ground"
+    ],
+    "pathIncludes": "activeprotectionsystem",
+    "name": "horAngles",
+    "zh": "主动防护 (APS) 水平覆盖角 (°)",
+    "effect": "APS（或该模块）负责的水平方位范围。",
+    "enZh": "APS horizontal coverage (°)",
+    "enEffect": "Horizontal sector covered by the APS or by this module."
+  },
+  {
+    "domains": [
+      "ground"
+    ],
+    "pathIncludes": "activeprotectionsystem",
+    "name": "verAngles",
+    "zh": "主动防护 (APS) 俯仰覆盖角 (°)",
+    "effect": "APS（或该模块）负责的俯仰范围；调大上限可拦截更多攻顶弹药。",
+    "enZh": "APS vertical coverage (°)",
+    "enEffect": "Elevation range covered by the APS or this module; raising the upper limit covers more top-attack munitions."
+  },
+  {
+    "domains": [
+      "ground"
+    ],
+    "pathIncludes": "activeprotectionsystem",
+    "name": "blastDistance",
+    "zh": "主动防护 (APS) 拦截弹起爆距离（米，待确认）",
+    "effect": "拦截弹在距来袭目标多远处起爆。",
+    "enZh": "APS interceptor burst distance (m, unconfirmed)",
+    "enEffect": "Distance from the threat at which the interceptor detonates."
+  },
+  {
+    "domains": [
+      "ground"
+    ],
+    "pathIncludes": "activeprotectionsystem",
+    "name": "targetHoldTime",
+    "zh": "主动防护 (APS) 目标保持时间（秒，待确认）",
+    "effect": "丢失目标后继续保持跟踪的时间。",
+    "enZh": "APS target hold time (s, unconfirmed)",
+    "enEffect": "How long a lost target is still tracked."
+  },
+  {
+    "domains": [
+      "ground"
+    ],
+    "pathIncludes": "activeprotectionsystem",
+    "name": "model",
+    "zh": "主动防护 (APS) 系统型号",
+    "effect": "APS 系统类型名（如 trophy_hv、arena_e、muss）；一般保持原值。",
+    "enZh": "APS system type",
+    "enEffect": "APS system type name (e.g. trophy_hv, arena_e, muss); normally left unchanged."
+  },
 ];
 /** Ground section rules (pure re-export split across ./ground-sections/*). */
 export const GROUND_SECTION_RULES: readonly SectionRule[] = [
@@ -789,6 +921,28 @@ export const GROUND_COMMON_GROUPS: readonly CommonGroupRule[] = [
       "resolution",
       "noiseFactor",
       "lightMult"
+    ]
+  },
+  {
+    "id": "cg_aps",
+    "titleZh": "主动防护系统（APS）",
+    "titleEn": "Active Protection System (APS)",
+    "fileScope": "unit",
+    "pathIncludes": [
+      "activeprotectionsystem"
+    ],
+    "names": [
+      "shotCount",
+      "reloadTime",
+      "rearmTime",
+      "reactionTime",
+      "sensorDistance",
+      "distance",
+      "targetSpeed",
+      "horAngles",
+      "verAngles",
+      "blastDistance",
+      "targetHoldTime"
     ]
   }
 ];

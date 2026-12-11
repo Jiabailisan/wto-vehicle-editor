@@ -3436,6 +3436,80 @@ async function loadCommonPhysBundle() {
   }
 }
 
+// --- APS one-click (ground) ---------------------------------------------------------------
+// A hard-kill APS modelled on the stock Trophy block (us_m1a2_sep2_abrams_trophy: two modules, three
+// interceptors each). Stock APS modules point at model nodes only that vehicle has (aps_*_dm parts,
+// bone_countermeasure_* launcher turrets); an arbitrary tank has none of them, so the generated modules
+// omit the damage parts and launcher turret (as the stock Arena and MUSS modules do) and mount and
+// launch from the turret node the vehicle's own main weapon already uses.
+function resolveApsMountNode(params) {
+  const heads = [];
+  for (const p of params || []) {
+    if (p.name !== 'head' || p.type !== 'string' || typeof p.value !== 'string') continue;
+    if (!/^commonweapons\/weapon(\[\d+\])?\/turret$/i.test(p.pathStr || '')) continue;
+    heads.push(p.value);
+  }
+  if (heads.includes('bone_turret')) return 'bone_turret';
+  return heads[0] || null;
+}
+
+function buildStandardApsOps(mountNode) {
+  const root = 'ActiveProtectionSystem';
+  const ops = [];
+  const add = (path, name, type, value) => ops.push({ path: [root, ...path], name, type, value });
+  add([], 'rearmTime', 'real', 45);
+  add([], 'model', 'string', 'trophy_hv');
+  add([], 'verAngles', 'point2', [-15, 35]);
+  add([], 'horAngles', 'point2', [-180, 180]);
+  add([], 'reactionTime', 'real', 0.3);
+  add([], 'reloadTime', 'real', 1.5);
+  add([], 'targetSpeed', 'point2', [70, 1000]);
+  add([], 'shotCount', 'int', 6);
+  const modules = [['LeftModule', 1.5, [-185, 15]], ['RightModule', -1.5, [-15, 185]]];
+  for (const [mod, side, hor] of modules) {
+    const m = [mod];
+    add(m, 'sensorPos', 'point3', [0, 0.5, side]);
+    add(m, 'horAngles', 'point2', hor);
+    add(m, 'emitter', 'string', mountNode);
+    add(m, 'verAngles', 'point2', [-15, 35]);
+    add(m, 'distance', 'real', 15);
+    add(m, 'sensorDistance', 'real', 250);
+    add(m, 'reloadTime', 'real', 1.5);
+    add(m, 'shotCount', 'int', 3);
+    add(m, 'inaccuracy', 'point3', [0.01, 0.01, 0.01]);
+    add(m, 'additionalHeight', 'real', 5);
+    add(m, 'explosiveAiming', 'bool', true);
+    add(m, 'shotFx', 'string', 'muzzle_ground_8mm_cmps_fx');
+    add(m, 'explosionFx', 'string', 'hit_28_38mm_metal_he');
+    add(m, 'mountNode', 'string', mountNode);
+    add(m, 'reactionTime', 'real', 0.3);
+    add(m, 'blastDistance', 'real', 0.25);
+    const targets = [['fpv', [2, 200], [0.1, 4]], ['lowspeed', [70, 1000], [0.07, 0.5]]];
+    for (const [tgt, speed, size] of targets) {
+      const t = [mod, 'targets', tgt];
+      add(t, 'speed', 'point2', speed);
+      add(t, 'size', 'point2', size);
+      add(t, 'self', 'bool', false);
+      add(t, 'ally', 'bool', false);
+    }
+    add([mod, 'ammo'], 'mass', 'real', 1.2);
+    add([mod, 'ammo'], 'explosiveType', 'string', 'comp_b');
+    add([mod, 'ammo'], 'explosiveMass', 'real', 0.5);
+    const sh = [mod, 'ammo', 'damage', 'shatter'];
+    const seg = sh.concat(['segment']);
+    add(sh, 'useRealShatters', 'bool', true);
+    add(sh, 'countPortion', 'real', 2);
+    add(seg, 'radiusScale', 'real', 5);
+    add(seg, 'penetrationScale', 'real', 1);
+    add(seg, 'damageScale', 'real', 1);
+    add(seg, 'angles', 'point2', [0, 1.75]);
+    add(seg, 'countPortion', 'real', 1);
+    add([mod, 'ammo', 'damage', 'shatterDamage'], 'breachConeAngle', 'real', 45);
+  }
+  return ops.map((op) => Object.assign({}, op, { createBlocks: true }));
+}
+// --- end APS one-click ----------------------------------------------------------------------
+
 function renderCommonPhysView() {
   const tabEl = document.getElementById('tabCommonPhys');
   const prevScroll = tabEl ? tabEl.scrollTop : 0;
@@ -3502,8 +3576,11 @@ function renderCommonPhysView() {
       for (const [k, op] of ovMap.entries()) {
         if (stockByKey.has(k)) continue;
         const pStr = (op.path || []).join('/');
-        if (pStr.toLowerCase().startsWith('sensors/') && op.name.toLowerCase() === 'blk' && op.type === 'string') {
-          const cp = { path: op.path, pathStr: pStr, name: op.name, type: op.type, value: undefined, repeated: false, count: 1, isCustom: true };
+        const isCustomSensor = pStr.toLowerCase().startsWith('sensors/') && op.name.toLowerCase() === 'blk' && op.type === 'string';
+        // A one-click APS lives only in the draft, so its fields are surfaced the same way to stay editable.
+        const isCustomAps = pStr.toLowerCase().startsWith('activeprotectionsystem');
+        if (isCustomSensor || isCustomAps) {
+          const cp = { path: op.path, pathStr: pStr, name: op.name, type: op.type, value: isCustomAps ? op.value : undefined, repeated: Boolean(op.repeated), count: 1, isCustom: true };
           allEntries.push({ file, blkPath, blkShort, isWeaponFile: false, isNonGunWeapon: false, wepTag: '', p: cp, mirrors: [], ov: ovMap, domain: entryDomain });
         }
       }
@@ -3562,7 +3639,8 @@ function renderCommonPhysView() {
       return true;
     });
     const sensorAddRow = isSensorSwapGroup && Boolean(primaryUnitFile) && !isInfantryUnitClass(currentDetail.unitClass);
-    if (matched.length === 0 && !(sensorAddRow && !commonQ)) continue;
+    const apsAddRow = grp.id === 'cg_aps' && Boolean(primaryUnitFile) && domain === 'ground';
+    if (matched.length === 0 && !((sensorAddRow || apsAddRow) && !commonQ)) continue;
 
     matched.sort((a, b) => (a.isWeaponFile === b.isWeaponFile ? 0 : a.isWeaponFile ? -1 : 1));
     const capped = (isSwapGroup || isSensorSwapGroup) ? matched : matched.slice(0, 60);
@@ -3587,6 +3665,24 @@ function renderCommonPhysView() {
       + '<th style="width:10%">' + esc(t('colAction')) + '</th>'
       + '</tr></thead><tbody>';
 
+    // Rows that share a label (e.g. the same temperature limit in Load0 and Load1, or two engines)
+    // get the first path segment where they differ, so identical-looking rows can be told apart.
+    const labelSuffix = new Map();
+    {
+      const byLabel = new Map();
+      for (const item of capped) {
+        const lbl = describeParam(item.p, item.domain).zh + '|' + item.blkShort + '|' + (item.wepTag || '');
+        if (!byLabel.has(lbl)) byLabel.set(lbl, []);
+        byLabel.get(lbl).push(item);
+      }
+      for (const items of byLabel.values()) {
+        if (items.length < 2) continue;
+        const segs = items.map((it) => (it.p.pathStr || '').split('/'));
+        let at = 0;
+        while (at < 8 && segs.every((s) => s[at] === segs[0][at])) at++;
+        items.forEach((it, i) => { if (segs[i][at]) labelSuffix.set(it, segs[i][at]); });
+      }
+    }
     for (const item of capped) {
       const rowIdx = renderedRows.length;
       renderedRows.push(item);
@@ -3646,7 +3742,7 @@ function renderCommonPhysView() {
       html += '<tr class="' + (changed ? 'changed' : '') + '">'
         + '<td><div class="param-zh">'
         + (p.isCustom ? '<span class="badge ok" style="font-size:10px;padding:1px 5px">' + (lang === 'zh' ? '自定义' : 'Custom') + '</span>' : '')
-        + '<span>' + esc(desc.zh) + '</span>' + sharedBadge + '</div>'
+        + '<span>' + esc(desc.zh) + (labelSuffix.has(item) ? '<span class="mono" style="color:var(--muted);font-size:11px;margin-left:4px">（' + esc(labelSuffix.get(item)) + '）</span>' : '') + '</span>' + sharedBadge + '</div>'
         + '<div class="param-key mono">' + esc(p.name)
         + '<span class="type-tag">' + esc(p.type) + '</span>'
         + (p.repeated ? '<span class="multi-tag">×' + p.count + '</span>' : '')
@@ -3667,6 +3763,27 @@ function renderCommonPhysView() {
         + '<span style="font-size:11px;color:var(--muted)">'
         + (lang === 'zh' ? '加装 MLWS 后需同时具备「干扰物对抗系统」才会自动抛射热诱/箔条。' : 'MLWS requires a Countermeasure System block to auto-release flares/chaff.')
         + '</span></div></td></tr>';
+    }
+    if (apsAddRow) {
+      const zh = lang === 'zh';
+      const hasStockAps = primaryUnitFile.params.some((p) => (p.pathStr || '').toLowerCase().startsWith('activeprotectionsystem'));
+      const hasDraftAps = [...getOrCreateAcesFileMap(primaryUnitFile.blkPath).values()].some((op) => ((op.path || [])[0] || '').toLowerCase() === 'activeprotectionsystem');
+      const mountNode = resolveApsMountNode(primaryUnitFile.params);
+      let inner;
+      if (hasStockAps) {
+        inner = '<span style="font-size:11px;color:var(--muted)">' + esc(zh ? '该载具原版已配备主动防护系统，可直接修改上方参数。' : 'This vehicle already has a stock APS; edit its fields above.') + '</span>';
+      } else if (hasDraftAps) {
+        inner = '<button class="small danger" data-cremoveaps="1">' + esc(zh ? '移除一键加装的 APS' : 'Remove the added APS') + '</button>'
+          + '<span style="font-size:11px;color:var(--muted)">' + esc(zh ? '已加装 Trophy 式硬杀伤 APS（左右两个模块，每侧 3 发），参数可在上方修改；保存并重启游戏后生效。' : 'A Trophy-style hard-kill APS (two modules, three rounds each) is added; edit it above, then save and restart the game.') + '</span>';
+      } else if (!mountNode) {
+        inner = '<span style="font-size:11px;color:var(--muted)">' + esc(zh ? '未找到主武器的炮塔节点，无法自动加装 APS。' : 'No main-weapon turret node found, so an APS cannot be added automatically.') + '</span>';
+      } else {
+        inner = '<button class="small primary" data-caddaps="1">' + esc(zh ? '+ 一键加装主动防护系统（APS）' : '+ Add Active Protection System (APS)') + '</button>'
+          + '<span style="font-size:11px;color:var(--muted)">' + esc(zh
+            ? '写入 Trophy 式硬杀伤 APS（左右两个模块，每侧 3 发），挂载在主炮炮塔节点 ' + mountNode + ' 上。实验功能：原版 APS 依赖专用模型节点，加装到其他载具后的拦截效果需实机确认。'
+            : 'Writes a Trophy-style hard-kill APS (two modules, three rounds each) mounted on the main turret node ' + mountNode + '. Experimental: stock APS relies on dedicated model nodes, so verify interception in game.') + '</span>';
+      }
+      html += '<tr><td colspan="4" style="padding:8px 10px;background:#0e141c"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' + inner + '</div></td></tr>';
     }
     html += '</tbody></table></details>';
   }
@@ -3825,6 +3942,31 @@ function renderCommonPhysView() {
           : 'Added standard Countermeasure System (auto flare/chaff for IR/radar missiles). Save & restart to apply!',
         'ok'
       );
+    });
+  }
+  for (const btn of container.querySelectorAll('[data-caddaps]')) {
+    btn.addEventListener('click', () => {
+      if (!primaryUnitFile) return;
+      const mountNode = resolveApsMountNode(primaryUnitFile.params);
+      if (!mountNode) return;
+      const ovMap = getOrCreateAcesFileMap(primaryUnitFile.blkPath);
+      for (const op of buildStandardApsOps(mountNode)) ovMap.set(paramKey(op.path.join('/'), op.name), op);
+      setDirty(true);
+      updateModSummaryBadges();
+      renderCommonPhysView();
+      showToast(lang === 'zh' ? '已加装主动防护系统（APS），请保存并重启游戏生效。' : 'APS added. Save and restart the game to apply.', 'ok');
+    });
+  }
+  for (const btn of container.querySelectorAll('[data-cremoveaps]')) {
+    btn.addEventListener('click', () => {
+      if (!primaryUnitFile) return;
+      const ovMap = getOrCreateAcesFileMap(primaryUnitFile.blkPath);
+      for (const [k, op] of [...ovMap.entries()]) {
+        if (((op.path || [])[0] || '').toLowerCase() === 'activeprotectionsystem') ovMap.delete(k);
+      }
+      setDirty(true);
+      updateModSummaryBadges();
+      renderCommonPhysView();
     });
   }
   for (const btn of container.querySelectorAll('[data-ceditwep]')) {
