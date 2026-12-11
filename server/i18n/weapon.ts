@@ -10,7 +10,7 @@ export const WEAPON_PARAM_META: Readonly<Record<string, ParamMeta>> = {
   "gun__recoilDirAmount": { zh: "后坐方向幅度系数", effect: "后坐力方向偏移的比例，调小可让后坐更接近垂直上跳。" },
   "gun__recoilDir": { zh: "后坐方向（弧度）", effect: "后坐力的水平偏向角度，用于表现武器向侧上方跳动的特性。" },
   "gun__recoilRiseMult": { zh: "后坐上升倍率", effect: "连发过程中后坐力累积速度的倍率。" },
-  "gun__recoilControlMult": { zh: "后坐回复倍率", effect: "停火后后坐力回复速度的倍率，调大回正更快。" },
+  "gun__recoilControlMult": { zh: "准星后坐作用比例", effect: "每发后坐乘到准星偏移上的比例；调小后更多后坐只推动枪模视觉（相当于更强的自动压枪），调大则准星被推得更远。" },
   "gun__recoilSpinMult": { zh: "后坐旋转分量倍率", effect: "后坐力中枪身旋转分量的倍率，影响枪口摆动幅度。" },
   "gun__rotationSpringMult": { zh: "枪身回正弹簧倍率", effect: "枪身回到瞄准位的弹簧强度倍率，调大回正更快。" },
   "gun__visualRecoilMult": { zh: "视觉后坐倍率", effect: "仅影响第一/第三人称视图模型的后坐表现，不改变弹道。" },
@@ -27,6 +27,12 @@ export const WEAPON_PARAM_META: Readonly<Record<string, ParamMeta>> = {
   "gun__length": { zh: "武器长度（米）", effect: "影响抵肩姿态、贴墙时的武器收束与碰撞判定距离。" },
   "gun__inertialMass": { zh: "武器惯性质量（kg）", effect: "影响转向与瞄准时的惯性拖拽感，调小更跟手。" },
   "item__weight": { zh: "重量（kg）", effect: "计入士兵负重，影响移动速度与体力消耗。" },
+  // Shell power blocks: hitPower is a damage power, not a wattage, and the near/mid/far pairs
+  // store [penetration, distance]. Without these entries the token fallback reads "power" as 功率.
+  hitPower: { zh: "命中威力（点）", effect: "弹丸命中后的基础毁伤威力点数（如 120 mm 炮为 260），会乘以距离-威力曲线；不是电功率。" },
+  nearArmorPower: { zh: "近距离爆炸穿甲 [穿深, 距离]", effect: "该弹药在近距离可穿透的装甲厚度（mm）与对应距离，由毁伤系统读取。" },
+  midArmorPower: { zh: "中距离爆炸穿甲 [穿深, 距离]", effect: "该弹药在中距离可穿透的装甲厚度（mm）与对应距离。" },
+  farArmorPower: { zh: "远距离爆炸穿甲 [穿深, 距离]", effect: "该弹药在远距离可穿透的装甲厚度（mm）与对应距离。" },
   "gun__sightsDistance": { zh: "照门至准星距离（米）", effect: "机械瞄具的瞄准基线长度，影响瞄准精度与视觉表现。" },
   "gun__magnification": { zh: "瞄准倍率（倍）", effect: "开镜时的光学放大倍率，1 表示无放大。" },
   "gun__zeroingDistance": { zh: "归零距离（米）", effect: "瞄具归零所对应的距离，决定弹道与准星重合的位置。" },

@@ -562,7 +562,8 @@ check('Domain isolation & EN/ZH describeParam runtime verification', () => {
 
   // 7-domain & L1-context priority checks (same word -> distinct meaning by domain & path)
   const rNavalSpd = env.describeParam({ name: 'maxFwdSpeed', pathStr: '', type: 'real' }, 'naval');
-  assert.ok(rNavalSpd.zh.includes('舰艇') && rNavalSpd.zh.includes('m/s'), `Naval maxFwdSpeed unexpected: ${rNavalSpd.zh}`);
+  assert.ok(rNavalSpd.zh.includes('舰艇') && rNavalSpd.zh.includes('km/h'), `Naval maxFwdSpeed unexpected: ${rNavalSpd.zh}`);
+  assert.ok(rNavalSpd.effect.includes('ShipPhys'), `Naval maxFwdSpeed must defer to ShipPhys: ${rNavalSpd.effect}`);
   const rGroundSpd = env.describeParam({ name: 'maxFwdSpeed', pathStr: '', type: 'real' }, 'ground');
   assert.ok(rGroundSpd.zh.includes('km/h'), `Ground maxFwdSpeed unexpected: ${rGroundSpd.zh}`);
   const rNavalYaw = env.describeParam({ name: 'speedYaw', pathStr: 'commonWeapons/Weapon[0]', type: 'real' }, 'naval');
@@ -620,6 +621,68 @@ check('Domain isolation & EN/ZH describeParam runtime verification', () => {
   }
 });
 
+check('Semantic fixes keep path context, units and ZH/EN parity', () => {
+  const describeEnd = appJs.indexOf('function detectVehicleDomain');
+  const build = (lg) => new Function(i18nJs + '\nlet lang = ' + JSON.stringify(lg) + ';\n' + appJs.slice(0, describeEnd) + '\nreturn { describeParam };')();
+  const zh = build('zh');
+  const en = build('en');
+  const q = (env, name, pathStr, domain) => env.describeParam({ name, pathStr, type: 'real' }, domain);
+
+  // The same `power` name means engine, RWR or fire extinguisher depending on the path.
+  assert.ok(q(zh, 'power', 'EngineType0/Main', 'aircraft').zh.includes('发动机'));
+  assert.ok(q(zh, 'power', 'cockpit/rwr', 'aircraft').zh.includes('RWR'));
+  assert.ok(q(zh, 'power', 'EngineType0/FireExtinguisher', 'aircraft').zh.includes('灭火'));
+  assert.ok(q(en, 'power', 'cockpit/rwr', 'aircraft').zh.includes('RWR'));
+  assert.ok(q(en, 'power', 'EngineType0/FireExtinguisher', 'aircraft').zh.includes('Fire-extinguisher'));
+  assert.ok(q(zh, 'range', 'cockpit/rwr', 'aircraft').zh.includes('RWR'));
+  assert.ok(q(zh, 'range', 'Params', 'aircraft').zh.includes('航程'));
+
+  // The weapon-domain recoil share must not claim to be a recovery speed.
+  const rc = q(zh, 'gun__recoilControlMult', '', 'weapon');
+  assert.ok(rc.zh.includes('准星') && !rc.effect.includes('回复速度'), 'weapon recoil wording: ' + rc.zh + ' / ' + rc.effect);
+  assert.ok(q(en, 'gun__recoilControlMult', '', 'weapon').effect.includes('aim offset'));
+
+  // Power block names: hit power is damage, armour pairs are penetration.
+  assert.ok(q(zh, 'hitPower', 'bullet', 'weapon').zh.includes('命中威力'));
+  assert.ok(q(zh, 'hitPower', 'bullet', 'weapon').effect.includes('不是电功率'));
+  assert.ok(q(zh, 'nearArmorPower', 'bullet', 'weapon').zh.includes('穿深'));
+  assert.ok(q(en, 'hitPower', 'bullet', 'weapon').zh.includes('Hit power'));
+
+  // Extinguisher speed and fire damage use the units the stock presets imply.
+  assert.ok(q(zh, 'engineExtinguishFireSpeed', '', 'global').zh.includes('km/h'));
+  assert.ok(q(en, 'engineExtinguishFireSpeed', '', 'global').effect.includes('km/h'));
+  assert.ok(q(zh, 'fireDamagePower', '', 'global').zh.includes('起火每秒伤害'));
+  assert.ok(q(en, 'fireDamagePower', '', 'global').zh.includes('Fire damage'));
+
+  // RCS no longer asserts a direction the engine does not document.
+  assert.ok(!q(zh, 'rcs', '', 'sensor').effect.includes('调大则降低'), 'rcs direction must stay unstated');
+  assert.ok(q(en, 'rcs', '', 'sensor').effect.includes('do not infer'));
+
+  // Turret bone node and modification tier are named with their purpose.
+  assert.ok(q(zh, 'head', 'commonWeapons/Weapon[0]/turret', 'ground').zh.includes('骨骼'));
+  assert.ok(q(zh, 'head', 'commonWeapons/Weapon[0]/turret', 'naval').zh.includes('骨骼'));
+  assert.ok(q(zh, 'tier', 'modifications/laser_rangefinder', 'ground').zh.includes('层级'));
+  assert.ok(q(en, 'tier', 'modifications/laser_rangefinder', 'ground').zh.includes('tier'));
+
+  // Naval max speed is an AI/simplified cap, not the ship's real top speed.
+  assert.ok(q(zh, 'maxFwdSpeed', '', 'naval').effect.includes('ShipPhys'));
+  assert.ok(q(en, 'maxFwdSpeed', '', 'naval').effect.includes('ShipPhys'));
+
+  // Infantry weights and the bullet-mass claim.
+  assert.ok(q(zh, 'item__weight', '', 'infantry_weapon').zh.includes('物品重量'));
+  assert.ok(q(en, 'item__weight', '', 'infantry_weapon').zh.includes('Item weight'));
+  const mass = q(zh, 'mass', '', 'infantry_weapon');
+  assert.ok(!mass.effect.includes('直接决定') && !mass.effect.includes('同时提高穿深与后坐'), 'mass claim must stay cautious: ' + mass.effect);
+  assert.ok(q(en, 'mass', '', 'infantry_weapon').effect.includes('verify in game'));
+
+  // `item__id:i` is an instance id in both languages, not a generic enum value.
+  assert.ok(q(zh, 'value', 'm1a1_thompson/item__id:i', 'infantry_weapon').zh.includes('物品实例编号'));
+  assert.ok(q(en, 'value', 'm1a1_thompson/item__id:i', 'infantry_weapon').zh.includes('Item instance id'));
+
+  // Display formatting: the stock line rounds float32 noise, and the tooltip counts 32 files.
+  assert.ok(appJs.includes('Math.round(v * 1e6) / 1e6'), 'formatBlkVal must round reals');
+  assert.ok(html.includes('等 32 个全局文件'), 'global page tooltip must match GLOBAL_BLK_CATALOG');
+});
 check('Infantry weapon domain: own meanings for shared names, path-labelled slots, and ZH/EN key parity', () => {
   const describeEnd = appJs.indexOf('function detectVehicleDomain');
   const build = (lg) => new Function(i18nJs + '\nlet lang = ' + JSON.stringify(lg) + ';\n' + appJs.slice(0, describeEnd) + '\nreturn { describeParam };')();
@@ -1637,35 +1700,35 @@ if (rgIdx >= 0 && process.argv[rgIdx + 1]) {
     }
   });
 
-  check('Real-game 6-domain i18n exact coverage >= 98.0%', () => {
-    const describeEnd = appJs.indexOf('function detectVehicleDomain');
-    const snippet = i18nJs + '\nlet lang = "zh";\n' + appJs.slice(0, describeEnd) + '\nreturn { describeParam };';
-    const { describeParam } = new Function(snippet)();
+  // Fixed-sample coverage: 20 representative files per domain (all files for global, because
+  // char.vromfs.bin holds seven of them), plus 20 units for infantry and 20 vehicles for wpcost.
+  // Rows count every occurrence; contexts count unique pathStr+name. The sample list is frozen in
+  // scripts/i18n-coverage.mjs, so a number can never be improved by swapping in easier files.
+  const covMod = await import(path.join(rootDir, 'scripts/i18n-coverage.mjs'));
+  const buildCovEnv = (lg) => {
+    const fn = new Function(i18nJs + '\nlet lang = ' + JSON.stringify(lg) + ';\n' + appJs.slice(0, appJs.indexOf('function detectVehicleDomain')) + '\nreturn { describeParam };')();
+    fn.describeParam.lang = lg;
+    return fn.describeParam;
+  };
+  const zhCoverage = await covMod.measureCoverage(insp, buildCovEnv('zh'));
+  const enCoverage = await covMod.measureCoverage(insp, buildCovEnv('en'));
 
-    const testCases = {
-      ground: ['gamedata/units/tankmodels/jp_type_10.blk', 'gamedata/units/tankmodels/germ_leopard_2a7v.blk', 'gamedata/units/tankmodels/ussr_t_90m_2020.blk'],
-      aircraft: ['gamedata/flightmodels/f_2a.blk', 'gamedata/flightmodels/fm/f_2a.blk', 'gamedata/flightmodels/su_30mkm.blk', 'gamedata/flightmodels/fm/su_30mkm.blk'],
-      helicopter: ['gamedata/flightmodels/ah_64e_indonesia.blk', 'gamedata/flightmodels/fm/ah_64e_indonesia.blk', 'gamedata/flightmodels/ka_52.blk'],
-      naval: ['gamedata/units/ships/jp_battleship_yamato.blk', 'gamedata/units/ships/us_destroyer_fletcher.blk'],
-      weapon: ['gamedata/weapons/rocketguns/jp_aam3.blk', 'gamedata/weapons/rocketguns/su_kh_38mle.blk', 'gamedata/weapons/groundmodels_weapons/120mm_tkg_user_cannon.blk', 'gamedata/weapons/cannonjm61a2.blk'],
-      sensor: ['gamedata/sensors/jp_j_apg_2.blk', 'gamedata/sensors/naval/jp_type_22.blk'],
-    };
-    for (const [domain, files] of Object.entries(testCases)) {
-      let total = 0;
-      let exact = 0;
-      for (const f of files) {
-        const res = insp.inspectAcesBlk(f);
-        if (!res.ok) continue;
-        for (const p of res.params) {
-          total++;
-          const d = describeParam(p, domain);
-          if (!/^(费用类参数|倍率\/系数类参数|性能类参数|防护\/耐久类参数|概率类参数|角度\/限位类参数|多值列表参数|多维向量\/区间参数|文本配置项|数值参数|布尔开关项)：/.test(d.effect)) exact++;
-        }
-      }
-      const pct = total > 0 ? (exact / total) * 100 : 0;
-      console.log(`         ${domain.padEnd(11)} ${pct.toFixed(2)}% (${exact}/${total})`);
-      assert.ok(pct >= 98.0, `${domain} coverage ${pct.toFixed(2)}% < 98.0%`);
+  check('Fixed-sample coverage: complete, with 98% rows on the eight covered domains', () => {
+    for (const [domain, r] of Object.entries(zhCoverage)) {
+      const en = enCoverage[domain];
+      console.log('         ' + domain.padEnd(16) + ' zh rows ' + String(r.rowsPct).padStart(6) + '% (' + r.rowsExact + '/' + r.rows + ')  names ' + String(r.namesPct).padStart(6) + '% (' + r.namesExact + '/' + r.names + ')  contexts ' + String(r.exactPct).padStart(6) + '% (' + r.exact + '/' + r.contexts + ')  fallback ' + r.fallback + '  unconfirmed ' + r.unconfirmed + '  | en rows ' + String(en.rowsPct).padStart(6) + '%');
     }
+    for (const domain of ['ground', 'aircraft', 'helicopter', 'naval', 'weapon', 'sensor', 'global', 'infantry_weapon']) {
+      assert.ok(zhCoverage[domain].rowsPct >= 98.0, domain + ' rows ' + zhCoverage[domain].rowsPct + '% < 98.0%');
+      assert.ok(enCoverage[domain].rowsPct >= 98.0, domain + ' EN rows ' + enCoverage[domain].rowsPct + '% < 98.0%');
+    }
+    // This batch measures wpcost and infantry_unit for the first time and reports their gaps;
+    // they are listed in the audit report for the next batch instead of being hidden by a lower bar.
+    assert.ok(zhCoverage.wpcost.rows > 0 && zhCoverage.infantry_unit.rows > 0, 'wpcost/infantry_unit must be measured');
+    for (const domain of ['wpcost', 'infantry_unit']) {
+      if (zhCoverage[domain].rowsPct < 98.0) console.log('         [GAP] ' + domain + ' rows ' + zhCoverage[domain].rowsPct + '% (next batch)');
+    }
+    assert.equal(zhCoverage.ground.rowsExact + zhCoverage.ground.rowsFallback + zhCoverage.ground.rowsUnconfirmed, zhCoverage.ground.rows, 'row buckets must add up');
   });
   check('Real-game infantry weapon i18n exact coverage >= 98.0% (tab payload + global template pages)', () => {
     // Coverage = exact / total, where total counts every parameter the panel actually renders and

@@ -9,6 +9,8 @@ export const GROUND_PARAM_META: Readonly<Record<string, ParamMeta>> = {
   yaw: { zh: "炮塔/武器水平射界 [左限, 右限] (°)", effect: "扩大区间可增加炮塔或固定火炮的水平射界范围。" },
   pitch: { zh: "火炮俯仰角范围 [俯角, 仰角] (°)", effect: "调小下限可增加俯角，调大上限可增加仰角。" },
   power: { zh: "发动机功率 / 马力 (hp)", effect: "调大可提升地面载具加速与爬坡能力。" },
+  head: { zh: "炮塔/武器头部骨骼节点名", effect: "该炮塔或武器头部绑定的骨骼节点（如 bone_turret），决定旋转与瞄准动画的基准；一般保持默认。" },
+  tier: { zh: "改装件层级 (1–4)", effect: "该改装件在改装界面中的层级编号，用于分组与研发顺序；不改变性能。" },
   hasDmg2: { zh: "启用二级毁伤模型", effect: "控制是否启用精细毁伤判定，通常保持默认。" },
   rearmSmokeTimeOnField: { zh: "战地烟雾弹补给时间 (s)", effect: "调小可加快在占领点补充烟雾弹的速度。" },
   minDistBetween: { zh: "单位间最小防重叠间距 (m)", effect: "用于编队或刷新时的最小安全间隔距离。" },

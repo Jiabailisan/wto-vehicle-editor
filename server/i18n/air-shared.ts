@@ -485,5 +485,6 @@ export const AIR_SHARED_PARAM_META: Readonly<Record<string, ParamMeta>> = {
   defaultPitch: { zh: "默认俯仰指向角 (°)", effect: "调整机载武器转塔或光电云台的初始俯仰归位角度。" },
   head: { zh: "转塔 / 云台水平旋转模型节点", effect: "绑定 3D 模型中随水平旋转的转塔或云台节点名，修改不当会导致旋转动画异常。" },
   parkInDeadzone: { zh: "进入活动死区自动归位", effect: "设为 true 时目标越过活动死区后自动停靠在边界处，设为 false 保持当前位置。" },
-  power: { zh: "航空发动机额定功率 (hp)", effect: "调大可直接提高活塞或涡桨发动机输出功率与爬升率。" },
+  power: { zh: "活塞/涡桨发动机额定功率 (hp)", effect: "调大可直接提高活塞或涡桨发动机输出功率与爬升率；喷气发动机的推力另用 thrust 参数。" },
+  tier: { zh: "改装件层级 (1–4)", effect: "该改装件在改装界面中的层级编号，用于分组与研发顺序；不改变性能。" },
 };

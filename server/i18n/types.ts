@@ -31,6 +31,9 @@ export interface ContextParamRule {
   readonly name: string;
   readonly zh: string;
   readonly effect: string;
+  /** English label/effect for the same rule; omitted when the rule refines Chinese only. */
+  readonly enZh?: string;
+  readonly enEffect?: string;
 }
 
 export interface SectionRule {

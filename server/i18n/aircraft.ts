@@ -130,6 +130,33 @@ export const AIRCRAFT_PARAM_META: Readonly<Record<string, ParamMeta>> = {
 
 export const AIRCRAFT_CONTEXT_RULES: readonly ContextParamRule[] = [
   {
+    "domains": ["aircraft"],
+    "pathIncludes": "rwr",
+    "name": "power",
+    "zh": "RWR 接收机功率标定值",
+    "effect": "雷达告警接收机的功率标定参数；具体告警距离换算由游戏内核决定，修改后请实机确认。",
+    "enZh": "RWR receiver power (calibration)",
+    "enEffect": "Power calibration of the radar-warning receiver; the engine converts it into warning range, so verify any change in game."
+  },
+  {
+    "domains": ["aircraft"],
+    "pathIncludes": "fireextinguisher",
+    "name": "power",
+    "zh": "灭火系统功率标定值",
+    "effect": "发动机灭火瓶/灭火系统的功率标定参数；实际灭火速率由游戏内核决定，修改后请实机确认。",
+    "enZh": "Fire-extinguisher power (calibration)",
+    "enEffect": "Power calibration of the engine fire-extinguisher system; the engine decides the actual rate, so verify changes in game."
+  },
+  {
+    "domains": ["aircraft"],
+    "pathIncludes": "rwr",
+    "name": "range",
+    "zh": "RWR 探测距离 (m)",
+    "effect": "告警接收机可发现雷达照射的最大距离（米）；具体灵敏度曲线由游戏内核决定。",
+    "enZh": "RWR detection range (m)",
+    "enEffect": "Maximum distance at which the receiver detects a radar emission; the sensitivity curve is engine-side."
+  },
+  {
     "domains": [
       "aircraft"
     ],
