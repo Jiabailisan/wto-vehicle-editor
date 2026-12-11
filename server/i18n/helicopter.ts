@@ -6,7 +6,7 @@ export const HELICOPTER_PARAM_META: Readonly<Record<string, ParamMeta>> = {
   ...AIR_SHARED_PARAM_META,
   mainTurret: { zh: "核心武器转塔标志", effect: "标识该转塔是否为机载主武器或核心观瞄转塔。" },
   turretIdx: { zh: "关联转塔 / 光电云台索引号", effect: "指定该瞄具、显示屏或干扰设备绑定的机载转塔编号。" },
-  power: { zh: "涡轴发动机额定功率 (hp)", effect: "调大可提升直升机旋翼总距升力、悬停推重比与爬升能力。" },
+  power: { zh: "发动机功率参数（单位待确认）", effect: "发动机功率类参数；实际含义与单位随该发动机 Type（活塞/涡轴/喷气）而异，客户端未找到单位换算与升力换算的消费者证据，修改请实机验证。rwr/fireextinguisher 下的 power 由对应上下文条目单独解释。" },
   ArcadeRudderSensMultiplier: { zh: "街机方向舵灵敏度倍率", effect: "仅在街机空战中放大方向舵操纵灵敏度。" },
   shell: { zh: "弹壳抛壳口节点名", effect: "绑定开火后抛出空弹壳的 3D 模型节点，保持默认。" },
   gunDm: { zh: "火炮本体毁伤节点 (DM)", effect: "绑定该副炮/机炮对应的内构毁伤节点名。" },

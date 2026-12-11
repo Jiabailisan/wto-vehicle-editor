@@ -123,6 +123,7 @@ export const EN_PARAM_META_OVERRIDES: Readonly<Partial<Record<ParamDomain, Reado
     },
   },
   aircraft: {
+    power: { label: "Engine power parameter (unit unconfirmed)", effect: "Engine power-type parameter; meaning and unit depend on the engine Type (piston / turboprop / jet). No client-side consumer proves an hp unit — verify in game." },
     chuteFlapVarName: { label: "Parachute deploy animation variable (not flaps)", effect: "FM animation variable for the drag-chute deploy, grouped with chuteAnimVarName/chuteTimeScaleParam; it is not a flap." },
     azimuth: { label: "RWR receiver azimuth (angle unit unconfirmed)", effect: "Centre azimuth of this warning-receiver sector; no client-side conversion." },
     elevation: { label: "RWR receiver elevation (angle unit unconfirmed)", effect: "Centre elevation of this warning-receiver sector; no client-side conversion." },
@@ -152,6 +153,7 @@ export const EN_PARAM_META_OVERRIDES: Readonly<Partial<Record<ParamDomain, Reado
     },
   },
   helicopter: {
+    power: { label: "Engine power parameter (unit unconfirmed)", effect: "Engine power-type parameter; meaning and unit depend on the engine Type (piston / turboshaft / jet). No client-side consumer proves an hp unit or a lift conversion — verify in game. Power under rwr/fireextinguisher is described by its own context entries." },
     turretTurnSfxPath: { label: "Turret-turn SFX event path", effect: "Event path of the turret-turn sound; audio only." },
     turretTurnSfxPathStudio: { label: "Turret-turn FMOD Studio event path", effect: "FMOD Studio path of the turret-turn sound; audio only." },
     turretTurnSfxName: { label: "Turret-turn SFX event name", effect: "Sound event played when the turret turns; audio only." },
