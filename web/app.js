@@ -2427,6 +2427,7 @@ const UI_TEXT = {
     gSearchPh: '搜索中文含义 / 参数名 / 块路径（如 当量、超压、破片、跳弹、strengthEquivalent）...',
     allBlocks: '全部数据块',
     rawModeTitle: '直接以原始 BLK 文本格式编辑当前全局文件，保存时原样保留，不进行任何格式化',
+    globalPageTitle: '进入全游全局参数编辑页（explosive.blk、armor_classes.blk、gameparams.blk、crew_skills.blk 等 32 个全局文件，支持精密汉化、分类与原始格式编辑）',
     rawBannerMsg: '当前全局文件已启用「原始格式编辑」（原样保存不格式化）；下方表格已实时同步预览原始文本内容，并支持在表格中继续叠加微调。',
     bannerOpenRaw: '进入原始编辑',
     bannerClearRaw: '清除原始文本覆盖',
@@ -2499,6 +2500,7 @@ const UI_TEXT = {
     gSearchPh: 'Search meaning / param name / block path (e.g. strengthEquivalent)...',
     allBlocks: 'All Blocks',
     rawModeTitle: 'Edit this global file as raw BLK text, saved verbatim without any formatting',
+    globalPageTitle: 'Open the global BLK editor page (explosive.blk, armor_classes.blk, gameparams.blk, crew_skills.blk and 32 global files in total, with fine-grained localization, categories and raw-format editing)',
     rawBannerMsg: 'Raw editing is on for this global file (saved verbatim, no reformatting); the table below previews the raw text live and still accepts table edits.',
     bannerOpenRaw: 'Enter Raw Editing',
     bannerClearRaw: 'Clear Raw Text Override',
@@ -2658,6 +2660,8 @@ function applyUiLanguage() {
   setT('btnGToggleAll', 'toggleAll');
   const gRawBtnEl = document.getElementById('btnGRawMode');
   if (gRawBtnEl) gRawBtnEl.title = t('rawModeTitle');
+  const gPageBtnEl = document.getElementById('btnGlobalPage');
+  if (gPageBtnEl) gPageBtnEl.title = t('globalPageTitle');
   const gBannerMsg = document.querySelector('#gRawOverrideBanner span');
   if (gBannerMsg) gBannerMsg.textContent = t('rawBannerMsg');
   setT('btnGBannerOpenRaw', 'bannerOpenRaw');
@@ -3564,8 +3568,8 @@ function renderCommonPhysView() {
       + '<summary>'
       + '<span class="sec-title"><span class="sec-arrow">▶</span>' + esc(lang === 'zh' ? grp.titleZh : grp.titleEn) + '<span class="sec-en">' + esc(grp.titleEn) + '</span></span>'
       + '<span style="display:flex;gap:6px;align-items:center">'
-      + (modInGrp > 0 ? '<span class="badge accent">已改 ' + modInGrp + '</span>' : '')
-      + '<span class="badge">' + capped.length + ' 项</span>'
+      + (modInGrp > 0 ? '<span class="badge accent">' + (lang === 'zh' ? '已改 ' : 'Mod ') + modInGrp + '</span>' : '')
+      + '<span class="badge">' + capped.length + (lang === 'zh' ? ' 项' : ' items') + '</span>'
       + '</span></summary>'
       + '<table class="blk-table"><thead><tr>'
       + '<th style="width:27%">' + esc(t('colParam')) + '</th>'
@@ -4128,7 +4132,7 @@ function renderGroupedBlkExplorer(opts) {
   if (!inspected || !inspected.ok) {
     chipsEl.innerHTML = '';
     container.innerHTML = '<div class="section" style="text-align:center;color:var(--muted);padding:20px">未能读取目标 BLK 文件（' + esc(inspected?.error || '未加载') + '）。</div>';
-    document.getElementById(statsId).textContent = '0 项';
+    document.getElementById(statsId).textContent = lang === 'zh' ? '0 项' : '0 items';
     return;
   }
 
