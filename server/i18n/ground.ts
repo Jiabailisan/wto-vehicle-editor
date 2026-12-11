@@ -1,4 +1,16 @@
 import type { CommonGroupRule, ContextParamRule, ParamMeta, SectionRule } from "./types.ts";
+import {
+  ENGINE_SECTION_RULES,
+  MECHANICS_SECTION_RULES,
+  MASS_SECTION_RULES,
+  MOBILITY_SECTION_RULES,
+  WEAPON_CONTROL_SECTION_RULES,
+  OPTICS_SECTION_RULES,
+  SOURCE_SECTION_RULES,
+  PROTECTION_SECTION_RULES,
+  VISUAL_SECTION_RULES,
+  OTHER_SECTION_RULES,
+} from "./ground-sections/index.ts";
 
 /** Ground vehicles (tankmodels / wheeled_vehicles) dedicated parameter dictionary. */
 export const GROUND_PARAM_META: Readonly<Record<string, ParamMeta>> = {
@@ -285,272 +297,18 @@ export const GROUND_CONTEXT_RULES: readonly ContextParamRule[] = [
     "effect": "指向该载具的武器挂载预设 BLK 路径。"
   }
 ];
-
+/** Ground section rules (pure re-export split across ./ground-sections/*). */
 export const GROUND_SECTION_RULES: readonly SectionRule[] = [
-  {
-    "id": "g_engine",
-    "titleZh": "动力与发动机",
-    "titleEn": "Engine & Powerplant",
-    "order": 10,
-    "topBlocks": [
-      "auxiliarypowerunit"
-    ],
-    "pathKeywords": [
-      "vehiclephys/engine"
-    ],
-    "nameKeywords": [
-      "horsepower",
-      "maxrpm",
-      "minrpm",
-      "torque",
-      "arcadepowermult"
-    ]
-  },
-  {
-    "id": "g_mechanics",
-    "titleZh": "变速箱、齿比与传动",
-    "titleEn": "Transmission, Gears & Steering",
-    "order": 20,
-    "pathKeywords": [
-      "vehiclephys/mechanics",
-      "gearratios"
-    ],
-    "nameKeywords": [
-      "gearratio",
-      "maingearratio",
-      "sidegearratio",
-      "neutralgearratio",
-      "clutch",
-      "brake",
-      "steer",
-      "drivegearradius"
-    ]
-  },
-  {
-    "id": "g_mass",
-    "titleZh": "质量、燃油与重心",
-    "titleEn": "Mass, Fuel & Center of Gravity",
-    "order": 30,
-    "pathKeywords": [
-      "vehiclephys/mass",
-      "fueltanks"
-    ],
-    "nameKeywords": [
-      "empty",
-      "fuel",
-      "centerofgravity",
-      "momentofinertia",
-      "mass"
-    ]
-  },
-  {
-    "id": "g_mobility",
-    "titleZh": "履带、车轮与悬挂",
-    "titleEn": "Tracks, Wheels & Suspension",
-    "order": 40,
-    "topBlocks": [
-      "physsys",
-      "controldevices"
-    ],
-    "pathKeywords": [
-      "vehiclephys/tracks",
-      "vehiclephys/suspension",
-      "vehiclephys/wheels",
-      "vehiclephys"
-    ],
-    "nameKeywords": [
-      "fric",
-      "track",
-      "wheel",
-      "spring",
-      "damp",
-      "suspension",
-      "maxfwdspeed",
-      "maxrevspeed",
-      "maxaccel",
-      "maxdecel",
-      "maxangspeed"
-    ]
-  },
-  {
-    "id": "g_turret",
-    "titleZh": "炮塔转速、射界与稳定器",
-    "titleEn": "Turret Traverse, Limits & Stabilizer",
-    "order": 50,
-    "pathKeywords": [
-      "gunstabilizer",
-      "stabilizer",
-      "limits",
-      "limitstable",
-      "/turret"
-    ],
-    "nameKeywords": [
-      "speedyaw",
-      "speedpitch",
-      "defaultyaw",
-      "defaultpitch",
-      "hasvertical",
-      "hashorizontal",
-      "speedlimit",
-      "yaw",
-      "pitch",
-      "turretspeed"
-    ]
-  },
-  {
-    "id": "g_weapons",
-    "titleZh": "主炮与副武器",
-    "titleEn": "Main Gun & Secondary Weapons",
-    "order": 60,
-    "topBlocks": [
-      "weapon_presets",
-      "weaponpilons",
-      "weapons"
-    ],
-    "pathKeywords": [
-      "commonweapons",
-      "weaponslots"
-    ],
-    "nameKeywords": [
-      "reloadtime",
-      "shotfreq",
-      "recoil",
-      "bullet",
-      "barrel",
-      "breech",
-      "weapontype"
-    ]
-  },
-  {
-    "id": "g_ammo",
-    "titleZh": "弹药架、待发弹药与殉爆",
-    "titleEn": "Ammo Stowages, Ready Rack & Detonation",
-    "order": 70,
-    "topBlocks": [
-      "ammostowages",
-      "ammo",
-      "compartments"
-    ],
-    "pathKeywords": [
-      "ammostowages"
-    ],
-    "nameKeywords": [
-      "replenishment",
-      "autoload",
-      "backupmanualloading",
-      "firststage",
-      "fatalexplosion",
-      "fatalfire"
-    ]
-  },
-  {
-    "id": "g_optics",
-    "titleZh": "观瞄、夜视、热成像与雷达",
-    "titleEn": "Optics, Night Vision, Thermal & Radar",
-    "order": 80,
-    "topBlocks": [
-      "cockpit",
-      "sensors",
-      "nightvision",
-      "commanderview",
-      "gunconvergence",
-      "activeprotectionsystem",
-      "ircmprojector",
-      "antiaircomplexmenu"
-    ],
-    "pathKeywords": [
-      "nightvision",
-      "sight",
-      "cockpit",
-      "rangefinder",
-      "sensors",
-      "radar"
-    ],
-    "nameKeywords": [
-      "zoom",
-      "fov",
-      "sight",
-      "thermal",
-      "night",
-      "laser",
-      "rangefinder",
-      "resolution",
-      "radar"
-    ]
-  },
-  {
-    "id": "g_mods",
-    "titleZh": "改装件覆盖 (modifications)",
-    "titleEn": "Modifications Overrides",
-    "order": 85,
-    "topBlocks": [
-      "modifications"
-    ],
-    "pathKeywords": [],
-    "nameKeywords": []
-  },
-  {
-    "id": "g_armor",
-    "titleZh": "装甲与损伤模型 (DM)",
-    "titleEn": "Armor & Damage Model",
-    "order": 90,
-    "topBlocks": [
-      "damageparts",
-      "damageeffects",
-      "metaparts",
-      "tank_crew",
-      "fireparams",
-      "repairparts",
-      "dmgangles",
-      "unitdmpartfx",
-      "dmgposoffset"
-    ],
-    "pathKeywords": [
-      "damageparts",
-      "damageeffects"
-    ],
-    "nameKeywords": [
-      "armor",
-      "hp",
-      "shatter",
-      "ricochet",
-      "pressure",
-      "damage"
-    ]
-  },
-  {
-    "id": "g_visual",
-    "titleZh": "视觉特效、音效与外观",
-    "titleEn": "Visual FX, Audio & Cosmetics",
-    "order": 95,
-    "topBlocks": [
-      "unitfx",
-      "backfirefx",
-      "skin",
-      "user_skin",
-      "default_skin",
-      "sound",
-      "chainik",
-      "ikgunner",
-      "ikpilot",
-      "wreckedparts",
-      "attachables",
-      "xray_viewer_data",
-      "xrayoverride",
-      "stopsignallights",
-      "smokescreenexhaustemitters"
-    ],
-    "pathKeywords": [],
-    "nameKeywords": []
-  },
-  {
-    "id": "g_other",
-    "titleZh": "基础属性与其他参数",
-    "titleEn": "General & Other Parameters",
-    "order": 99,
-    "pathKeywords": [],
-    "nameKeywords": []
-  }
+  ...ENGINE_SECTION_RULES,
+  ...MECHANICS_SECTION_RULES,
+  ...MASS_SECTION_RULES,
+  ...MOBILITY_SECTION_RULES,
+  ...WEAPON_CONTROL_SECTION_RULES,
+  ...OPTICS_SECTION_RULES,
+  ...SOURCE_SECTION_RULES,
+  ...PROTECTION_SECTION_RULES,
+  ...VISUAL_SECTION_RULES,
+  ...OTHER_SECTION_RULES,
 ];
 
 export const GROUND_COMMON_GROUPS: readonly CommonGroupRule[] = [
