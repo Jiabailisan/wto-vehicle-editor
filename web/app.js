@@ -1870,13 +1870,59 @@ function describeParam(p, domain) {
 
   const wheelNodeM = /^wheel_([lrc])_(\d+)$/i.exec(name);
   if (wheelNodeM && pathLower.includes('suspension')) {
-    const side = wheelNodeM[1].toLowerCase() === 'l' ? '左侧' : (wheelNodeM[1].toLowerCase() === 'r' ? '右侧' : '中置');
-    const isSteer = pathLower.includes('steering');
+    const sideL = wheelNodeM[1].toLowerCase();
+    const sideZh = sideL === 'l' ? '左侧' : (sideL === 'r' ? '右侧' : '中置');
+    const wheelId = wheelNodeM[2];
+    // Stock tankmodels place wheel_<side>_<N> under different suspension sub-blocks with
+    // different meanings (gamedata/units/tankmodels): direct suspension = collision radius,
+    // wheelsWidth = wheel width, wheelsDamageWeight = damage weight, driven/wheels = flags,
+    // steeringDeflection = steering deflection, steeringNodes = bone node names (t strings).
+    const parentSeg = (pathStr.split('/').pop() || '').toLowerCase();
+    if (p.type === 't' || parentSeg === 'steeringnodes' || parentSeg === 'wheelscarts') {
+      return {
+        zh: sideZh + '第 ' + wheelId + ' 号车轮关联骨骼名',
+        effect: '该车轮绑定的骨骼节点名（bone_wheel_* 等），字符串资源引用，非数值参数。',
+      };
+    }
+    if (parentSeg === 'wheelswidth') {
+      return {
+        zh: sideZh + '第 ' + wheelId + ' 号车轮宽度',
+        effect: '悬挂模型中该车轮/轮胎的宽度参数。',
+      };
+    }
+    if (parentSeg === 'wheelsdamageweight') {
+      return {
+        zh: sideZh + '第 ' + wheelId + ' 号车轮毁伤权重',
+        effect: '毁伤模型中该车轮所占权重，影响车轮受损判定与毁伤分配。',
+      };
+    }
+    if (parentSeg === 'driven') {
+      return {
+        zh: sideZh + '第 ' + wheelId + ' 号车轮驱动标记',
+        effect: '该车轮是否由传动系统驱动（布尔标记）。',
+      };
+    }
+    if (parentSeg === 'wheels') {
+      return {
+        zh: sideZh + '第 ' + wheelId + ' 号车轮启用标记',
+        effect: '该车轮是否参与悬挂/车轮模拟（布尔标记）。',
+      };
+    }
+    if (parentSeg === 'steeringdeflection') {
+      return {
+        zh: sideZh + '第 ' + wheelId + ' 号车轮转向偏转角',
+        effect: '转向时该车轮的最大转向偏转角。',
+      };
+    }
+    if (parentSeg === 'suspension') {
+      return {
+        zh: sideZh + '第 ' + wheelId + ' 号车轮半径 (m)',
+        effect: '定义该负重轮/轮胎的物理碰撞半径，需与 3D 模型匹配。',
+      };
+    }
     return {
-      zh: side + '第 ' + wheelNodeM[2] + ' 号车轮' + (isSteer ? '转向角倍率' : '半径 (m)'),
-      effect: isSteer
-        ? '控制该车轮随方向盘转向的角度比例（正负区分前轮/后轮随动转向）。'
-        : '定义该负重轮/轮胎的物理碰撞半径，需与 3D 模型匹配。',
+      zh: sideZh + '第 ' + wheelId + ' 号车轮参数',
+        effect: '悬挂系统 ' + sideZh + '第 ' + wheelId + ' 号车轮的参数（含义视所在子块而定）。',
     };
   }
 
