@@ -152,6 +152,11 @@ export const INFANTRY_WEAPON_SAMPLE = {
 const GENERIC_ZH = /^(费用类参数|倍率\/系数类参数|性能类参数|防护\/耐久类参数|概率类参数|角度\/限位类参数|多值列表参数|多维向量\/区间参数|文本配置项|数值参数|布尔开关项)：/;
 const GENERIC_EN = /(boolean toggle|asset path, preset, or identifier|Duration \/ timing parameter|Multiplier \/ scaling coefficient|Performance parameter|Protection \/ durability parameter|Probability \/ weight parameter|Angle \/ arc limit parameter|Multi-value list|vector\/range parameter|numeric parameter)\.?$/;
 const UNCONFIRMED = /(待实机确认|待确认|待实机验证|实机验证|由游戏内核决定|由引擎决定|引擎内部值|由引擎解释|未见客户端调用点|未公开|engine-side|engine decides|engine value|engine interprets|verify in game|not visible in client|unverified|unconfirmed)/i;
+// Source-tier marking (i18n-99-recovery). A bare-convention unit (m/s/kg/°/…) is not confirmed by
+// client consumption, so it counts toward purpose but NOT toward the strict metric; a concrete data
+// anchor (an explicit example or a tied value) or a unit-free structural definition does count.
+const UNIT_RE = /[（(]\s*(?:m|s|sec|kg|mm|cm|km|G|N|dB|m²|m2|kg\/m³|kt|kts|rad|°|deg|°\/s|deg\/s|m\/s|km\/h|发\/秒|次\/秒|秒|米|度|弧度|倍|点|pt|pts|points?)\s*[)）]/;
+const ANCHOR_RE = /(e\.g\.|例如|例如|\b如\b|typically|约|\s=\s|\b\d+(?:\.\d+)?\s*(?:mm|cm|m|kg|kt|G|N|dB)\b)/;
 
 // Data identifiers (template names, resource paths, ids, dynamic keyed blocks) are not user
 // parameters. They are counted separately and kept in the full denominator, never mixed into the
@@ -182,8 +187,11 @@ export function isDataParam(p) {
 function bucket(label, effect, lang) {
   const generic = lang === 'zh' ? GENERIC_ZH : GENERIC_EN;
   if (generic.test(effect) || generic.test(label)) return 'fallback';
-  if (UNCONFIRMED.test(label) || UNCONFIRMED.test(effect)) return 'unconfirmed';
-  return 'exact';
+  const text = label + ' ' + effect;
+  if (UNCONFIRMED.test(text)) return 'unconfirmed'; // engine-internal value / explicitly pending
+  if (ANCHOR_RE.test(text)) return 'exact'; // concrete data anchor ties value+unit
+  if (UNIT_RE.test(text)) return 'unconfirmed'; // bare-convention unit: purpose yes, strict no
+  return 'exact'; // unit-free structural / physical definition
 }
 
 function makeAcc() {
