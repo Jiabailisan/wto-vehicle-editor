@@ -12,6 +12,7 @@ const DOMAIN_LABELS = {
   weapon: ['武器 / 弹药', 'Weapon / Ordnance'],
   sensor: ['雷达 / 传感器', 'Radar / Sensor'],
   infantry_weapon: ['步兵枪械 / 弹药', 'Infantry Weapon / Ammunition'],
+  infantry_unit: ['步兵单位', 'Infantry Unit'],
 };
 
 const PARAM_META_LOWER = Object.create(null);
@@ -2020,6 +2021,11 @@ function describeParam(p, domain) {
 function detectVehicleDomain(unitClass, blkPath) {
   const cls = String(unitClass || '').toLowerCase();
   const bp = String(blkPath || '').toLowerCase();
+  // A soldier's own unit BLK is an infantry unit, not a ground vehicle, in every view (header
+  // badge, common-parameters tab and full BLK explorer must agree). Keyed on the unit BLK path
+  // only: an exp_human host with an independent weapon/sensor target file still resolves by
+  // its actual file, because the weapon/sensor checks below run on those paths first.
+  if (bp.startsWith('gamedata/units/humans/')) return 'infantry_unit';
   // Infantry ECS templates (gun/attachment/unit templates) are not vehicle weapons, and their
   // `gun__*` fields mean something else, so they get their own domain before anything else matches.
   if (bp.startsWith('templates/inf/')) return 'infantry_weapon';

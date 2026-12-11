@@ -31,6 +31,8 @@ console.log('=== wto-vehicle-editor self-check ===');
 
 // 1. Module imports (Node 24 erasableSyntaxOnly compatibility)
 const i18nMod = await import(path.join(rootDir, 'server/param-i18n.ts'));
+const blkLibMod = await import(path.join(rootDir, 'server/lib/blk/index.ts'));
+const vromfsMod = await import(path.join(rootDir, 'server/lib/vromfs/index.ts'));
 const tuningMod = await import(path.join(rootDir, 'server/panel-tuning.ts'));
 const htmlMod = await import(path.join(rootDir, 'server/panel-html.ts'));
 const inspMod = await import(path.join(rootDir, 'server/blk-inspector.ts'));
@@ -1830,6 +1832,33 @@ if (rgIdx >= 0 && process.argv[rgIdx + 1]) {
     }
   });
 
+  check(`Real-game infantry regression: exp_human units resolve and classify on ${gameDir}`, () => {
+    const stockAces = path.join(gameDir, 'wtoffline', 'stock', 'aces.vromfs.bin');
+    const stockChar = path.join(gameDir, 'wtoffline', 'stock', 'char.vromfs.bin');
+    assert.ok(fs.existsSync(stockAces) && fs.existsSync(stockChar), 'stock packs must exist for the infantry regression');
+    const charArchive = vromfsMod.readArchive(fs.readFileSync(stockChar));
+    const dicts = [...charArchive.files.keys()].filter((p) => p.endsWith('.dict'));
+    const dictionary = dicts.length === 1 ? vromfsMod.getFile(charArchive, dicts[0]) : undefined;
+    const sharedNames = charArchive.files.has(vromfsMod.NAME_MAP_PATH)
+      ? blkLibMod.parseSharedNameMap(vromfsMod.getFile(charArchive, vromfsMod.NAME_MAP_PATH), dictionary).names
+      : [];
+    const charRaw = vromfsMod.getFile(charArchive, 'config/wpcost.blk');
+    const wcRoot = blkLibMod.isBinaryBlk(charRaw)
+      ? blkLibMod.decodeBlk(charRaw, { names: sharedNames, dictionary })
+      : blkLibMod.parseBlkText(Buffer.from(charRaw).toString('utf8'));
+    const expHuman = wcRoot.blocks.filter((b) => b.params.some((p) => p.name === 'unitClass' && p.value.type === 'string' && p.value.value === 'exp_human')).map((b) => b.name);
+    assert.ok(expHuman.length >= 40, 'expected ~49 exp_human wpcost entries, got ' + expHuman.length);
+    let resolved = 0;
+    for (const id of expHuman) {
+      const r = insp.resolveInfantryWeapon(id);
+      if (r.ok) resolved++;
+      const tree = insp.readStockAcesBlkTree('gamedata/units/humans/' + id + '.blk');
+      assert.ok(tree, id + ' unit BLK must be readable from stock');
+    }
+    assert.equal(resolved, expHuman.length, 'every exp_human unit must resolve to a primary gun');
+  });
+
+
   // Fixed-sample coverage: 20 representative files per domain (all files for global, because
   // char.vromfs.bin holds seven of them), plus 20 units for infantry and 20 vehicles for wpcost.
   // Rows count every occurrence; contexts count unique pathStr+name. The sample list is frozen in
@@ -2098,6 +2127,32 @@ if (rgIdx >= 0 && process.argv[rgIdx + 1]) {
 }
 
 // 5. Panel UI and global catalogue consistency
+check('Infantry unit domain is unified and its common groups only list verified stock fields', () => {
+  // detectVehicleDomain must classify the soldier's own BLK as infantry_unit in every view,
+  // while independent weapon/sensor BLKs still win by their real path.
+  const fnEnd = appJs.indexOf('function buildBlockSummaryMap');
+  assert.ok(fnEnd > 0, 'Could not locate detectVehicleDomain boundary');
+  const domFn = new Function(appJs.slice(appJs.indexOf('function detectVehicleDomain'), fnEnd) + '\nreturn detectVehicleDomain;')();
+  assert.equal(domFn('exp_human', 'gamedata/units/humans/ak_12.blk'), 'infantry_unit');
+  assert.equal(domFn('exp_human', 'gamedata/weapons/human_weapons/m16a4.blk'), 'weapon', 'independent weapon BLK must stay in the weapon domain');
+  assert.equal(domFn('exp_human', 'gamedata/sensors/radar.blk'), 'sensor', 'independent sensor BLK must stay in the sensor domain');
+  assert.equal(domFn('exp_human', ''), 'ground', 'no target BLK: the exp_human host still reads as a ground vehicle');
+  // The panel label and the shared common-group registry must cover the new domain.
+  assert.ok(appJs.includes("infantry_unit: ['步兵单位', 'Infantry Unit']"), 'DOMAIN_LABELS must label infantry_unit');
+  const idxSrc = fs.readFileSync(path.join(rootDir, 'server/i18n/index.ts'), 'utf8');
+  assert.ok(idxSrc.includes('infantry_unit: INFANTRY_UNIT_COMMON_GROUPS'), 'COMMON_PARAM_GROUPS must register infantry_unit');
+  // Every name in the infantry_unit common groups must be verified stock: the groups file only
+  // carries names, so assert against the frozen census evidence list.
+  const unitSrc = fs.readFileSync(path.join(rootDir, 'server/i18n/infantry-unit.ts'), 'utf8');
+  const groupsStart = unitSrc.indexOf('INFANTRY_UNIT_COMMON_GROUPS');
+  const groupsBlock = unitSrc.slice(groupsStart, unitSrc.indexOf('];', groupsStart));
+  const listed = groupsBlock.split('names:').slice(1)
+    .map((chunk) => chunk.slice(0, chunk.indexOf(']')))
+    .join('\n').match(/'([a-zA-Z_]+)'/g).map((m) => m.slice(1, -1));
+  const verified = new Set(['maxFwdSpeed','maxRevSpeed','maxAngSpeed','sprintSpeed','maxClimbSpeed','aimingMoveSpeed','aimSpeed','jumpVertSpeed','moveType','hasSniperView','cameraOffset','useRotateAnglesInLean','rotateAnglesInLean','collisionRadius','collisionRadiusForLadder','speedCollisionHardness','ecsTemplate','subclass']);
+  for (const n of listed) assert.ok(verified.has(n), 'unverified infantry_unit group name: ' + n);
+});
+
 check('Global BLK catalogue stays reachable from the panel categories and carries both languages', () => {
   const indexSrc = fs.readFileSync(path.join(rootDir, 'server/index.ts'), 'utf8');
   const start = indexSrc.indexOf('const GLOBAL_BLK_CATALOG');
@@ -2114,6 +2169,6 @@ check('Global BLK catalogue stays reachable from the panel categories and carrie
       assert.ok(entry.includes(field + ':'), 'catalogue entry without ' + field);
     }
   }
-});
+  });
 
 console.log(`=== Done: ${passed} checks passed ===`);

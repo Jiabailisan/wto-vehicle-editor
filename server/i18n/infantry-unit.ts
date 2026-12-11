@@ -1,4 +1,4 @@
-import type { ParamMeta, ParamMetaEn, SectionRule } from "./types.ts";
+import type { CommonGroupRule, ParamMeta, ParamMetaEn, SectionRule } from "./types.ts";
 
 /**
  * A soldier's own unit BLK (`gamedata/units/humans/<id>.blk`) is not a ground vehicle: it carries
@@ -300,5 +300,44 @@ export const INFANTRY_UNIT_SECTION_RULES: readonly SectionRule[] = [
     "titleZh": "基础属性与其他参数",
     "titleEn": "Base Properties & Others",
     "order": 900,
+  },
+];
+
+/**
+ * Common-parameter groups for a soldier's own unit BLK. Every name below was verified present in
+ * all 49 stock `unitClass="exp_human"` units (read from the real pack via VehicleBlkInspector),
+ * so no group lists a field that stock infantry never declares.
+ */
+export const INFANTRY_UNIT_COMMON_GROUPS: readonly CommonGroupRule[] = [
+  {
+    id: 'iuc_stance',
+    titleZh: '步兵机动 · 速度与姿态',
+    titleEn: 'Infantry Mobility · Speed & Stance',
+    fileScope: 'unit',
+    names: [
+      'maxFwdSpeed', 'maxRevSpeed', 'maxAngSpeed', 'sprintSpeed', 'maxClimbSpeed',
+      'aimingMoveSpeed', 'aimSpeed', 'jumpVertSpeed', 'moveType',
+    ],
+  },
+  {
+    id: 'iuc_control',
+    titleZh: '单位控制 · 视角与瞄准',
+    titleEn: 'Unit Control · View & Aiming',
+    fileScope: 'unit',
+    names: ['hasSniperView', 'cameraOffset', 'useRotateAnglesInLean', 'rotateAnglesInLean'],
+  },
+  {
+    id: 'iuc_body',
+    titleZh: '体型与碰撞',
+    titleEn: 'Body & Collision',
+    fileScope: 'unit',
+    names: ['collisionRadius', 'collisionRadiusForLadder', 'speedCollisionHardness'],
+  },
+  {
+    id: 'iuc_template',
+    titleZh: '模板与生成',
+    titleEn: 'Template & Spawning',
+    fileScope: 'unit',
+    names: ['ecsTemplate', 'subclass'],
   },
 ];

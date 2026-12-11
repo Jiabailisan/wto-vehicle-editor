@@ -13,7 +13,7 @@ export { SENSOR_CONTEXT_RULES, SENSOR_PARAM_META, SENSOR_SECTION_RULES } from ".
 export { GLOBAL_BAL, GLOBAL_FAMILY_FAM, GLOBAL_FAMILY_KW,
   GLOBAL_CONTEXT_RULES, GLOBAL_PARAM_META, GLOBAL_PARAM_META_EN, GLOBAL_SECTION_RULES } from "./global.ts";
 export { INFANTRY_WEAPON_COMMON_GROUPS, INFANTRY_WEAPON_CONTEXT_RULES, INFANTRY_WEAPON_EN_META, INFANTRY_WEAPON_PARAM_META, INFANTRY_WEAPON_PATH_RULES, INFANTRY_WEAPON_SECTION_RULES } from "./infantry-weapon.ts";
-export { INFANTRY_UNIT_EN_META, INFANTRY_UNIT_PARAM_META, INFANTRY_UNIT_SECTION_RULES } from "./infantry-unit.ts";
+export { INFANTRY_UNIT_COMMON_GROUPS, INFANTRY_UNIT_EN_META, INFANTRY_UNIT_PARAM_META, INFANTRY_UNIT_SECTION_RULES } from "./infantry-unit.ts";
 export { EN_PARAM_META_OVERRIDES } from "./en-overrides.ts";
 export type { EvidenceEntry } from "./evidence-ledger.ts";
 export { EVIDENCE_LEDGER } from "./evidence-ledger.ts";
@@ -29,7 +29,7 @@ import { WEAPON_CONTEXT_RULES, WEAPON_PARAM_META, WEAPON_PARAM_META_EN, WEAPON_S
 import { SENSOR_CONTEXT_RULES, SENSOR_PARAM_META, SENSOR_SECTION_RULES } from "./sensor.ts";
 import { GLOBAL_CONTEXT_RULES, GLOBAL_PARAM_META, GLOBAL_PARAM_META_EN, GLOBAL_SECTION_RULES } from "./global.ts";
 import { INFANTRY_WEAPON_COMMON_GROUPS, INFANTRY_WEAPON_CONTEXT_RULES, INFANTRY_WEAPON_EN_META, INFANTRY_WEAPON_PARAM_META, INFANTRY_WEAPON_PATH_RULES, INFANTRY_WEAPON_SECTION_RULES } from "./infantry-weapon.ts";
-import { INFANTRY_UNIT_EN_META, INFANTRY_UNIT_PARAM_META, INFANTRY_UNIT_SECTION_RULES } from "./infantry-unit.ts";
+import { INFANTRY_UNIT_COMMON_GROUPS, INFANTRY_UNIT_EN_META, INFANTRY_UNIT_PARAM_META, INFANTRY_UNIT_SECTION_RULES } from "./infantry-unit.ts";
 import { EN_PARAM_META_OVERRIDES } from "./en-overrides.ts";
 
 /** Combined L1 context-sensitive rules: domain-specific context rules first, then shared context rules. */
@@ -87,10 +87,11 @@ export const DOMAIN_SECTION_RULES: Readonly<Record<Exclude<ParamDomain, "wpcost"
   infantry_unit: INFANTRY_UNIT_SECTION_RULES,
 };
 
-export const COMMON_PARAM_GROUPS: Readonly<Record<"ground" | "aircraft" | "helicopter" | "naval" | "infantry_weapon", readonly CommonGroupRule[]>> = {
+export const COMMON_PARAM_GROUPS: Readonly<Record<"ground" | "aircraft" | "helicopter" | "naval" | "infantry_weapon" | "infantry_unit", readonly CommonGroupRule[]>> = {
   ground: GROUND_COMMON_GROUPS,
   aircraft: AIRCRAFT_COMMON_GROUPS,
   helicopter: HELICOPTER_COMMON_GROUPS,
   naval: NAVAL_COMMON_GROUPS,
   infantry_weapon: INFANTRY_WEAPON_COMMON_GROUPS,
+  infantry_unit: INFANTRY_UNIT_COMMON_GROUPS,
 };
