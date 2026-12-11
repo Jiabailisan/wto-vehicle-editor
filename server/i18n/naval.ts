@@ -1,4 +1,14 @@
 import type { CommonGroupRule, ContextParamRule, ParamMeta, SectionRule } from "./types.ts";
+import { N_ENGINE_SECTION } from "./naval-sections/n-engine.ts";
+import { N_BUOYANCY_SECTION } from "./naval-sections/n-buoyancy.ts";
+import { N_RUDDER_SECTION } from "./naval-sections/n-rudder.ts";
+import { N_WEAPONS_SECTION } from "./naval-sections/n-weapons.ts";
+import { N_AMMO_SECTION } from "./naval-sections/n-ammo.ts";
+import { N_FIRECONTROL_SECTION } from "./naval-sections/n-firecontrol.ts";
+import { N_MODS_SECTION } from "./naval-sections/n-mods.ts";
+import { N_ARMOR_SECTION } from "./naval-sections/n-armor.ts";
+import { N_VISUAL_SECTION } from "./naval-sections/n-visual.ts";
+import { N_OTHER_SECTION } from "./naval-sections/n-other.ts";
 
 /** Naval vessels (ships) dedicated parameter dictionary. */
 export const NAVAL_PARAM_META: Readonly<Record<string, ParamMeta>> = {
@@ -217,220 +227,18 @@ export const NAVAL_CONTEXT_RULES: readonly ContextParamRule[] = [
   }
 ];
 
+/** Naval vessels (ships) section grouping rules. */
 export const NAVAL_SECTION_RULES: readonly SectionRule[] = [
-  {
-    "id": "n_engine",
-    "titleZh": "主机动力、航速与推进",
-    "titleEn": "Engines, Speed & Propulsion",
-    "order": 10,
-    "pathKeywords": [
-      "shipphys/engines",
-      "shipphys/propeller"
-    ],
-    "nameKeywords": [
-      "maxfwdspeed",
-      "maxrevspeed",
-      "maxaccel",
-      "power",
-      "horsepower",
-      "thrust",
-      "rpm"
-    ]
-  },
-  {
-    "id": "n_buoyancy",
-    "titleZh": "排水量、浮力与水密隔舱",
-    "titleEn": "Displacement, Buoyancy & Compartments",
-    "order": 20,
-    "topBlocks": [
-      "breaches",
-      "shipcover"
-    ],
-    "pathKeywords": [
-      "shipphys/mass",
-      "shipphys/buoyancy",
-      "compartment",
-      "shipcover"
-    ],
-    "nameKeywords": [
-      "empty",
-      "buoyancy",
-      "centerofgravity",
-      "inertia",
-      "pump",
-      "breach",
-      "critwaterlevel",
-      "maxwateralive"
-    ]
-  },
-  {
-    "id": "n_rudder",
-    "titleZh": "船舵、转向与流体阻力",
-    "titleEn": "Rudder, Turning & Hydrodynamics",
-    "order": 30,
-    "topBlocks": [
-      "controldevices",
-      "physsys"
-    ],
-    "pathKeywords": [
-      "shipphys/hydrodynamics",
-      "shipphys/rudder",
-      "shipphys"
-    ],
-    "nameKeywords": [
-      "rudder",
-      "steer",
-      "turn",
-      "angspeed",
-      "drag",
-      "fric"
-    ]
-  },
-  {
-    "id": "n_weapons",
-    "titleZh": "主炮、副炮与防空炮",
-    "titleEn": "Main, Auxiliary & AA Guns",
-    "order": 40,
-    "topBlocks": [
-      "commonweapons",
-      "weapon_presets",
-      "weapons",
-      "supportplane"
-    ],
-    "pathKeywords": [
-      "commonweapons",
-      "weapon_presets"
-    ],
-    "nameKeywords": [
-      "reload",
-      "shotfreq",
-      "speedyaw",
-      "speedpitch",
-      "bullet",
-      "yaw",
-      "pitch"
-    ]
-  },
-  {
-    "id": "n_ammo",
-    "titleZh": "弹药库、鱼雷与深弹",
-    "titleEn": "Magazines, Torpedoes & Depth Charges",
-    "order": 50,
-    "topBlocks": [
-      "ammostowages",
-      "ammo"
-    ],
-    "pathKeywords": [
-      "ammostowages",
-      "torpedo",
-      "depth_charge",
-      "mine"
-    ],
-    "nameKeywords": [
-      "torpedo",
-      "mine",
-      "depth",
-      "replenishment"
-    ]
-  },
-  {
-    "id": "n_firecontrol",
-    "titleZh": "火控、测距仪与雷达",
-    "titleEn": "Fire Control, Rangefinder & Radar",
-    "order": 60,
-    "topBlocks": [
-      "sensors",
-      "cockpit",
-      "radar",
-      "optics"
-    ],
-    "pathKeywords": [
-      "sensors",
-      "radar",
-      "rangefinder",
-      "firecontrol"
-    ],
-    "nameKeywords": [
-      "radar",
-      "rangefinder",
-      "zoom",
-      "fov",
-      "accuracy"
-    ]
-  },
-  {
-    "id": "n_mods",
-    "titleZh": "改装件覆盖 (modifications)",
-    "titleEn": "Modifications Overrides",
-    "order": 65,
-    "topBlocks": [
-      "modifications"
-    ],
-    "pathKeywords": [],
-    "nameKeywords": []
-  },
-  {
-    "id": "n_armor",
-    "titleZh": "装甲带、水密隔舱与损伤模型",
-    "titleEn": "Armor Belt, Compartments & DM",
-    "order": 70,
-    "topBlocks": [
-      "damageparts",
-      "damageeffects",
-      "metaparts",
-      "tank_crew",
-      "fireparams",
-      "hidenodesindmg"
-    ],
-    "pathKeywords": [
-      "damageparts",
-      "damageeffects"
-    ],
-    "nameKeywords": [
-      "armor",
-      "hp",
-      "damage",
-      "shatter"
-    ]
-  },
-  {
-    "id": "n_visual",
-    "titleZh": "视觉特效、旗帜、音效与外观",
-    "titleEn": "Visual FX, Flags, Audio & Cosmetics",
-    "order": 90,
-    "topBlocks": [
-      "unitfx",
-      "effects",
-      "shipsinkingfx",
-      "shipfuelleakfxparams",
-      "boilerexplosionfx",
-      "splashfirefx",
-      "availableshipflags",
-      "defaultshipflag",
-      "ikgunner",
-      "ikpilot",
-      "wreckedparts",
-      "sound",
-      "soundemission",
-      "skin",
-      "user_skin",
-      "default_skin",
-      "attach",
-      "xray_viewer_data"
-    ],
-    "pathKeywords": [
-      "default_skin"
-    ],
-    "nameKeywords": []
-  },
-  {
-    "id": "n_other",
-    "titleZh": "基础属性与其他参数",
-    "titleEn": "General & Other Parameters",
-    "order": 99,
-    "pathKeywords": [],
-    "nameKeywords": []
-  }
+  N_ENGINE_SECTION,
+  N_BUOYANCY_SECTION,
+  N_RUDDER_SECTION,
+  N_WEAPONS_SECTION,
+  N_AMMO_SECTION,
+  N_FIRECONTROL_SECTION,
+  N_MODS_SECTION,
+  N_ARMOR_SECTION,
+  N_VISUAL_SECTION,
+  N_OTHER_SECTION,
 ];
 
 export const NAVAL_COMMON_GROUPS: readonly CommonGroupRule[] = [
