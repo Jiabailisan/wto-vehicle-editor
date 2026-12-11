@@ -72,6 +72,9 @@ const INSTRUMENT_BASE_ZH = {
   water_temperature: '水温', oil_pressure: '机油压力', fuel_pressure: '燃油压力', fuel: '燃油量',
   ammo_counter: '弹药计数', clock_hour: '时钟小时', clock_min: '时钟分钟', clock_sec: '时钟秒',
   aoa_indexer: '迎角指示器',
+  mach: '马赫', radio_altitude: '无线电高度', carb_temperature: '化油器温度',
+  aviahorizon_pitch: '姿态仪俯仰', aviahorizon_roll: '姿态仪滚转',
+  weapon_lock_lamp_flags: '武器锁定指示灯', speed: '速度',
 };
 const INSTRUMENT_BASE_EN = {
   rpm: 'RPM', altitude: 'altitude', head_temperature: 'cylinder-head temperature',
@@ -80,13 +83,23 @@ const INSTRUMENT_BASE_EN = {
   oil_pressure: 'oil pressure', fuel_pressure: 'fuel pressure', fuel: 'fuel quantity',
   ammo_counter: 'ammo counter', clock_hour: 'clock hour', clock_min: 'clock minute',
   clock_sec: 'clock second', aoa_indexer: 'AoA indexer',
+  mach: 'Mach', radio_altitude: 'radio altitude', carb_temperature: 'carburetor temperature',
+  aviahorizon_pitch: 'attitude-indicator pitch', aviahorizon_roll: 'attitude-indicator roll',
+  weapon_lock_lamp_flags: 'weapon-lock indicator lamps', speed: 'speed',
 };
 function matchInstrumentSuffix(name) {
-  const m = /^([a-z_]+?)([0-9]+)(?:_(hour|min|10k))?$/i.exec(String(name || ''));
-  if (!m) return null;
-  const base = m[1].toLowerCase();
-  if (!INSTRUMENT_BASE_ZH[base]) return null;
-  return { base, index: m[2], suffix: m[3] ? m[3].toLowerCase() : '' };
+  const raw = String(name || '');
+  const m = /^([a-z_]+?)([0-9]+)(?:_(hour|min|10k))?$/i.exec(raw);
+  if (m) {
+    const base = m[1].toLowerCase().replace(/_+$/, '');
+    if (INSTRUMENT_BASE_ZH[base]) return { base, index: m[2], suffix: m[3] ? m[3].toLowerCase() : '' };
+  }
+  const m2 = /^([a-z_]+?)(?:_(hour|min|10k))?$/i.exec(raw);
+  if (m2) {
+    const base = m2[1].toLowerCase().replace(/_+$/, '');
+    if (INSTRUMENT_BASE_ZH[base]) return { base, index: '', suffix: m2[2] ? m2[2].toLowerCase() : '' };
+  }
+  return null;
 }
 function isDataIdentifierParam(name, pathStr) {
   const n = String(name || '').toLowerCase();
@@ -250,6 +263,950 @@ const EN_CORE_EFFECTS = {
   freerepairs: 'Number of free repairs included with this vehicle.',
 };
 
+// ─── i18n-99-recovery: structural family descriptions ───────────────────────
+// Shared by describeParam (zh) and describeParamEn (en) so every family entry
+// carries both languages and neither side can fall back while the other is exact.
+// Evidence basis: explicit blk structure (Areas/Focus/Autopilot/Aerodynamics/
+// Nozzle/Gear/Mass/Propeller/APS/DamageEffects blocks) plus GUI consumers found
+// in gui scripts; units stay engine-internal unless a field proves them.
+function famPick(map, lang, key) {
+  const e = Object.hasOwn(map, key) ? map[key] : null;
+  if (!e) return null;
+  return lang === 'en' ? { zh: e[2], effect: e[3] } : { zh: e[0], effect: e[1] };
+}
+
+// Flight-model passport geometry: top-level scalar fields of the flight model.
+const AIRCRAFT_PASSPORT = {
+  wingspan: ['翼展（m）', '机翼左右翼尖之间的距离。', 'Wingspan (m)', 'Distance between the left and right wing tips.'],
+  sweptwingangle: ['后掠角（°）', '机翼后掠角。', 'Swept wing angle (°)', 'Sweep angle of the wing.'],
+  wingtaperatio: ['翼尖收比', '机翼根弦长与翼尖弦长之比。', 'Wing taper ratio', 'Ratio of root chord to tip chord of the wing.'],
+  length: ['机长（m）', '机身长度。', 'Length (m)', 'Fuselage length.'],
+  stabwidth: ['平尾展长（m）', '水平尾翼的展长。', 'Stabilizer span (m)', 'Span of the horizontal stabilizer.'],
+  finheight: ['垂尾高度（m）', '垂直尾翼（fin）的高度。', 'Fin height (m)', 'Height of the vertical stabilizer (fin).'],
+  crew: ['乘员数', '机组成员数量。', 'Crew count', 'Number of crew members.'],
+  wingangle: ['机翼安装角（°）', '机翼相对机身轴线的安装角。', 'Wing incidence angle (°)', 'Incidence angle of the wing relative to the fuselage axis.'],
+  stabangle: ['平尾安装角（°）', '水平尾翼的安装角。', 'Stabilizer incidence angle (°)', 'Incidence angle of the horizontal stabilizer.'],
+  keelangle: ['垂尾安装角（°）', '垂直尾翼的安装角。', 'Keel (fin) incidence angle (°)', 'Incidence angle of the vertical stabilizer.'],
+  aileronangles: ['副翼偏转角范围 [°,°]', '副翼最大偏转角（p2 两点）。', 'Aileron deflection range [°,°]', 'Maximum aileron deflection (two-point p2).'],
+  elevatorangles: ['升降舵偏转角范围 [°,°]', '升降舵最大偏转角（p2 两点）。', 'Elevator deflection range [°,°]', 'Maximum elevator deflection (two-point p2).'],
+  rudderangles: ['方向舵偏转角范围 [°,°]', '方向舵最大偏转角（p2 两点）。', 'Rudder deflection range [°,°]', 'Maximum rudder deflection (two-point p2).'],
+  vnemach: ['最大使用马赫数', '结构不超速马赫数（Vne 的马赫值）。', 'Never-exceed Mach number', 'Structural never-exceed speed expressed as a Mach number.'],
+  arcaderudersensmultiplier: ['街机方向舵灵敏度倍率', '街机模式下方向舵灵敏度的倍率。', 'Arcade rudder sensitivity multiplier', 'Rudder sensitivity multiplier in arcade mode.'],
+  arcadelimitwepmultiplier: ['街机武器限制倍率', '街机模式下武器使用限制的倍率。', 'Arcade weapon-limit multiplier', 'Multiplier on weapon restrictions in arcade mode.'],
+  ruddersens: ['方向舵灵敏度', '方向舵操纵灵敏度系数。', 'Rudder sensitivity', 'Rudder control sensitivity coefficient.'],
+  elevatorsens: ['升降舵灵敏度', '升降舵操纵灵敏度系数。', 'Elevator sensitivity', 'Elevator control sensitivity coefficient.'],
+  aileronsens: ['副翼灵敏度', '副翼操纵灵敏度系数。', 'Aileron sensitivity', 'Aileron control sensitivity coefficient.'],
+  elevatorsenscl: ['升降舵灵敏度（Cl 分量）', '升降舵灵敏度中升力系数相关分量（引擎内部值）。', 'Elevator sensitivity (Cl component)', 'Lift-coefficient-related elevator sensitivity component (engine value).'],
+  elevonpitchanglesens: ['升降副翼俯仰角灵敏度', '升降副翼（elevon）俯仰角灵敏度。', 'Elevon pitch-angle sensitivity', 'Pitch-angle sensitivity of the elevons.'],
+  maxclimbratenom: ['标称最大爬升率', '资料卡中的标称最大爬升率（引擎内部值）。', 'Nominal maximum climb rate', 'Nominal maximum climb rate (engine value).'],
+  offsetformfdscreen: ['MFD 屏幕偏移 [x,y]', '用于定位 MFD 屏幕的偏移量（引擎内部值）。', 'MFD screen offset [x,y]', 'Offset pair used to position the MFD screen (engine value).'],
+};
+
+// Areas block: planform areas of the lifting and control surfaces (m²).
+const AIRCRAFT_AREAS = {
+  wingleftin: ['机翼左内段面积（m²）', 'Areas 块：左翼内段平面面积。', 'Left wing inner panel area (m²)', 'Planform area of the left-wing inner panel (Areas block).'],
+  wingleftmid: ['机翼左中段面积（m²）', 'Areas 块：左翼中段平面面积。', 'Left wing mid panel area (m²)', 'Planform area of the left-wing mid panel (Areas block).'],
+  wingleftout: ['机翼左外段面积（m²）', 'Areas 块：左翼外段平面面积。', 'Left wing outer panel area (m²)', 'Planform area of the left-wing outer panel (Areas block).'],
+  wingrightin: ['机翼右内段面积（m²）', 'Areas 块：右翼内段平面面积。', 'Right wing inner panel area (m²)', 'Planform area of the right-wing inner panel (Areas block).'],
+  wingrightmid: ['机翼右中段面积（m²）', 'Areas 块：右翼中段平面面积。', 'Right wing mid panel area (m²)', 'Planform area of the right-wing mid panel (Areas block).'],
+  wingrightout: ['机翼右外段面积（m²）', 'Areas 块：右翼外段平面面积。', 'Right wing outer panel area (m²)', 'Planform area of the right-wing outer panel (Areas block).'],
+  wingleftcut: ['机翼左段切割比例', 'Areas 块：左翼段切割（cut）比例（引擎内部值）。', 'Left wing cut ratio', 'Cut ratio of the left wing panel (engine value).'],
+  wingrightcut: ['机翼右段切割比例', 'Areas 块：右翼段切割（cut）比例（引擎内部值）。', 'Right wing cut ratio', 'Cut ratio of the right wing panel (engine value).'],
+  aileron: ['副翼面积（m²）', 'Areas 块：副翼平面面积。', 'Aileron area (m²)', 'Planform area of the aileron (Areas block).'],
+  stabilizer: ['平尾面积（m²）', 'Areas 块：水平尾翼平面面积。', 'Stabilizer area (m²)', 'Planform area of the horizontal stabilizer (Areas block).'],
+  elevator: ['升降舵面积（m²）', 'Areas 块：升降舵平面面积。', 'Elevator area (m²)', 'Planform area of the elevator (Areas block).'],
+  keel: ['垂尾面积（m²）', 'Areas 块：垂直尾翼平面面积。', 'Keel (fin) area (m²)', 'Planform area of the vertical stabilizer (Areas block).'],
+  rudder: ['方向舵面积（m²）', 'Areas 块：方向舵平面面积。', 'Rudder area (m²)', 'Planform area of the rudder (Areas block).'],
+  fuselage: ['机身面积（m²）', 'Areas 块：机身平面面积。', 'Fuselage area (m²)', 'Planform area of the fuselage (Areas block).'],
+};
+
+// Focus block: centre-of-pressure / focus distribution of the airframe.
+const AIRCRAFT_FOCUS = {
+  focusoffset: ['焦点偏移', 'Focus 块：全机焦点整体偏移（引擎内部值）。', 'Focus offset', 'Overall centre-of-pressure offset of the Focus block (engine value).'],
+  wingvertpos: ['机翼焦点垂向位置', 'Focus 块：机翼焦点的垂向位置（引擎内部值）。', 'Wing focus vertical position', 'Vertical position of the wing focus (engine value).'],
+  alphashift: ['迎角偏移', 'Focus 块：迎角修正偏移（引擎内部值）。', 'Alpha shift', 'Angle-of-attack shift of the Focus block (engine value).'],
+  flapsshift: ['襟翼焦点偏移', 'Focus 块：襟翼焦点偏移（引擎内部值）。', 'Flaps focus shift', 'Focus shift of the flaps (engine value).'],
+  airbrakeshift: ['减速板焦点偏移', 'Focus 块：减速板焦点偏移（引擎内部值）。', 'Airbrakes focus shift', 'Focus shift of the airbrakes (engine value).'],
+  gearshift: ['起落架焦点偏移', 'Focus 块：起落架焦点偏移（引擎内部值）。', 'Gear focus shift', 'Focus shift of the gear (engine value).'],
+  gearfocusshift: ['起落架焦点偏移', 'Focus 块：起落架焦点偏移（引擎内部值）。', 'Gear focus shift', 'Focus shift of the gear (engine value).'],
+  elevonfocusshift: ['升降副翼焦点偏移', 'Focus 块：升降副翼焦点偏移（引擎内部值）。', 'Elevon focus shift', 'Focus shift of the elevons (engine value).'],
+  winginfocus: ['机翼内段焦点位置', 'Focus 块：机翼内段焦点沿展向的位置（引擎内部值）。', 'Wing inner focus position', 'Spanwise position of the wing inner-section focus (engine value).'],
+  wingmidfocus: ['机翼中段焦点位置', 'Focus 块：机翼中段焦点沿展向的位置（引擎内部值）。', 'Wing mid focus position', 'Spanwise position of the wing mid-section focus (engine value).'],
+  wingoutfocus: ['机翼外段焦点位置', 'Focus 块：机翼外段焦点沿展向的位置（引擎内部值）。', 'Wing outer focus position', 'Spanwise position of the wing outer-section focus (engine value).'],
+  wingv: ['机翼 V 焦点参数', 'Focus 块：机翼 V 形焦点参数（引擎内部值）。', 'Wing V focus parameter', 'Wing V-focus parameter (engine value).'],
+  leftstab: ['左平尾焦点位置 [x,y,z]', 'Focus 块：左平尾焦点坐标。', 'Left stabilizer focus [x,y,z]', 'Focus coordinates of the left stabilizer.'],
+  rightstab: ['右平尾焦点位置 [x,y,z]', 'Focus 块：右平尾焦点坐标。', 'Right stabilizer focus [x,y,z]', 'Focus coordinates of the right stabilizer.'],
+  vertstab: ['垂尾焦点位置 [x,y,z]', 'Focus 块：垂尾焦点坐标。', 'Vertical stabilizer focus [x,y,z]', 'Focus coordinates of the vertical stabilizer.'],
+  wingvwingfocusmultiplier: ['机翼 V-机翼焦点倍率', 'Focus 块：V 形机翼焦点倍率（引擎内部值）。', 'Wing-V wing focus multiplier', 'Wing-V wing focus multiplier (engine value).'],
+  sineaosmultiplier: ['正弦迎角倍率', 'Focus 块：正弦迎角倍率（引擎内部值）。', 'Sine AoA multiplier', 'Sine angle-of-attack multiplier (engine value).'],
+  stabilizer: ['平尾焦点位置', 'Focus 块：平尾焦点位置（引擎内部值）。', 'Stabilizer focus position', 'Focus position of the horizontal stabilizer (engine value).'],
+  keel: ['垂尾焦点位置', 'Focus 块：垂尾焦点位置（引擎内部值）。', 'Keel (fin) focus position', 'Focus position of the vertical stabilizer (engine value).'],
+  rudder: ['方向舵焦点位置', 'Focus 块：方向舵焦点位置（引擎内部值）。', 'Rudder focus position', 'Focus position of the rudder (engine value).'],
+  fuselage: ['机身焦点位置 [x,y,z]', 'Focus 块：机身焦点坐标。', 'Fuselage focus [x,y,z]', 'Focus coordinates of the fuselage.'],
+};
+
+// Aerodynamics: control-surface aero terms.
+const AIRCRAFT_AERO = {
+  aileroncd: ['副翼阻力系数', 'Aerodynamics 块：副翼偏转产生的附加阻力系数。', 'Aileron drag coefficient', 'Additional drag coefficient produced by aileron deflection.'],
+  cltocmcoeff: ['Cl→Cm 转换系数', 'Aerodynamics 块：升力系数到俯仰力矩系数的转换系数（引擎内部值）。', 'Cl-to-Cm coefficient', 'Coefficient converting lift coefficient to pitching-moment coefficient (engine value).'],
+  stabflowinertia: ['平尾流动惯性', 'Aerodynamics 块：平尾附面流动的惯性参数（引擎内部值）。', 'Stabilizer flow inertia', 'Flow-inertia parameter of the stabilizer (engine value).'],
+  vertstabflowinertia: ['垂尾流动惯性', 'Aerodynamics 块：垂尾附面流动的惯性参数（引擎内部值）。', 'Vertical stabilizer flow inertia', 'Flow-inertia parameter of the vertical stabilizer (engine value).'],
+};
+
+// Autopilot channel parameters (channel-aware labels are built by the caller).
+const AIRCRAFT_AUTOPILOT = {
+  ratedeadzone: ['角速度死区', 'rate dead zone'],
+  angledeadzone: ['角度死区', 'angle dead zone'],
+  veldeadzone: ['速度死区', 'velocity dead zone'],
+  climbdeadzone: ['爬升死区', 'climb dead zone'],
+  posholdveltreshold: ['位置保持速度阈值', 'position-hold speed threshold'],
+  anglelimbyraltitude: ['随无线电高度的角度限制', 'angle limit by radio altitude'],
+  headingholdratetreshold: ['航向保持速率阈值', 'heading-hold rate threshold'],
+  axestreshold: ['轴阈值', 'axis threshold'],
+  rolllimbyraltitude: ['随无线电高度的滚转限制', 'roll limit by radio altitude'],
+  pitchlimbyraltitude: ['随无线电高度的俯仰限制', 'pitch limit by radio altitude'],
+  pidtas: ['PID 空速项', 'PID true-airspeed term'],
+  pidalt: ['PID 高度项', 'PID altitude term'],
+  altmax: ['高度保持最大高度', 'altitude-hold maximum altitude'],
+  altdeadzone: ['高度保持死区', 'altitude-hold dead zone'],
+  altholdclimbtreshold: ['高度保持爬升阈值', 'altitude-hold climb threshold'],
+  posmax: ['位置上限', 'position limit'],
+  posdeadzone: ['位置死区', 'position dead zone'],
+  headingdeadzone: ['航向死区', 'heading dead zone'],
+};
+
+// Landing gear (shared by aircraft and helicopter Gear blocks).
+const AIRCRAFT_GEAR = {
+  centergeartype: ['中央起落架类型', '中央起落架的布局类型。', 'Centre gear type', 'Layout type of the centre landing gear.'],
+  frontalspringsheight: ['前起落架弹簧高度（引擎内部值）', '前起落架弹簧的静态高度。', 'Front gear spring height (engine value)', 'Static height of the front gear spring.'],
+  tailspringsheight: ['尾起落架弹簧高度（引擎内部值）', '尾起落架弹簧的静态高度。', 'Tail gear spring height (engine value)', 'Static height of the tail gear spring.'],
+  frontalspringscoeff: ['前起落架弹簧系数', '前起落架弹簧刚度系数。', 'Front gear spring coefficient', 'Stiffness coefficient of the front gear spring.'],
+  tailspringscoeff: ['尾起落架弹簧系数', '尾起落架弹簧刚度系数。', 'Tail gear spring coefficient', 'Stiffness coefficient of the tail gear spring.'],
+  leftwheelradius: ['左机轮半径（引擎内部值）', '左起落架机轮半径。', 'Left wheel radius (engine value)', 'Radius of the left landing-gear wheel.'],
+  rightwheelradius: ['右机轮半径（引擎内部值）', '右起落架机轮半径。', 'Right wheel radius (engine value)', 'Radius of the right landing-gear wheel.'],
+  centerwheelradius: ['中央机轮半径（引擎内部值）', '中央起落架机轮半径。', 'Centre wheel radius (engine value)', 'Radius of the centre landing-gear wheel.'],
+  wheelrestitutioncoeff: ['机轮弹性恢复系数', '机轮与地面碰撞的弹性恢复系数。', 'Wheel restitution coefficient', 'Restitution coefficient of the wheel on ground contact.'],
+  distributionfactormin: ['载荷分配系数下限', '起落架载荷分配系数的下限。', 'Load distribution factor minimum', 'Lower bound of the gear load-distribution factor.'],
+  distributionfactormax: ['载荷分配系数上限', '起落架载荷分配系数的上限。', 'Load distribution factor maximum', 'Upper bound of the gear load-distribution factor.'],
+};
+
+// Mass / structural limits block.
+const AIRCRAFT_MASS = {
+  wingcritoverload: ['机翼临界过载', 'Mass 块：机翼结构临界过载。', 'Wing critical overload', 'Critical structural overload of the wing (Mass block).'],
+  minimallowfactor: ['最小载荷系数', 'Mass 块：最小载荷系数（引擎内部值）。', 'Minimal load factor', 'Minimal load factor (engine value).'],
+  fuelaccumulatorflowrate: ['燃油蓄积器流量', 'Mass 块：燃油蓄积器的流量（引擎内部值）。', 'Fuel accumulator flow rate', 'Flow rate of the fuel accumulator (engine value).'],
+  flapsdestructionindspeedp: ['襟翼解体表速节点 P', '襟翼展开度与对应解体表速 [展开度, km/h] 的基准节点；airlimits.nut 读取 .y 值。', 'Flap destruction speed node P', 'Base node of the flap-deployment vs. destruction-IAS pair [deployment, km/h]; airlimits.nut reads the .y value.'],
+};
+
+// Propeller / transmission / geometry block.
+const AIRCRAFT_PROP = {
+  engineacceleration: ['发动机加速度', 'Transmission 块：推进轴关联发动机的加速度参数。', 'Engine acceleration', 'Engine acceleration parameter bound to this transmission.'],
+  propellerpitchsource0: ['螺旋桨桨距来源', 'Transmission 块：螺旋桨桨距控制来源。', 'Propeller pitch source', 'Pitch-control source of the propeller.'],
+  useautopropinertia: ['自动螺旋桨惯量', 'Transmission 块：是否自动计算螺旋桨惯量。', 'Use auto propeller inertia', 'Whether propeller inertia is computed automatically.'],
+  correctpropellertotransmissionlink: ['螺旋桨-传动链修正', 'Transmission 块：螺旋桨到传动链的修正开关。', 'Correct propeller-to-transmission link', 'Whether the propeller-to-transmission link is corrected.'],
+  arcadeaxialairflowrange: ['街机轴向来流范围', 'PropellerType 块：街机模式轴向来流范围（引擎内部值）。', 'Arcade axial airflow range', 'Arcade-mode axial airflow range (engine value).'],
+  arcadetaangairflowmin: ['街机切向来流最小值', 'PropellerType 块：街机模式切向来流最小值（引擎内部值）。', 'Arcade tangential airflow minimum', 'Arcade-mode tangential airflow minimum (engine value).'],
+};
+
+function describeAircraftFamily(p, lang) {
+  const name = p.name || '';
+  const pathStr = p.pathStr || '';
+  const pathLower = pathStr.toLowerCase();
+  const lower = name.toLowerCase();
+  const isEn = lang === 'en';
+
+  // Resource / BLK references (MetaPartsBlk, overheatBlk, fmFile, damageParts*Blk, ...).
+  if (/(blk|file)$/i.test(name)) {
+    return isEn
+      ? { zh: 'Related resource (BLK / file)', effect: 'This field references a BLK or resource file; the value is a resource name or path.' }
+      : { zh: '关联资源（BLK／文件）', effect: '该字段引用一个 BLK 或资源文件；值为资源名或路径。' };
+  }
+
+  // Passport geometry and top-level scalars (no block path).
+  if (pathStr === '') {
+    const r = famPick(AIRCRAFT_PASSPORT, lang, lower);
+    if (r) return r;
+    if (/^gearSinkRange/i.test(lower)) {
+      const which = lower === 'geesinkrangec' ? 'C' : (lower === 'gearSinkRangeLR'.toLowerCase() ? 'L/R' : '2C');
+      return isEn
+        ? { zh: 'Gear sink range ' + which, effect: 'Landing-gear sink (compression stroke) range ' + which + ' (engine value).' }
+        : { zh: '起落架沉程范围 ' + which, effect: '起落架沉程（压缩行程）范围 ' + which + '（引擎内部值）。' };
+    }
+  }
+
+  // Areas block: planform areas of the lifting/control surfaces.
+  if (pathLower.includes('areas')) {
+    const r = famPick(AIRCRAFT_AREAS, lang, lower);
+    if (r) return r;
+  }
+
+  // Focus block: centre-of-pressure / focus distribution.
+  if (pathLower.includes('focus')) {
+    const r = famPick(AIRCRAFT_FOCUS, lang, lower);
+    if (r) return r;
+  }
+
+  // Aerodynamics: control-surface aero terms, 2D multiplier tables, sweep, arcade sensitivity.
+  if (pathLower.includes('aerodynamics')) {
+    const ang2d = /^anglesmultiplier(roll|pitch|yaw)2d(\d*)$/.exec(lower);
+    if (ang2d) {
+      const axisZh = ang2d[1] === 'roll' ? '滚转' : (ang2d[1] === 'pitch' ? '俯仰' : '偏航');
+      return isEn
+        ? { zh: ang2d[1] + '-axis 2D multiplier node ' + ang2d[2], effect: 'Control-surface ' + ang2d[1] + '-moment multiplier node of the AoA/Mach 2D table.' }
+        : { zh: axisZh + '力矩倍率 2D 表节点 ' + ang2d[2], effect: '按迎角/马赫插值的舵面' + axisZh + '力矩倍率表节点。' };
+    }
+    const arcadeSens = /^arcadesensitivitymultiplier(\d+)$/.exec(lower);
+    if (arcadeSens) {
+      return isEn
+        ? { zh: 'Arcade sensitivity node ' + arcadeSens[1], effect: 'Arcade-mode control sensitivity interpolation node (engine value).' }
+        : { zh: '街机灵敏度插值节点 ' + arcadeSens[1], effect: '街机模式下舵面灵敏度的速度插值节点（引擎内部值）。' };
+    }
+    const sweep = /^sweepaxisbymachauto(\d+)$/.exec(lower);
+    if (sweep) {
+      return isEn
+        ? { zh: 'Sweep-axis-by-Mach node ' + sweep[1], effect: 'Variable-sweep axis controlled by Mach number, node ' + sweep[1] + ' (engine value).' }
+        : { zh: '马赫自动转轴节点 ' + sweep[1], effect: '随马赫数自动控制的变后掠转轴节点（引擎内部值）。' };
+    }
+    const r = famPick(AIRCRAFT_AERO, lang, lower);
+    if (r) return r;
+  }
+
+  // Engine/Nozzle: control-input to thrust-vector deflection mappings (optionally speed-node suffixed).
+  const td = /^(aileron|elevator|rudder|vtol|reverse|flaps|airbrake)tothrust(deflection)?(\d*)$/.exec(lower);
+  if (td) {
+    const surfZh = { ailerons: '副翼', elevator: '升降舵', rudder: '方向舵', vtol: '矢量喷管', reverse: '反推', flaps: '襟翼', airbrake: '减速板' }[td[1]] || td[1];
+    const surfEn = { ailerons: 'aileron', elevator: 'elevator', rudder: 'rudder', vtol: 'thrust-vector', reverse: 'reverse', flaps: 'flap', airbrake: 'airbrake' }[td[1]] || td[1];
+    const nodeZh = td[3] ? '（速度节点 ' + td[3] + '）' : '';
+    const nodeEn = td[3] ? ' (speed node ' + td[3] + ')' : '';
+    return isEn
+      ? { zh: surfEn + (td[2] ? ' → vector deflection' : ' → thrust') + nodeEn, effect: 'Control-input to thrust-vector nozzle deflection mapping (engine value).' }
+      : { zh: surfZh + (td[2] ? '→矢量喷管偏转' : '→推力') + '映射' + nodeZh, effect: '操纵输入到推力矢量喷管偏转的映射（引擎内部值）。' };
+  }
+
+  // Autopilot channels (Roll/Pitch/Yaw/Throttle/Aim).
+  if (pathLower.includes('autopilot')) {
+    const chM = /autopilot\/(roll|pitch|yaw|throttle|aim)/.exec(pathLower);
+    const ch = chM ? chM[1] : '';
+    const chZh = { roll: '滚转', pitch: '俯仰', yaw: '偏航', throttle: '油门', aim: '瞄准' }[ch] || '';
+    const rateM = /^ratemax(\d+)$/.exec(lower);
+    if (rateM) {
+      return isEn
+        ? { zh: 'Autopilot ' + ch + ' rate limit (group ' + rateM[1] + ')', effect: 'Angular-rate limit of the autopilot ' + ch + ' channel.' }
+        : { zh: '自动驾驶' + chZh + '角速度上限（第 ' + rateM[1] + ' 组）', effect: '自动驾驶' + chZh + '通道的角速度上限。' };
+    }
+    const aoaM = /^aoalimits(manoeuvrability)?mult(\d+)$/.exec(lower);
+    if (aoaM) {
+      const man = aoaM[1] ? '机动' : '';
+      return isEn
+        ? { zh: (aoaM[1] ? 'Manoeuvre ' : '') + 'AoA limit multiplier (group ' + aoaM[2] + ')', effect: 'Multiplier on the autopilot angle-of-attack limit.' }
+        : { zh: '自动驾驶' + man + '迎角限制倍率（第 ' + aoaM[2] + ' 组）', effect: '自动驾驶' + man + '迎角限制的倍率。' };
+    }
+    const e = AIRCRAFT_AUTOPILOT[lower];
+    if (e) {
+      return isEn
+        ? { zh: 'Autopilot ' + e[1] + (ch ? ' (' + ch + ')' : ''), effect: 'Engine-internal ' + e[1] + ' of this autopilot channel.' }
+        : { zh: '自动驾驶' + e[0] + (chZh ? '（' + chZh + '通道）' : ''), effect: '该自动驾驶通道的' + e[0] + '参数（引擎内部值）。' };
+    }
+  }
+
+  // Landing gear.
+  if (pathLower.includes('gear')) {
+    const r = famPick(AIRCRAFT_GEAR, lang, lower);
+    if (r) return r;
+  }
+
+  // Mass / structural limits.
+  if (pathLower.includes('mass')) {
+    const r = famPick(AIRCRAFT_MASS, lang, lower);
+    if (r) return r;
+  }
+
+  // Propeller / transmission / geometry.
+  if (pathLower.includes('propeller') || pathLower.includes('transmission') || pathLower.includes('geometry')) {
+    if (lower === 'rotationdirection') {
+      return isEn
+        ? { zh: 'Propeller rotation direction', effect: 'Rotation direction of the propeller/rotor (engine value).' }
+        : { zh: '螺旋桨/旋翼旋转方向', effect: '螺旋桨或旋翼的旋转方向（引擎内部值）。' };
+    }
+    const cyc = /^cyclicpitchaxisdirection(pitch|yaw|roll)$/.exec(lower);
+    if (cyc) {
+      const axisZh = cyc[1] === 'pitch' ? '俯仰' : (cyc[1] === 'yaw' ? '偏航' : '滚转');
+      return isEn
+        ? { zh: 'Cyclic pitch axis direction (' + cyc[1] + ')', effect: 'Cyclic-pitch axis direction of the rotor, ' + cyc[1] + ' component (engine value).' }
+        : { zh: '周期变距轴方向（' + axisZh + '）', effect: '旋翼周期变距轴的' + axisZh + '分量方向（引擎内部值）。' };
+    }
+    const r = famPick(AIRCRAFT_PROP, lang, lower);
+    if (r) return r;
+    const pkM = /^(propeller|engine|table)(\d+)$/i.exec(lower);
+    if (pkM) {
+      const pk = pkM[1].toLowerCase();
+      const num = pkM[2];
+      if (pk === 'table') return isEn ? { zh: 'Trim curve node ' + num, effect: 'Node ' + num + ' of the flight-control trim interpolation table.' } : { zh: '配平曲线节点 ' + num, effect: '飞控配平插值表的第 ' + num + ' 组节点。' };
+      if (pk === 'engine') return isEn ? { zh: 'Engine index ' + num, effect: 'Index of the engine bound to this propulsion group.' } : { zh: '关联发动机编号 ' + num, effect: '该推进组绑定的发动机索引编号。' };
+      return isEn ? { zh: 'Propeller/rotor index ' + num, effect: 'Index of the propeller or rotor bound to this propulsion group.' } : { zh: '关联螺旋桨/旋翼编号 ' + num, effect: '该推进组绑定的螺旋桨或旋翼索引编号。' };
+    }
+  }
+
+  // Cockpit singletons.
+  if (pathLower.includes('cockpit')) {
+    if (lower === 'gunlightradiusmul') return isEn ? { zh: 'Gun-light radius multiplier', effect: 'Multiplier on the cockpit gun-light radius (engine value).' } : { zh: '火炮灯光半径倍率', effect: '座舱火炮灯光的半径倍率（引擎内部值）。' };
+    if (lower === 'collimatorsize') return isEn ? { zh: 'Collimator (gunsight) size', effect: 'Size of the collimator gunsight reticle (engine value).' } : { zh: '反射式瞄准镜尺寸', effect: '反射式瞄准镜（准直仪）分划尺寸（引擎内部值）。' };
+    if (lower === 'slotcount') return isEn ? { zh: 'Slot count', effect: 'Number of display/weapon slots of this cockpit (engine value).' } : { zh: '槽位数量', effect: '该座舱的显示/武器槽位数量（引擎内部值）。' };
+  }
+
+  // RWR (radar warning receiver) block.
+  if (pathLower.includes('rwr')) {
+    const rwr = {
+      txangle: ['RWR 发射角范围', 'RWR transmitter angle range', 'RWR transmit angle range', 'Angle range of the RWR transmitter.'],
+      txsidelobes: ['RWR 发射副瓣电平', 'RWR transmitter sidelobe level', 'RWR transmit sidelobe level', 'Sidelobe level of the RWR transmitter.'],
+      rxangle: ['RWR 接收角范围', 'RWR receiver angle range', 'RWR receive angle range', 'Angle range of the RWR receiver.'],
+      signalsfxname: ['RWR 信号音效名', 'RWR signal sound-effect name', 'RWR signal sound-effect name', 'Sound-effect name played for this RWR signal.'],
+      matchsector: ['RWR 匹配扇区', 'RWR match sector', 'RWR match sector', 'Sector used to match RWR threats.'],
+      trackedtargetsmax: ['RWR 跟踪目标上限', 'RWR tracked-targets maximum', 'RWR tracked-targets maximum', 'Maximum number of tracked RWR targets.'],
+      targetrange: ['RWR 目标距离范围', 'RWR target range pair', 'RWR target range pair', 'Near/far target range pair of the RWR.'],
+      launchlamp: ['RWR 发射指示灯', 'RWR launch indicator lamp', 'RWR launch indicator lamp', 'Launch indicator lamp of the RWR.'],
+      launchlampblinkingperiod: ['RWR 发射灯闪烁周期', 'RWR launch-lamp blinking period', 'RWR launch-lamp blinking period', 'Blinking period of the RWR launch lamp.'],
+    };
+    const r = rwr[lower];
+    if (r) return isEn ? { zh: r[2], effect: r[3] } : { zh: r[0], effect: r[1] };
+  }
+
+  // MFD display pages (vignette / attitude-indicator arrows / ranges).
+  if (pathLower.includes('multifunctiondisplays') || pathLower.includes('/mfd')) {
+    if (lower === 'vignettepath') return isEn ? { zh: 'MFD page vignette texture', effect: 'Vignette texture of this MFD display page; reactivegui/radar.nut reads it.' } : { zh: 'MFD 页面晕影贴图', effect: '该 MFD 显示页的晕影贴图；reactivegui/radar.nut 读取。' };
+    if (lower === 'arrowtex') return isEn ? { zh: 'MFD attitude arrow texture', effect: 'Arrow texture of the MFD attitude-indicator page.' } : { zh: 'MFD 姿态箭头贴图', effect: 'MFD 姿态指示页的箭头贴图。' };
+    if (lower === 'arrowtexcoord') return isEn ? { zh: 'MFD attitude arrow UV', effect: 'UV coordinates of the MFD attitude-indicator arrow texture.' } : { zh: 'MFD 姿态箭头 UV', effect: 'MFD 姿态指示页箭头贴图的 UV 坐标。' };
+    if (lower === 'limits') return isEn ? { zh: 'MFD attitude range limits', effect: 'Range limits of the MFD attitude-indicator page.' } : { zh: 'MFD 姿态量程限制', effect: 'MFD 姿态指示页的量程限制。' };
+  }
+
+  // Sound block.
+  if (pathLower.includes('sound')) {
+    if (lower === 'passbysfx') return isEn ? { zh: 'Pass-by sound effect', effect: 'Sound-effect resource played when this aircraft passes by.' } : { zh: '飞越音效', effect: '本机飞越时播放的音效资源名。' };
+    if (lower === 'turretturnsfxpath' || lower === 'turretturnsfxpathstudio' || lower === 'turretturnsfxname') {
+      return isEn ? { zh: 'Turret turn sound', effect: 'Sound-effect resource/path of the turret turn (gun_turn_manual).' } : { zh: '炮塔转动音效', effect: '炮塔转动的音效资源/路径（gun_turn_manual）。' };
+    }
+  }
+
+  // Jet wash (visual).
+  if (pathLower.includes('jetwash')) {
+    const jw = {
+      mindist: ['尾流最小距离', '尾流特效的最小距离。', 'Jet-wash minimum distance', 'Minimum distance of the jet-wash effect.'],
+      maxpower: ['尾流最大强度', '尾流特效的最大强度。', 'Jet-wash maximum power', 'Maximum power of the jet-wash effect.'],
+      maxsegments: ['尾流最大段数', '尾流特效的最大段数。', 'Jet-wash maximum segments', 'Maximum segment count of the jet-wash effect.'],
+      radius: ['尾流半径', '尾流特效的半径。', 'Jet-wash radius', 'Radius of the jet-wash effect.'],
+      timetolive: ['尾流存活时间', '尾流特效的存活时间。', 'Jet-wash lifetime', 'Lifetime of the jet-wash effect.'],
+    };
+    const r = jw[lower];
+    if (r) return isEn ? { zh: r[2], effect: r[3] } : { zh: r[0], effect: r[1] };
+  }
+
+  // Bailout / ejection.
+  if (pathLower.includes('bailout')) {
+    if (lower === 'ejectinterval') return isEn ? { zh: 'Ejection interval', effect: 'Interval between successive seat ejects (s).' } : { zh: '弹射间隔', effect: '座椅相继弹射的时间间隔（s）。' };
+    if (lower === 'seatejectdelay') return isEn ? { zh: 'Seat eject delay', effect: 'Delay before the seat ejects (s).' } : { zh: '座椅弹射延迟', effect: '座椅弹射前的延迟（s）。' };
+    if (lower === 'buttoneholdtime') return isEn ? { zh: 'Eject button hold time', effect: 'Hold time of the ejection button (s).' } : { zh: '弹射按钮按住时间', effect: '弹射按钮的按住时间（s）。' };
+  }
+
+  // Crew attach templates.
+  if (pathLower.includes('attach')) {
+    const at = /^(pilot|gunner)(\d)$/.exec(lower);
+    if (at) {
+      const whoZh = at[1] === 'pilot' ? '飞行员' : ' gunner';
+      return isEn ? { zh: at[1] + ' seat template', effect: 'Crew template bound to this ' + at[1] + ' seat.' } : { zh: whoZh + '座椅模板', effect: '该' + whoZh + '座椅绑定的乘员模板。' };
+    }
+  }
+
+  // Wing-cut emitter (cutting block).
+  if (pathLower.includes('cutting') && /^emtr_break_/.test(lower)) {
+    return isEn ? { zh: 'Wing-break emitter resource', effect: 'Emitter resource name used when the wing breaks (cutting block).' } : { zh: '断翼发射器资源名', effect: '机翼断裂（cutting 块）时使用的发射器资源名。' };
+  }
+
+  // Fuel-dump effect resources.
+  if (pathLower.includes('fueldumpingsettings') && (lower === 'fx' || lower === 'burningfx')) {
+    return isEn ? { zh: 'Fuel-dump effect resource', effect: 'Effect resource name of the fuel dump' + (lower === 'burningfx' ? ' (burning).' : '.') } : { zh: '放油特效资源名', effect: (lower === 'burningfx' ? '放油燃烧' : '放油') + '的特效资源名。' };
+  }
+
+  // autoTune: tuning-tool block, no client-side consumer found.
+  if (pathLower.includes('autotune')) {
+    const at = { mutationrate: ['调参变异率', 'tuning mutation rate'], stamprate: ['调参印记率', 'tuning stamp rate'], climbmult: ['爬升倍率', 'climb multiplier'], climbat: ['爬升高度', 'climb altitude'] };
+    const r = at[lower];
+    if (r) return isEn ? { zh: r[1], effect: 'Offline tuning-tool parameter (' + r[1] + '); no client-side consumer found, verify in game.' } : { zh: r[0], effect: '离线调参工具参数（' + r[0] + '）；未见客户端调用点，待实机确认。' };
+  }
+
+  // Helicopter / shared fixed-wing name-based fields (no block match).
+  const xr = Object.hasOwn(AIRCRAFT_X, lower) ? AIRCRAFT_X[lower] : null;
+  if (xr) return isEn ? { zh: xr[2], effect: xr[3] } : { zh: xr[0], effect: xr[1] };
+
+  return null;
+}
+
+// ─── Weapon families ─────────────────────────────────────────────────────────
+function describeWeaponFamily(p, lang) {
+  const name = p.name || '';
+  const pathStr = p.pathStr || '';
+  const pathLower = pathStr.toLowerCase();
+  const lower = name.toLowerCase();
+  const isEn = lang === 'en';
+
+  // Hit-power / armour-power distance families (bomb, rocket, HE rounds).
+  const hp = /^(near|mid|far|end)(hitpower|armorpower)$/i.exec(name);
+  if (hp) {
+    const bandZh = { near: '近', mid: '中', far: '远', end: '末' }[hp[1].toLowerCase()];
+    const bandEn = hp[1].toLowerCase();
+    const isHit = hp[2].toLowerCase() === 'hitpower';
+    return isEn
+      ? { zh: bandEn + ' ' + (isHit ? 'hit power' : 'armour power') + ' [power, distance]', effect: 'Distance-banded ' + (isHit ? 'hit-power' : 'armour-power') + ' pair [factor, distance]; one node of the falloff curve (engine value).' }
+      : { zh: bandZh + (isHit ? '命中威力' : '穿甲威力') + ' [威力, 距离]', effect: '按距离分档的' + (isHit ? '命中威力' : '穿甲威力') + '节点 [倍率, 距离]；衰减曲线的一个节点（引擎内部值）。' };
+  }
+
+  // Armour-slope effect table (ballistics/slopeEffect/table).
+  const se = /^slopeEffect(\d+)deg$/i.exec(name);
+  if (se) {
+    return isEn
+      ? { zh: 'Slope-effect table node ' + se[1] + '°', effect: 'Armour-slope effect table node [slope angle, value]; paired with caliberToArmor (engine value).' }
+      : { zh: '倾角修正表节点 ' + se[1] + '°', effect: '装甲倾角修正表节点 [倾角度, 修正值]；与 caliberToArmor 配套（引擎内部值）。' };
+  }
+
+  // DamageEffects: per-part on-hit / on-kill effects.
+  if (pathLower.includes('onhit') || pathLower.includes('damagetffects')) {
+    if (lower === 'break_fuse') return isEn ? { zh: 'Impact-fuse trigger', effect: 'Fuse action triggered when this round hits the named part (1 = enabled; engine value).' } : { zh: '命中引信击发', effect: '该弹命中指定内构部位时触发的引信动作（1 = 启用；引擎内部值）。' };
+    if (lower === 'destruction') return isEn ? { zh: 'Part destruction on kill', effect: 'Whether the named part is destroyed when killed (1 = enabled; engine value).' } : { zh: '击杀时部件摧毁', effect: '该部件被击杀时是否摧毁（1 = 启用；引擎内部值）。' };
+  }
+
+  // Cumulative (HE) damage block.
+  if (pathLower.includes('cumulativedamage')) {
+    const cd = {
+      distance: ['累加破甲距离', '累加破甲的穿透距离（引擎内部值）。', 'Cumulative penetration distance', 'Penetration distance of the cumulative HE charge (engine value).'],
+      damage: ['累加伤害', '累加 HE 装药的伤害（引擎内部值）。', 'Cumulative damage', 'Cumulative damage of the HE charge (engine value).'],
+      armorpower: ['累加破甲威力', '累加 HE 装药的破甲威力（引擎内部值）。', 'Cumulative armour power', 'Armour power of the cumulative HE charge (engine value).'],
+      onhitchancemultfire: ['命中起火概率倍率', '命中时起火概率倍率（引擎内部值）。', 'On-hit fire chance multiplier', 'Fire-chance multiplier applied on hit (engine value).'],
+    };
+    const r = cd[lower];
+    if (r) return isEn ? { zh: r[2], effect: r[3] } : { zh: r[0], effect: r[1] };
+  }
+
+  // Guidance / line-of-sight autopilot (beam-riding rockets).
+  if (pathLower.includes('lineofsightautopilot') || pathLower.includes('accelcontrol') || pathLower.includes('guidance')) {
+    const g = {
+      controlconefov: ['控制锥视场角（°）', '制导控制锥的视场角。', 'Control-cone FOV', 'Field of view of the guidance control cone (°).'],
+      crossdisttoreqcrossvelmult: ['横偏距离→需求横速倍率', '横偏距离到需求横速的倍率（引擎内部值）。', 'Cross-dist to required cross-vel multiplier', 'Multiplier from cross-distance to required cross velocity.'],
+      reqcrossvelrationmax: ['需求横速比上限', '需求横速比的上限（引擎内部值）。', 'Required cross-velocity ratio max', 'Upper bound of the required cross-velocity ratio.'],
+      veldifftoreqaccelmult: ['速差→需求加速度倍率', '速度差到需求加速度的倍率（引擎内部值）。', 'Vel-diff to required accel multiplier', 'Multiplier from velocity difference to required acceleration.'],
+      accelcontrolprop: ['加速度控制 P 项', '加速度控制器的比例项（引擎内部值）。', 'Accel-control P term', 'Proportional term of the acceleration controller.'],
+      accelcontrolintg: ['加速度控制 I 项', '加速度控制器的积分项（引擎内部值）。', 'Accel-control I term', 'Integral term of the acceleration controller.'],
+      accelcontroldiff: ['加速度控制 D 项', '加速度控制器的微分项（引擎内部值）。', 'Accel-control D term', 'Derivative term of the acceleration controller.'],
+      accelcontrolintglim: ['加速度控制积分限幅', '加速度控制器的积分限幅（引擎内部值）。', 'Accel-control integral limit', 'Integral limit of the acceleration controller.'],
+      baseindspeed: ['基准指示速度', '制导控制器的基准指示速度（引擎内部值）。', 'Base indicated speed', 'Base indicated speed of the guidance controller.'],
+      reqaccelmax: ['需求加速度上限', '需求加速度的上限（引擎内部值）。', 'Required accel max', 'Maximum required acceleration.'],
+      velframereference: ['速度系参考', '是否使用速度系参考（引擎内部值）。', 'Velocity-frame reference', 'Whether the velocity-frame reference is used.'],
+      timeout: ['制导超时', '制导时间上限（引擎内部值）。', 'Guidance time-out', 'Guidance time-out.'],
+      lauchanglemax: ['最大发射角', '最大发射角（引擎内部值）。', 'Launch angle max', 'Maximum launch angle.'],
+      beamrider: ['束导体制导', '束导体制导开关（引擎内部值）。', 'Beam rider', 'Beam-riding guidance switch.'],
+      breaklockmaxtime: ['解锁最大时间', '锁定的最大保持时间（引擎内部值）。', 'Break-lock max time', 'Maximum time before the lock breaks.'],
+    };
+    const r = g[lower];
+    if (r) return isEn ? { zh: r[2], effect: r[3] } : { zh: r[0], effect: r[1] };
+  }
+
+  // Torpedo running / drop parameters.
+  const torp = {
+    disttolive: ['鱼雷有效距离', '鱼雷保持有效的距离（引擎内部值）。', 'Torpedo effective distance', 'Distance over which the torpedo stays effective (engine value).'],
+    maxspeedinwater: ['水中最大速度', '鱼雷水中最大速度（引擎内部值）。', 'Max speed in water', 'Maximum torpedo speed in water.'],
+    divdepth: ['潜深', '鱼雷运行深度（引擎内部值）。', 'Dive depth', 'Torpedo running depth.'],
+    detonationradius: ['起爆半径', '鱼雷起爆半径（引擎内部值）。', 'Detonation radius', 'Detonation radius.'],
+    detonationdepth: ['起爆深度', '鱼雷起爆深度（引擎内部值）。', 'Detonation depth', 'Detonation depth.'],
+    armdistance: ['引信 armed 距离', '鱼雷引信进入 armed 状态的距离（引擎内部值）。', 'Arming distance', 'Arming distance.'],
+    dropspeedrange: ['投放速度范围', '街机投放的速度接受范围（引擎内部值）。', 'Drop speed range', 'Arcade drop speed acceptance range.'],
+    dropheightrange: ['投放高度范围', '街机投放的高度接受范围（引擎内部值）。', 'Drop height range', 'Arcade drop height acceptance range.'],
+    dropangrange: ['投放角度范围', '街机投放的角度接受范围（引擎内部值）。', 'Drop angle range', 'Arcade drop angle acceptance range.'],
+    propellereffect: ['螺旋桨水花特效', '鱼雷螺旋桨水花特效资源名。', 'Propeller effect', 'Propeller water-splash effect resource.'],
+  };
+  const tr = torp[lower];
+  if (tr && (pathLower.includes('torpedo') || pathLower.includes('arcadeprop'))) return isEn ? { zh: tr[2], effect: tr[3] } : { zh: tr[0], effect: tr[1] };
+
+  // Bomb / rocket effect + misc structural fields.
+  const wf = {
+    mass_lbs: ['弹重（lbs）', '炸弹质量（磅）。', 'Mass (lbs)', 'Bomb mass in pounds (lb).'],
+    thrustdeviation: ['推力偏差', '火箭/炸弹推力偏差（引擎内部值）。', 'Thrust deviation', 'Thrust deviation of the round (engine value).'],
+    shatterpatchradius: ['破片飞散半径', '破片（shatter）飞散半径（引擎内部值）。', 'Shatter patch radius', 'Radius of the shatter fragments (engine value).'],
+    explosionpatchheightscale: ['爆炸贴片高度缩放', '爆炸贴图的飞散高度缩放（引擎内部值）。', 'Explosion patch height scale', 'Height scale of the explosion patch (engine value).'],
+    shotfxtype: ['开火特效类型', '开火特效的资源类型（引擎内部值）。', 'Shot FX type', 'Resource type of the shot effect (engine value).'],
+    tracertrailemitter: ['曳光弹发射器', '曳光弹拖尾发射器资源名（引擎内部值）。', 'Tracer trail emitter', 'Emitter resource of the tracer trail (engine value).'],
+    autoaimingmaxangle: ['自动瞄准最大角', '自动瞄准的最大偏转角（引擎内部值）。', 'Auto-aiming max angle', 'Maximum deviation of the auto-aim (engine value).'],
+    visrotationfreqx: ['可视旋转频率', '可视旋转频率（引擎内部值）。', 'Visual rotation frequency', 'Visual rotation frequency (engine value).'],
+    wdk: ['WdK 参数', 'WdK 引擎参数（引擎内部值）。', 'WdK parameter', 'WdK engine parameter (engine value).'],
+    falltounitfx: ['落水/落体特效', '落入单位时的特效资源名。', 'Fall-to-unit effect', 'Effect resource when the round falls on a unit.'],
+    falltowaterfx: ['落水特效', '落水时的特效资源名。', 'Fall-to-water effect', 'Effect resource when the round falls into water.'],
+    drownfx: ['淹没特效', '淹没时的特效资源名。', 'Drown effect', 'Effect resource when the round drowns.'],
+    waterexplosioneffect: ['水中爆炸特效', '水中爆炸的特效资源名。', 'Water explosion effect', 'Effect resource of the underwater explosion.'],
+    underwaterexplosioneffect: ['水下爆炸特效', '水下爆炸的特效资源名。', 'Underwater explosion effect', 'Effect resource of the underwater explosion.'],
+    stucking: ['嵌入度', '弹丸嵌入目标的程度（引擎内部值）。', 'Stucking', 'How deeply the round sticks into the target (engine value).'],
+    stuckingangle: ['嵌入角', '弹丸嵌入目标的角度（引擎内部值）。', 'Stucking angle', 'Angle of the round sticking into the target (engine value).'],
+    breakingarmorthickness: ['断裂装甲厚度', '弹丸断裂/嵌入的装甲厚度（引擎内部值）。', 'Breaking armour thickness', 'Armour thickness at which the round breaks (engine value).'],
+    breakingcriticalspeed: ['断裂临界速度', '弹丸断裂/嵌入的临界速度（引擎内部值）。', 'Breaking critical speed', 'Critical speed at which the round breaks (engine value).'],
+    breakingdistance: ['断裂距离', '弹丸断裂/嵌入的距离（引擎内部值）。', 'Breaking distance', 'Distance of the breaking behaviour (engine value).'],
+    damagemass: ['毁伤质量', '弹丸的毁伤质量（引擎内部值）。', 'Damage mass', 'Damage mass of the round (engine value).'],
+    advancedspread: ['进阶级散布', '高阶散布参数（引擎内部值）。', 'Advanced spread', 'Advanced spread parameter (engine value).'],
+    velspread: ['速度散布', '速度散布参数（引擎内部值）。', 'Velocity spread', 'Velocity-spread parameter (engine value).'],
+    aimsensitivity: ['瞄准灵敏度', '火箭/导弹瞄准灵敏度（引擎内部值）。', 'Aim sensitivity', 'Aiming sensitivity of the rocket (engine value).'],
+    aimmindist: ['瞄准最小距离', '瞄准的最小距离（引擎内部值）。', 'Aim min distance', 'Minimum aiming distance (engine value).'],
+    aimmaxdist: ['瞄准最大距离', '瞄准的最大距离（引擎内部值）。', 'Aim max distance', 'Maximum aiming distance (engine value).'],
+    bulletscluster: ['集束弹数量', '集束弹的弹丸数量（引擎内部值）。', 'Bullets cluster', 'Number of cluster bomblets (engine value).'],
+    shotfreqrndk: ['射速随机系数', '射速的随机系数（引擎内部值）。', 'Shot freq random K', 'Random factor of the shot frequency (engine value).'],
+    tracefreq: ['曳光频率', '曳光弹的发射频率（引擎内部值）。', 'Tracer frequency', 'Emission frequency of the tracers (engine value).'],
+    emitcolor: ['发射器颜色', '发射器的颜色（引擎内部值）。', 'Emit color', 'Colour of the emitter (engine value).'],
+    meshdeployed: ['展开网格', '展开后的网格资源名（引擎内部值）。', 'Mesh (deployed)', 'Resource name of the deployed mesh (engine value).'],
+    maxdeltaangle: ['最大偏转角', '最大偏转角（引擎内部值）。', 'Max delta angle', 'Maximum angular deviation (engine value).'],
+    maxdeltaanglevertical: ['最大垂直偏转角', '最大垂直偏转角（引擎内部值）。', 'Max vertical delta angle', 'Maximum vertical angular deviation (engine value).'],
+    operateddist: ['作用距离', '武器作用距离（引擎内部值）。', 'Operated distance', 'Operated distance of the weapon (engine value).'],
+    explosionoffset: ['爆炸偏移', '爆炸位置的偏移（引擎内部值）。', 'Explosion offset', 'Offset of the explosion position (engine value).'],
+    ejectionfxspeedrange: ['抛射特效速度范围', '抛射特效的速度范围（引擎内部值）。', 'Ejection FX speed range', 'Speed range of the ejection effect (engine value).'],
+    groundfxscale: ['地面特效缩放', '地面特效的缩放（引擎内部值）。', 'Ground FX scale', 'Scale of the ground effect (engine value).'],
+    waterfxscale: ['水面特效缩放', '水面特效的缩放（引擎内部值）。', 'Water FX scale', 'Scale of the water effect (engine value).'],
+    shatterarmorquality: ['破片装甲品质', '破片伤害的装甲品质（引擎内部值）。', 'Shatter armour quality', 'Armour quality of the shatter damage (engine value).'],
+    nodefmt: ['容器节点格式', '容器节点格式（引擎内部值）。', 'Node format', 'Format of the container node (engine value).'],
+    noderange: ['容器节点范围', '容器节点范围（引擎内部值）。', 'Node range', 'Range of the container node (engine value).'],
+  };
+  const wr = wf[lower];
+  if (wr) return isEn ? { zh: wr[2], effect: wr[3] } : { zh: wr[0], effect: wr[1] };
+
+  // Sound / reload resources.
+  if (pathLower.includes('gunsound') || pathLower.includes('sound')) {
+    if (lower === 'pathstudio') return isEn ? { zh: 'Studio sound path', effect: 'Sound path in the studio resource tree (engine value).' } : { zh: 'Studio 音效路径', effect: '音效在 studio 资源树中的路径（引擎内部值）。' };
+    if (lower === 'outside' || lower === 'cockpit' || lower === 'ai') return isEn ? { zh: 'Gun sound (' + lower + ')', effect: 'Gun sound heard from the ' + lower + ' viewpoint (engine value).' } : { zh: '火炮音效（' + (lower === 'outside' ? '外部' : (lower === 'cockpit' ? '座舱' : 'AI')) + '）', effect: lower === 'outside' ? '外部视角的火炮音效（引擎内部值）。' : (lower === 'cockpit' ? '座舱视角的火炮音效（引擎内部值）。' : 'AI 视角的火炮音效（引擎内部值）。') };
+  }
+  if (lower === 'sound' || lower === 'soundpath' || lower === 'soundinside' || lower === 'reloadsound' || lower === 'reloadsoundpath' || lower === 'reloadsoundpathstudio' || lower === 'sfxreloadbullet') {
+    return isEn ? { zh: 'Sound resource', effect: 'Sound resource/path used by this weapon (engine value).' } : { zh: '音效资源', effect: '该武器使用的音效资源/路径（引擎内部值）。' };
+  }
+
+  // Owner animation variables (gunner sight offsets).
+  if (pathLower.includes('owneranimvars')) {
+    return isEn ? { zh: 'Owner anim var (' + name + ')', effect: 'Animation variable of the owner gunner bound to this weapon (engine value).' } : { zh: '载员动画变量（' + name + '）', effect: '该武器绑定的载员（炮手/飞行员）动画变量（引擎内部值）。' };
+  }
+
+  // Smoke-shell FX family.
+  if (/^smoke/.test(lower) && /fx$/.test(lower)) {
+    return isEn ? { zh: 'Smoke-shell FX resource', effect: 'Effect resource of the smoke shell (engine value).' } : { zh: '烟雾弹特效资源', effect: '烟雾弹的特效资源名（引擎内部值）。' };
+  }
+  if (/^destruction.*fx$/.test(lower)) {
+    return isEn ? { zh: 'Destruction FX resource', effect: 'Effect resource of the destroyed part (engine value).' } : { zh: '损毁特效资源', effect: '部件损毁的特效资源名（引擎内部值）。' };
+  }
+
+  // FX / texture resource catch-all (names ending in fx / tex).
+  if (/fx$|tex$/.test(lower)) {
+    return isEn ? { zh: 'FX resource (' + name + ')', effect: 'Effect resource name used by this weapon (engine value).' } : { zh: '特效资源（' + name + '）', effect: '该武器使用的特效资源名（引擎内部值）。' };
+  }
+
+  if (lower === 'type' || lower === 'weapontype') {
+    return isEn ? { zh: 'Type', effect: 'Enumeration/type identifier of this weapon (engine value).' } : { zh: '类型', effect: '该武器的枚举/类型标识（引擎内部值）。' };
+  }
+  if (lower === 'preset_cost') {
+    return isEn ? { zh: 'Preset cost', effect: 'Cost shown in the preset selector (engine value).' } : { zh: '预设费用', effect: '预设选择器中显示的费用（引擎内部值）。' };
+  }
+  if (lower === 'helicoptergroup') {
+    return isEn ? { zh: 'Helicopter group', effect: 'Helicopter group this weapon belongs to (engine value).' } : { zh: '直升机编组', effect: '该武器所属的直升机编组（引擎内部值）。' };
+  }
+  if (lower === 'mesh') {
+    return isEn ? { zh: 'Mesh resource', effect: 'Mesh resource of the weapon (engine value).' } : { zh: '网格资源', effect: '该武器的网格资源名（引擎内部值）。' };
+  }
+  if (lower === 'offsetofdemonstration') {
+    return isEn ? { zh: 'Demonstration offset', effect: 'Offset used for the demonstration display (engine value).' } : { zh: '演示偏移', effect: '演示展示用的偏移量（引擎内部值）。' };
+  }
+
+  return null;
+}
+
+// ─── Ground families ─────────────────────────────────────────────────────────
+function describeGroundFamily(p, lang) {
+  const name = p.name || '';
+  const pathStr = p.pathStr || '';
+  const pathLower = pathStr.toLowerCase();
+  const lower = name.toLowerCase();
+  const isEn = lang === 'en';
+
+  // Active Protection System (APS) modules.
+  if (pathLower.includes('activeprotectionsystem')) {
+    // targets sub-block (fpv / lowspeed).
+    if (pathLower.includes('targets') || pathLower.includes('fpv') || pathLower.includes('lowspeed')) {
+      const tgt = {
+        speed: ['目标速度范围', '可拦截目标的速度范围（引擎内部值）。', 'Target speed range', 'Speed range of interceptable targets.'],
+        size: ['目标尺寸范围', '可拦截目标的尺寸范围（引擎内部值）。', 'Target size range', 'Size range of interceptable targets.'],
+        self: ['含自身', '自身是否计入拦截目标（引擎内部值）。', 'Include self', 'Whether the own vehicle counts as a target.'],
+        ally: ['含队友', '队友是否计入拦截目标（引擎内部值）。', 'Include ally', 'Whether allies count as targets.'],
+      };
+      const r = tgt[lower];
+      if (r) return isEn ? { zh: r[2], effect: r[3] } : { zh: r[0], effect: r[1] };
+    }
+    // ammo / shatter sub-block.
+    if (pathLower.includes('ammo') || pathLower.includes('shatter') || pathLower.includes('damage')) {
+      const sh = {
+        explosivetype: ['拦截弹炸药类型', 'APS 拦截弹的炸药类型（引擎内部值）。', 'Interceptor explosive type', 'Explosive type of the APS interceptor.'],
+        explosivemass: ['拦截弹装药质量', 'APS 拦截弹的装药质量（引擎内部值）。', 'Interceptor explosive mass', 'Explosive mass of the APS interceptor.'],
+        mass: ['拦截弹质量', 'APS 拦截弹的质量（引擎内部值）。', 'Interceptor mass', 'Mass of the APS interceptor.'],
+        countportion: ['破片数量份额', 'APS 拦截爆轰的破片数量份额（引擎内部值）。', 'Shatter count portion', 'Shrapnel count portion of the APS burst.'],
+        radiusscale: ['破片半径缩放', '破片飞散半径的缩放（引擎内部值）。', 'Shatter radius scale', 'Radius scale of the shatter fragments.'],
+        penetrationscale: ['破片穿深缩放', '破片穿深的缩放（引擎内部值）。', 'Shatter penetration scale', 'Penetration scale of the shatter fragments.'],
+        damagescale: ['破片伤害缩放', '破片伤害的缩放（引擎内部值）。', 'Shatter damage scale', 'Damage scale of the shatter fragments.'],
+        angles: ['破片散射角范围', '破片散射角度范围（引擎内部值）。', 'Shatter angles', 'Scatter angle range of the shatter fragments.'],
+        breachconeangle: ['贯穿锥角', '破片毁伤的贯穿锥角（引擎内部值）。', 'Breach cone angle', 'Breach cone angle of the shatter damage.'],
+        usesrealshatters: ['真实破片开关', '是否使用真实破片（引擎内部值）。', 'Use real shatters', 'Whether real shatter fragments are used.'],
+      };
+      const r = sh[lower];
+      if (r) return isEn ? { zh: r[2], effect: r[3] } : { zh: r[0], effect: r[1] };
+    }
+    // module-level fields.
+    const aps = {
+      sensorpos: ['APS 传感器位置 [x,y,z]', 'APS 探测器的安装位置。', 'APS sensor position [x,y,z]', 'Position of the APS sensor.'],
+      dmpart: ['APS 毁伤部件名', 'APS 关联的毁伤部件名（引擎内部值）。', 'APS damage part', 'Damage part bound to the APS module.'],
+      launcherdmpart: ['APS 发射器毁伤部件名', 'APS 发射器关联的毁伤部件名（引擎内部值）。', 'APS launcher damage part', 'Damage part bound to the APS launcher.'],
+      turretnodename: ['APS 炮塔节点名', 'APS 发射器所在的炮塔节点名（引擎内部值）。', 'APS turret node name', 'Turret node the APS launcher is mounted on.'],
+      mountnode: ['APS 安装节点名', 'APS 的安装节点名（引擎内部值）。', 'APS mount node', 'Node the APS module is mounted on.'],
+      emmitter: ['APS 发射器资源名', 'APS 拦截弹发射器的资源名（引擎内部值）。', 'APS emitter', 'Emitter resource of the APS launcher.'],
+      distance: ['APS 拦截距离', 'APS 的拦截距离（引擎内部值）。', 'APS intercept distance', 'Intercept distance of the APS.'],
+      sensordistance: ['APS 探测距离', 'APS 探测器的探测距离（引擎内部值）。', 'APS sensor distance', 'Detection distance of the APS sensor.'],
+      inaccuracy: ['APS 精度偏差 [x,y,z]', 'APS 拦截的精度偏差（引擎内部值）。', 'APS inaccuracy [x,y,z]', 'Aim inaccuracy of the APS interceptor.'],
+      additionalheight: ['APS 附加高度', 'APS 拦截的附加高度（引擎内部值）。', 'APS additional height', 'Additional height of the APS intercept.'],
+      shotfx: ['APS 发射特效', 'APS 拦截弹发射的特效资源名（引擎内部值）。', 'APS shot effect', 'Effect resource of the APS interceptor launch.'],
+      explosionfx: ['APS 爆炸特效', 'APS 拦截弹爆炸的特效资源名（引擎内部值）。', 'APS explosion effect', 'Effect resource of the APS interceptor explosion.'],
+      blastdistance: ['APS 爆炸 Blast 距离', 'APS 拦截弹爆炸 Blast 效果的距离（引擎内部值）。', 'APS blast distance', 'Blast distance of the APS interceptor explosion.'],
+      verangles: ['APS 模块垂直拦截角范围', 'APS 模块的垂直拦截角度范围（引擎内部值）。', 'APS module vertical angle range', 'Vertical intercept angle range of the APS module.'],
+      horangles: ['APS 模块水平拦截角范围', 'APS 模块的水平拦截角度范围（引擎内部值）。', 'APS module horizontal angle range', 'Horizontal intercept angle range of the APS module.'],
+      aiming: ['APS 瞄准开关', 'APS 是否主动瞄准（引擎内部值）。', 'APS aiming', 'Whether the APS aims actively.'],
+      explosiveaiming: ['APS 炸药瞄准开关', 'APS 是否对炸药主动瞄准（引擎内部值）。', 'APS explosive aiming', 'Whether the APS aims the explosive charge.'],
+      reactiontime: ['APS 反应时间', 'APS 从发现到发射的反应时间（引擎内部值）。', 'APS reaction time', 'Reaction time of the APS.'],
+      reloadtime: ['APS 重装时间', 'APS 拦截弹的重装时间（引擎内部值）。', 'APS reload time', 'Reload time of the APS interceptor.'],
+      shotcount: ['APS 拦截弹数', 'APS 的拦截弹携带数量（引擎内部值）。', 'APS shot count', 'Number of APS interceptors carried.'],
+    };
+    const r = aps[lower];
+    if (r) return isEn ? { zh: r[2], effect: r[3] } : { zh: r[0], effect: r[1] };
+  }
+
+  // Dust FX resource (top-level).
+  if (lower === 'dustfx') {
+    return isEn ? { zh: 'Dust effect resource', effect: 'Dust effect resource name of this unit (engine value).' } : { zh: '尘土特效资源', effect: '该单位的尘土特效资源名（引擎内部值）。' };
+  }
+
+  // Sound-block fields.
+  if (pathLower.includes('sound')) {
+    if (lower === 'gun_turn') return isEn ? { zh: 'Turret turn sound', effect: 'Sound resource of the turret turn (engine value).' } : { zh: '炮塔转动音效', effect: '炮塔转动的音效资源名（引擎内部值）。' };
+    if (/^enginename/.test(lower)) return isEn ? { zh: 'Engine sound name', effect: 'Sound name of the engine (engine value).' } : { zh: '发动机音效名', effect: '发动机的音效名（引擎内部值）。' };
+  }
+
+  // IK gunner block.
+  if (pathLower.includes('ikgunner')) {
+    if (lower === 'crouchdelta') return isEn ? { zh: 'IK crouch delta', effect: 'Gunner IK crouch offset delta (engine value).' } : { zh: 'IK 蹲伏偏移', effect: '炮手 IK 的蹲伏偏移量（引擎内部值）。' };
+    if (lower === 'dmname') return isEn ? { zh: 'IK damage-model name', effect: 'Damage-model name bound to the gunner IK (engine value).' } : { zh: 'IK 毁伤模型名', effect: '炮手 IK 绑定的毁伤模型名（引擎内部值）。' };
+    if (/^deadheadattitude(min|max)$/.test(lower)) return isEn ? { zh: 'IK dead-head attitude ' + (lower.endsWith('min') ? 'min' : 'max'), effect: 'Dead-head attitude bound of the gunner IK (engine value).' } : { zh: 'IK 低头姿态' + (lower.endsWith('min') ? '下限' : '上限'), effect: '炮手 IK 低头姿态的' + (lower.endsWith('min') ? '下限' : '上限') + '（引擎内部值）。' };
+  }
+
+  // VehiclePhys mass classes / suspension / engine.
+  if (pathLower.includes('mass') && /^cls_/.test(lower)) {
+    return isEn ? { zh: 'Mass class (' + name + ')', effect: 'Mass-body class of this vehicle part (engine value).' } : { zh: '质量体类别（' + name + '）', effect: '该载具部件的质量体类别（引擎内部值）。' };
+  }
+  if (pathLower.includes('suspension')) {
+    if (/^wheel_[lr]_front$/.test(lower)) return isEn ? { zh: 'Front wheel (' + (lower[5] === 'l' ? 'left' : 'right') + ')', effect: 'Front wheel parameter of the ' + (lower[5] === 'l' ? 'left' : 'right') + ' side (engine value).' } : { zh: '前机轮（' + (lower[5] === 'l' ? '左' : '右') + '）', effect: (lower[5] === 'l' ? '左' : '右') + '侧前机轮参数（引擎内部值）。' };
+    if (lower === 'brokenwheelsteeringdeflection') return isEn ? { zh: 'Broken-wheel steering deflection', effect: 'Steering deflection of a broken wheel (engine value).' } : { zh: '破损车轮转向偏转', effect: '破损车轮的转向偏转量（引擎内部值）。' };
+    if (lower === 'maxdisplacementoffsets') return isEn ? { zh: 'Max displacement offsets', effect: 'Maximum displacement offsets of the suspension (engine value).' } : { zh: '最大位移偏移', effect: '悬挂的最大位移偏移（引擎内部值）。' };
+  }
+  if (lower === 'rpmtau') {
+    return isEn ? { zh: 'RPM time constant', effect: 'RPM response time constant of the engine (engine value).' } : { zh: 'RPM 时间常数', effect: '发动机转速响应的时间常数（引擎内部值）。' };
+  }
+  if (pathLower.includes('tracks') && lower === 'trackphysmat') return isEn ? { zh: 'Track physics material', effect: 'Physics material of the tracks (engine value).' } : { zh: '履带物理材质', effect: '履带的物理材质（引擎内部值）。' };
+  if (pathLower.includes('mass') && lower === 'engineinertialmass') return isEn ? { zh: 'Engine inertial mass', effect: 'Inertial mass of the engine (engine value).' } : { zh: '发动机惯性质量', effect: '发动机的惯性质量（引擎内部值）。' };
+  if (pathLower.includes('mechanics') && lower === 'gearType'.toLowerCase()) return isEn ? { zh: 'Gear type', effect: 'Type of the transmission gear (engine value).' } : { zh: '挡位类型', effect: '传动挡位的类型（引擎内部值）。' };
+
+  // Damage / misc structural fields.
+  if (pathLower.includes('dmgposoffset') && /^hatch_\d+$/.test(lower)) return isEn ? { zh: 'Hatch damage offset (' + name + ')', effect: 'Damage-position offset of this hatch (engine value).' } : { zh: '舱盖毁伤偏移（' + name + '）', effect: '该舱盖的毁伤位置偏移（引擎内部值）。' };
+  if (lower === 'beamradius') return isEn ? { zh: 'Beam radius', effect: 'Beam radius of the projector (engine value).' } : { zh: '光束半径', effect: '投射器光束的半径（引擎内部值）。' };
+  if (lower === 'responseimpulse') return isEn ? { zh: 'Response impulse', effect: 'Impulse response of the damage part (engine value).' } : { zh: '响应冲量', effect: '该部件的响应冲量（引擎内部值）。' };
+  if (lower === 'behtreename') return isEn ? { zh: 'Behaviour tree name', effect: 'Name of the behaviour tree driving this unit (engine value).' } : { zh: '行为树名', effect: '驱动该单位的行为树名（引擎内部值）。' };
+  if (lower === 'maxtorespawn') return isEn ? { zh: 'Max respawn count', effect: 'Maximum number of respawns (engine value).' } : { zh: '最大重生数', effect: '最大重生次数（引擎内部值）。' };
+  if (lower === 'turretweaponindex') return isEn ? { zh: 'Turret weapon index', effect: 'Index of the turret weapon (engine value).' } : { zh: '炮塔武器索引', effect: '炮塔武器的索引编号（引擎内部值）。' };
+  if (lower === 'opticanimvar' || lower === 'bladeanimvar') return isEn ? { zh: 'Anim var (' + name + ')', effect: 'Animation variable name (engine value).' } : { zh: '动画变量（' + name + '）', effect: '动画变量名（引擎内部值）。' };
+  if (lower === 'arcadeturnpowermult') return isEn ? { zh: 'Arcade turn power multiplier', effect: 'Turn-power multiplier in arcade mode (engine value).' } : { zh: '街机转向动力倍率', effect: '街机模式转向动力的倍率（引擎内部值）。' };
+  if (lower === 'additionalecstemplate') return isEn ? { zh: 'Additional ECS template', effect: 'Additional ECS template name (engine value).' } : { zh: '附加 ECS 模板', effect: '附加 ECS 模板名（引擎内部值）。' };
+  if (lower === 'digforwardoffset') return isEn ? { zh: 'Dig forward offset', effect: 'Forward digging offset of the blade (engine value).' } : { zh: '前向挖掘偏移', effect: '铲刀前向挖掘的偏移（引擎内部值）。' };
+  if (/^dig(maxspeed|maxrevspeed|dinglevel)$/.test(lower)) return isEn ? { zh: 'Bulldozer ' + name, effect: 'Bulldozer blade parameter (engine value).' } : { zh: '推土机 ' + name, effect: '推土铲参数（引擎内部值）。' };
+  if (lower === 'customparent') return isEn ? { zh: 'Custom parent', effect: 'Custom parent node for the smoke screen (engine value).' } : { zh: '自定义父节点', effect: '烟雾幕的自定义父节点（引擎内部值）。' };
+  if (/^shellcasing/.test(lower)) return isEn ? { zh: 'Shell casing ' + (lower.endsWith('scale') ? 'scale' : 'impulse offset'), effect: 'Shell-casing ejection parameter (engine value).' } : { zh: '药壳' + (lower.endsWith('scale') ? '缩放' : '冲量偏移'), effect: '药壳抛射参数（引擎内部值）。' };
+  if (lower === 'type') return isEn ? { zh: 'Type', effect: 'Enumeration/type identifier of this part (engine value).' } : { zh: '类型', effect: '该部件的枚举/类型标识（引擎内部值）。' };
+  if (lower === 'subclass') return isEn ? { zh: 'Subclass', effect: 'Subclass of this unit (engine value).' } : { zh: '子类别', effect: '该单位的子类别（引擎内部值）。' };
+
+  return null;
+}
+
+// ─── Global config families ──────────────────────────────────────────────────
+// Global-domain blocks are large config/tuning blocks (global.blk, presets/*).
+// Purpose is stated by name family where the field is known, by name keyword
+// where it can be inferred, and stays engine-internal otherwise.
+const GLOBAL_BAL = {
+  piercedispersion: ['穿透散布', '弹丸穿透时的附加散布（引擎内部值）。', 'Pierce dispersion', 'Extra dispersion of the penetrating round (engine value).'],
+  cumulativethicknessthreshold: ['累计厚度阈值', '累计厚度判定的阈值（引擎内部值）。', 'Cumulative thickness threshold', 'Threshold of the cumulative-thickness criterion (engine value).'],
+  cumulativepiercethreshold: ['累计穿透阈值', '累计穿透判定的阈值（引擎内部值）。', 'Cumulative pierce threshold', 'Threshold of the cumulative-pierce criterion (engine value).'],
+  cumulativiairarmor: ['累计空装甲', '累计空气装甲量（引擎内部值）。', 'Cumulative air armour', 'Cumulative air-armour amount (engine value).'],
+  cumulativepiercedispersion: ['累计穿透散布', '累计穿透的附加散布（引擎内部值）。', 'Cumulative pierce dispersion', 'Extra dispersion of the cumulative pierce (engine value).'],
+  explosionoffset: ['爆炸偏移', '爆炸位置的偏移（引擎内部值）。', 'Explosion offset', 'Offset of the explosion position (engine value).'],
+  defaultexplosionoffset: ['默认爆炸偏移', '默认爆炸位置偏移（引擎内部值）。', 'Default explosion offset', 'Default explosion-position offset (engine value).'],
+  mincaliberforslopeeffect: ['倾角修正最小口径', '启用倾角修正的最小口径（引擎内部值）。', 'Min caliber for slope effect', 'Minimum caliber at which the slope effect applies (engine value).'],
+  maxarmoreffectivescale: ['装甲有效缩放上限', '装甲有效性缩放的上限（引擎内部值）。', 'Max armour effective scale', 'Upper bound of the armour-effectiveness scale (engine value).'],
+  watertoairdistanceequivalent: ['水空距离换算', '水中距离到空气距离的换算（引擎内部值）。', 'Water-to-air distance equivalent', 'Equivalent of water distance in air distance (engine value).'],
+  ricochetnormalrandommult: ['跳弹法向随机倍率', '跳弹法向分量的随机倍率（引擎内部值）。', 'Ricochet normal random mult', 'Random multiplier on the ricochet normal component (engine value).'],
+  ricochetnormalrandommultground: ['跳弹法向随机倍率（地面）', '地面跳弹法向分量的随机倍率（引擎内部值）。', 'Ricochet normal random mult (ground)', 'Random multiplier on the ground ricochet normal (engine value).'],
+  ricochetspeedmul: ['跳弹速度倍率', '跳弹判定的速度倍率（引擎内部值）。', 'Ricochet speed mul', 'Speed multiplier of the ricochet check (engine value).'],
+  mindamageforhittest: ['命中判定最小伤害', '命中判定的最小伤害（引擎内部值）。', 'Min damage for hit test', 'Minimum damage for the hit test (engine value).'],
+  partdamageeffectthreshold: ['部件毁伤效果阈值', '部件毁伤效果的触发阈值（引擎内部值）。', 'Part damage effect threshold', 'Trigger threshold of the part-damage effect (engine value).'],
+  fuelexplosionrangek: ['燃油爆炸范围系数', '燃油爆炸范围的系数（引擎内部值）。', 'Fuel explosion range K', 'Range factor of the fuel explosion (engine value).'],
+  secondaryshatterwithoutpenetration: ['未穿透二次破片', '未穿透时是否产生二次破片（引擎内部值）。', 'Secondary shatter without penetration', 'Whether secondary shatter occurs without penetration (engine value).'],
+  shattersminsolidarmorthicknessmult: ['实甲破片最小厚度倍率', '实体装甲破片的最小厚度倍率（引擎内部值）。', 'Shatters min solid armour thickness mult', 'Minimum-thickness multiplier for solid-armour shatters (engine value).'],
+  shellintegrityafterexplosionbyexplosivemass: ['爆后弹体完整度', '按炸药质量计算的爆后弹体完整度（引擎内部值）。', 'Shell integrity after explosion by explosive mass', 'Shell integrity after the explosion, by explosive mass (engine value).'],
+  boilersplashdamagetype: ['锅炉溅射伤害类型', '锅炉（boiler）溅射伤害的类型（引擎内部值）。', 'Boiler splash damage type', 'Type of the boiler splash damage (engine value).'],
+  minfreecrewintegrity: ['自由乘员完整度下限', '乘员进入自由状态时的完整度下限（引擎内部值）。', 'Min free crew integrity', 'Lower bound of crew integrity for the free state (engine value).'],
+};
+
+function describeGlobalFamily(p, lang) {
+  const name = p.name || '';
+  const lower = name.toLowerCase();
+  const isEn = lang === 'en';
+
+  const bal = Object.hasOwn(GLOBAL_BAL, lower) ? GLOBAL_BAL[lower] : null;
+  if (bal) return isEn ? { zh: bal[2], effect: bal[3] } : { zh: bal[0], effect: bal[1] };
+
+  // Material / armour classes (c_wood*, c_dural*, percal, vests, controls).
+  if (/^(wood|dural)[0-9_]*$/.test(lower) || /^(steel|steel_pilot|armor[0-9]+)$/.test(lower) || lower === 'none') {
+    const mat = /^(wood)/.test(lower) ? ['木质', 'wood'] : (/^(dural)/.test(lower) ? ['杜拉铝', 'duralumin'] : (/^(steel)/.test(lower) ? ['钢', 'steel'] : (/^(armor)/.test(lower) ? ['装甲钢', 'armour steel'] : ['无', 'none'])));
+    return isEn
+      ? { zh: 'Material class (' + name + ')', effect: 'Protection model material class (' + mat[1] + '); the protection value is an engine value.' }
+      : { zh: '材质类别（' + name + '）', effect: '防护模型的材质类别（' + mat[0] + '）；防护数值为引擎内部值。' };
+  }
+
+  // Known purpose families, stated by name prefix.
+  const FAM = [
+    [/^rendinst/, '渲染实例（rendinst）参数', 'instanced-rendering (rendinst) parameter'],
+    [/^(gun|tank|jet|cockpit|collimator)[a-z_]*light|^light/, '灯光参数', 'lighting parameter'],
+    [/^(ship|boat)/, '舰船参数', 'ship parameter'],
+    [/^tank/, '坦克参数', 'tank parameter'],
+    [/^chaff/, '干扰弹参数', 'chaff parameter'],
+    [/^criticaloffender/, '关键违规判定参数', 'critical-offender criterion parameter'],
+    [/^(hmap|tree|grass)/, '地形/植被参数', 'terrain/vegetation parameter'],
+    [/^(lod[0-9]|impostor)/, 'LOD 层级参数', 'LOD parameter'],
+    [/^afterburner|^volumetricafterburner/, '加力燃烧室参数', 'afterburner parameter'],
+    [/^killdist|^.*searchdistance|^airfield/, '击杀/撤离距离参数', 'kill/leave-distance parameter'],
+    [/^visualdetect|^detect/, '目视探测参数', 'visual-detection parameter'],
+    [/^decal|^hit|^squadtarget/, '标识/贴花参数', 'marker/decal parameter'],
+    [/^fuel|^engine|fire/, '火焰/发动机参数', 'fire/engine parameter'],
+    [/^aim|aimpoint/, '瞄准参数', 'aiming parameter'],
+    [/shake/, '镜头震动参数', 'camera-shake parameter'],
+    [/^trace|torpedo/, '航迹/鱼雷参数', 'trace/torpedo parameter'],
+    [/^countermeasure/, '干扰丝参数', 'countermeasure parameter'],
+    [/^gyro/, '陀螺瞄准具参数', 'gyro-sight parameter'],
+    [/^dynamiccube|^watercube/, '动态立方体贴图参数', 'dynamic-cubemap parameter'],
+    [/^mp_|^support|^tele/, '多人/支援/观察参数', 'multiplayer/support parameter'],
+    [/^propeller_/, '螺旋桨参数', 'propeller parameter'],
+    [/^wave|ticks?between/, '波次/间隔参数', 'wave/interval parameter'],
+    [/^deadly|^spawn|^slow|^num|^last/, '对局设置参数', 'match-setting parameter'],
+    [/^maxintro|^debug|^gui|^opacity/, '界面/调试参数', 'UI/debug parameter'],
+    [/^climb|^stabilizer|^yaw|^pitch|^roll/, '飞行姿态参数', 'flight-attitude parameter'],
+    [/^cannons|^turrets|^bullet/, '火炮/弹丸参数', 'gun/round parameter'],
+    [/^player|^dust/, '玩家/尘土参数', 'player/dust parameter'],
+    [/^nodebased|^maximumcaliber/, '着色器/口径过滤参数', 'shader/caliber-filter parameter'],
+    [/^gm[a-z_]*$|^supportshow|^aircraftrel/, 'GM/战斗辅助参数', 'GM/combat-assist parameter'],
+    [/^visualdetect|^tankvision/, '视野参数', 'vision parameter'],
+    [/^default(air|tank)cannons/, '默认火炮散布参数', 'default-gun dispersion parameter'],
+    [/^turretrotationresync/, '炮塔回转同步滤波参数', 'turret-resync filter parameter'],
+    [/^tele/, '观察/望远镜参数', 'tele/view parameter'],
+    [/^apex|^minmass|^maxmass|^minviscosity|^maxviscosity/, '物理碰撞参数', 'physics-collision parameter'],
+    [/^exhaust/, '排气参数', 'exhaust parameter'],
+    [/^hmap/, '高度图细节贴图参数', 'heightmap-detail texture parameter'],
+    [/^groundmodel/, '地面模型爆炸参数', 'ground-model blast parameter'],
+    [/^chaff|^doppler/, '雷达/干扰参数', 'radar/countermeasure parameter'],
+    [/^visualdetectdistance/, '目视探测距离参数', 'visual-detection distance parameter'],
+    [/^indicators?|indicator/, '指示器参数', 'indicator parameter'],
+    [/^decal/, '贴花参数', 'decal parameter'],
+  ];
+  for (const [re, zhF, enF] of FAM) {
+    if (re.test(lower)) {
+      return isEn
+        ? { zh: 'Global config: ' + enF, effect: 'Global config block field (' + name + '); the engine interprets the value.' }
+        : { zh: '全局配置：' + zhF, effect: '全局配置块字段（' + name + '）；数值由引擎解释。' };
+    }
+  }
+
+  // Name-keyword inference for the remaining singletons.
+  const KW = [
+    [/color|colour/, '颜色', 'colour'],
+    [/radius/, '半径', 'radius'],
+    [/dist|depth/, '距离/深度', 'distance/depth'],
+    [/scale|size/, '缩放/尺寸', 'scale/size'],
+    [/mult|coeff|_k$|^k_|ratio|factor/, '倍率/系数', 'multiplier/coefficient'],
+    [/speed|velocity|^vel/, '速度', 'speed'],
+    [/rate|freq|period|time|interval|_tau$|duration/, '速率/时间', 'rate/timing'],
+    [/lod|impostor|cull|render|shader|texture|_tex$|albedo|transparency/, '渲染', 'rendering'],
+    [/shadow|ambient|lighting|glass|blur|bloom/, '光照/阴影', 'lighting/shadow'],
+    [/opacity|alpha|^transp/, '不透明度', 'opacity'],
+    [/filter|smooth|noise|jitter|beta|omega/, '滤波/噪声', 'filtering/noise'],
+    [/threshold|limit|_max$|^max|_min$|^min|cap$|cutoff/, '阈值/限值', 'threshold/limit'],
+    [/offset|shift|deviation|delta|_ofs$|_mul$|_bias$/, '偏移/修正', 'offset/correction'],
+    [/angle|aoa|pitch|yaw|roll|deg/, '角度', 'angle'],
+    [/power|force|impulse|mass|viscosity|friction|inertia/, '动力/物理', 'power/physics'],
+    [/damage|health|penetrat|armor|armour|caliber|shatter|pierce/, '毁伤/防护', 'damage/protection'],
+    [/fx$|sfx|effect/, '特效', 'effect'],
+    [/sound|audio|voice|sfx/, '音效', 'sound'],
+    [/count|_num$|num[a-z]|threads/, '数量', 'count'],
+    [/weight/, '权重', 'weight'],
+    [/range|spread|dispersion/, '范围/散布', 'range/dispersion'],
+    [/model|anim|mesh|node/, '模型/动画', 'model/animation'],
+    [/video|gui|^ui$|icon|hint|marker|indicator|label/, '界面/指示', 'UI/marker'],
+    [/\bai\b|bot|spawn|respawn|kill|destroy|crash|offender/, 'AI/战斗', 'AI/combat'],
+    [/camera|^cam$|view|fov|vision/, '视角', 'camera/view'],
+    [/water|ship|submarine|boat/, '水面/舰船', 'water/ship'],
+    [/air$|aircraft|fly|flight|lift|wave|airfield/, '飞行', 'flight'],
+    [/tank|ground|track|wheel|suspension/, '地面载具', 'ground vehicle'],
+    [/fire|smoke|fuel|exhaust|engine|boiler|steam/, '动力/火焰', 'power/fire'],
+    [/turret|gun|cannon|barrel|shell|bullet|tracer/, '火炮/弹丸', 'gun/round'],
+    [/torpedo|charge/, '鱼雷/装药', 'torpedo/charge'],
+    [/chaff|flare|countermeasure|doppler|rcs/, '雷达/干扰', 'radar/countermeasures'],
+    [/criteria|metric/, '判定/指标', 'criteria/metrics'],
+    [/material|wood|dural|steel|vest|protect/, '材质/防护', 'material/protection'],
+    [/percal|slope|ricochet/, '弹道', 'ballistics'],
+    [/cumulative|explosion|blast|shock/, '爆炸', 'explosion'],
+    [/aim|trace|gyro|sight|optic/, '瞄准/光学', 'aiming/optics'],
+    [/stabilizer|attitude|oscill/, '稳定/姿态', 'stabilization'],
+    [/collision|physics|physmat/, '物理', 'physics'],
+    [/thread|update|tick|interleave|divid|divider/, '更新/调度', 'update/scheduling'],
+    [/mission|tutorial|campaign|score|assist|player|^mp_|multi/, '对局/支援', 'mission/support'],
+    [/light|lamp|glow/, '灯光', 'lighting'],
+    [/particle|emitter/, '粒子/发射器', 'particle/emitter'],
+    [/speed|thrust/, '推力/速度', 'thrust/speed'],
+  ];
+  for (const [re, zhK, enK] of KW) {
+    if (re.test(lower)) {
+      return isEn
+        ? { zh: 'Global config: ' + enK + ' (' + name + ')', effect: 'Global config block field named by its ' + enK + ' role; the engine interprets the exact value.' }
+        : { zh: '全局配置：' + zhK + '参数（' + name + '）', effect: '按字段名推断为' + zhK + '类的全局配置调参项；具体数值由引擎解释。' };
+    }
+  }
+
+  // No family or keyword match: fall through to the domain tail, which
+  // applies its own token rules to the remaining global fields.
+  return null;
+}
+
+
+
+
+// ─── Helicopter / shared fixed-wing name-based fields ────────────────────────
+const AIRCRAFT_X = {
+  viewdistkinSight: ['视距内视距系数', '视距内的视距系数（引擎内部值）。', 'View-dist K in sight', 'View-distance factor in sight (engine value).'],
+  tpscameratargetoffsetatzoom: ['变焦时TPS摄像机目标偏移', '变焦时第三人称摄像机目标偏移（引擎内部值）。', 'TPS camera target offset at zoom', 'Third-person camera target offset when zoomed (engine value).'],
+  type: ['类型', '载具类型字段。', 'Type', 'Vehicle type field.'],
+  paratrooper: ['伞兵', '伞兵运输/伞兵单位字段。', 'Paratrooper', 'Paratrooper transport/unit field.'],
+  fireparamspreset: ['射击参数预设', '射击参数预设名。', 'Fire params preset', 'Name of the fire-parameters preset.'],
+  fightaibehaviour: ['战斗AI行为', '战斗AI行为模式。', 'Fight AI behaviour', 'Combat AI behaviour mode.'],
+  alphaaileronmin: ['副翼最小有效迎角', '副翼开始生效的最小迎角（°，引擎内部值）。', 'Alpha aileron min', 'Minimum angle of attack for aileron effect (°, engine value).'],
+  alpharuddermin: ['方向舵最小有效迎角', '方向舵开始生效的最小迎角（°，引擎内部值）。', 'Alpha rudder min', 'Minimum angle of attack for rudder effect (°, engine value).'],
+  alphaelevatormin: ['升降舵最小有效迎角', '升降舵开始生效的最小迎角（°，引擎内部值）。', 'Alpha elevator min', 'Minimum angle of attack for elevator effect (°, engine value).'],
+  flapsradiator: ['襟翼/散热器', '襟翼散热器字段。', 'Flaps radiator', 'Flaps/radiator field.'],
+  dvflapsin: ['襟翼收回差动', '襟翼收回时的差动值。', 'Dv flaps in', 'Differential value when flaps retract.'],
+  dvflapsout: ['襟翼展开差动', '襟翼展开时的差动值。', 'Dv flaps out', 'Differential value when flaps extend.'],
+  vslats: ['前缘缝翼', '前缘缝翼字段。', 'V slats', 'Leading-edge slats field.'],
+  arcadehelpersensitivity: ['街机辅助灵敏度', '街机模式辅助灵敏度。', 'Arcade helpers sensitivity', 'Arcade-mode assist sensitivity.'],
+  arcaderollcorrectionmultiplier: ['街机横滚修正倍率', '街机模式横滚修正倍率。', 'Arcade roll correction multiplier', 'Arcade-mode roll-correction multiplier.'],
+  arcademaxrollcoeff: ['街机最大横滚系数', '街机模式最大横滚系数。', 'Arcade max roll coeff', 'Arcade-mode maximum roll coefficient.'],
+  arcadeyawmodificators: ['街机偏航修正量', '街机模式偏航修正量。', 'Arcade yaw modificators', 'Arcade-mode yaw modificators.'],
+  aileronmaxdv: ['副翼最大差动', '副翼最大差动值。', 'Aileron max dv', 'Maximum aileron differential.'],
+  elevatormaxdv: ['升降舵最大差动', '升降舵最大差动值。', 'Elevator max dv', 'Maximum elevator differential.'],
+  ruddermaxdv: ['方向舵最大差动', '方向舵最大差动值。', 'Rudder max dv', 'Maximum rudder differential.'],
+  momentofinertia: ['转动惯量', '转动惯量（引擎内部值）。', 'Moment of inertia', 'Moment of inertia (engine value).'],
+  vnecontrol: ['Vne 控制', 'never-exceed 速度（Vne）控制（引擎内部值）。', 'Vne control', 'Never-exceed-speed control (engine value).'],
+  rwrindicator: ['RWR 指示器', '雷达告警接收机（RWR）指示器。', 'RWR indicator', 'Radar-warning-receiver indicator.'],
+  tpscameraoffset: ['TPS 摄像机偏移', '第三人称摄像机偏移（引擎内部值）。', 'TPS camera offset', 'Third-person camera offset (engine value).'],
+  wingtapperratio: ['机翼尖削比', '机翼尖削比（引擎内部值）。', 'Wing taper ratio', 'Wing taper ratio (engine value).'],
+  arcaderuddersensmultiplier: ['街机方向舵灵敏度倍率', '街机模式方向舵灵敏度倍率。', 'Arcade rudder sens multiplier', 'Arcade-mode rudder-sensitivity multiplier.'],
+  flapsangle: ['襟翼角度', '襟翼角度（°）。', 'Flaps angle', 'Flaps angle (°).'],
+  slatsrelaoa: ['缝翼相对迎角', '缝翼相对迎角（°，引擎内部值）。', 'Slats rel AoA', 'Slats relative angle of attack (°, engine value).'],
+  flapstoslats: ['襟翼-缝翼联动', '襟翼与缝翼的联动关系（引擎内部值）。', 'Flaps to slats', 'Flaps-to-slats linkage (engine value).'],
+  wingwavemassrel: ['机翼波动质量比', '机翼跨音速波动质量比（引擎内部值）。', 'Wing wave mass rel', 'Wing transonic wave-drag mass ratio (engine value).'],
+  wingspringdampjointmult: ['机翼弹簧阻尼关节倍率', '机翼弹簧-阻尼关节倍率（引擎内部值）。', 'Wing spring damp joint mult', 'Wing spring-damper joint multiplier (engine value).'],
+  arcadepitchmodificators: ['街机俯仰修正量', '街机模式俯仰修正量。', 'Arcade pitch modificators', 'Arcade-mode pitch modificators.'],
+  interceptortype: ['拦截机型', '拦截机型字段。', 'Interceptor type', 'Interceptor-type field.'],
+  harmonizationsuffix: ['协调后缀', '字段协调（harmonization）后缀。', 'Harmonization suffix', 'Field harmonization suffix.'],
+  mfdcamlinescale: ['MFD 摄像机线条缩放', 'MFD 摄像机线条缩放（引擎内部值）。', 'MFD cam line scale', 'MFD camera line scale (engine value).'],
+  mfdcamfontscale: ['MFD 摄像机字体缩放', 'MFD 摄像机字体缩放（引擎内部值）。', 'MFD cam font scale', 'MFD camera font scale (engine value).'],
+  enginesinfraredbrightnessmult: ['发动机红外亮度倍率', '发动机红外亮度倍率（引擎内部值）。', 'Engines infra-red brightness mult', 'Engine infra-red brightness multiplier (engine value).'],
+  dmgpropeller: ['螺旋桨损伤', '螺旋桨损伤模型字段。', 'Dmg propeller', 'Propeller damage-model field.'],
+  show: ['显示', '显示/隐藏开关。', 'Show', 'Show/hide toggle.'],
+  stick_ailerons1: ['驾驶杆·副翼 1', '驾驶杆副翼通道 1（引擎内部值）。', 'Stick ailerons 1', 'Stick-aileron channel 1 (engine value).'],
+  cutprobabilitymult: ['切断概率倍率', '机翼切断概率倍率（引擎内部值）。', 'Cut probability mult', 'Wing-cut probability multiplier (engine value).'],
+  mulmass: ['质量倍率', '质量倍率（引擎内部值）。', 'Mul mass', 'Mass multiplier (engine value).'],
+  gunnerscount: [' gunner 数量', ' gunner 数量。', 'Gunners count', 'Number of gunners.'],
+  numspawnsperbattlesimulation: ['全真每战生成数', '全真模式每战生成数量。', 'Num spawns per battle (simulation)', 'Spawns per battle, simulation mode.'],
+  numspawnsperbattlearcade: ['街机每战生成数', '街机模式每战生成数量。', 'Num spawns per battle (arcade)', 'Spawns per battle, arcade mode.'],
+  numspawnsperbattlehistorical: ['历史每战生成数', '历史模式每战生成数量。', 'Num spawns per battle (historical)', 'Spawns per battle, historical mode.'],
+  staticaimpitch: ['静态瞄准俯仰', '静态瞄准俯仰角（°，引擎内部值）。', 'Static aim pitch', 'Static aiming pitch (°, engine value).'],
+  addmrank: ['附加军衔', '附加军衔字段。', 'Add rank', 'Additional rank field.'],
+  texture: ['贴图', '贴图资源引用。', 'Texture', 'Texture resource reference.'],
+  backgroundtexcoord: ['背景贴图坐标', '背景贴图坐标（引擎内部值）。', 'Background tex coord', 'Background texture coordinates (engine value).'],
+  valuetextsize: ['数值文本大小', '数值文本大小（引擎内部值）。', 'Value text size', 'Value text size (engine value).'],
+  arrowsize: ['箭头大小', '箭头大小（引擎内部值）。', 'Arrow size', 'Arrow size (engine value).'],
+  seat: ['座椅', '座椅字段。', 'Seat', 'Seat field.'],
+  linewidthscale: ['线宽缩放', '线宽缩放（引擎内部值）。', 'Line width scale', 'Line-width scale (engine value).'],
+  rangelamps: ['距离灯', '距离灯字段。', 'Range lamps', 'Range-lamps field.'],
+  priority: ['优先级', '优先级（引擎内部值）。', 'Priority', 'Priority (engine value).'],
+  tracklamp: ['航迹灯', '航迹灯字段。', 'Track lamp', 'Track-lamp field.'],
+};
+
+// ─── Naval (ship) name-based fields ──────────────────────────────────────────
+const NAVAL = {
+  subclass: ['子型', '舰船子型分类。', 'Subclass', 'Ship subclass.'],
+  dustfx: ['尘土特效', '尘土特效资源名。', 'Dust FX', 'Dust effect resource name.'],
+  harmonizationsuffix: ['协调后缀', '字段协调（harmonization）后缀。', 'Harmonization suffix', 'Field harmonization suffix.'],
+  movetype: ['移动方式', '载具移动方式。', 'Move type', 'Movement type.'],
+  maxdecel: ['最大减速度', '最大减速度（引擎内部值）。', 'Max decel', 'Maximum deceleration (engine value).'],
+  groundnormsmoothviscosity: ['地面法向平滑黏度', '地面法向平滑黏度（引擎内部值）。', 'Ground norm smooth viscosity', 'Ground-normal smoothing viscosity (engine value).'],
+  customupdatediv: ['自定义更新除数', '自定义更新除数（引擎内部值）。', 'Custom update div', 'Custom update divisor (engine value).'],
+  soundmove: ['移动音效', '移动音效资源名。', 'Sound move', 'Movement sound resource name.'],
+  tailstartoffset: ['尾部起始偏移', '尾部起始偏移（引擎内部值）。', 'Tail start offset', 'Tail start offset (engine value).'],
+  ikpilotmaxupdatedistance: ['飞行员IK最大更新距离', '飞行员 IK 最大更新距离（引擎内部值）。', 'IK pilot max update distance', 'Pilot IK max update distance (engine value).'],
+  ikpilotmaxrenderdistance: ['飞行员IK最大渲染距离', '飞行员 IK 最大渲染距离（引擎内部值）。', 'IK pilot max render distance', 'Pilot IK max render distance (engine value).'],
+  type: ['类型', '载具类型字段。', 'Type', 'Vehicle type field.'],
+  expclass: ['爆炸类别', '爆炸类别（引擎内部值）。', 'Exp class', 'Explosion class (engine value).'],
+  exhaustfx: ['排气特效', '排气特效资源名。', 'Exhaust FX', 'Exhaust effect resource name.'],
+  explosionfx: ['爆炸特效', '爆炸特效资源名。', 'Explosion FX', 'Explosion effect resource name.'],
+  decorcutprops: ['装饰切割道具', '装饰切割道具（引擎内部值）。', 'Decor cut props', 'Decorative cut props (engine value).'],
+  propsplasheffects: ['螺旋桨溅水特效', '螺旋桨溅水特效资源名。', 'Prop splash effects', 'Prop splash effect resource names.'],
+  boileroverpressurestartfx: ['锅炉超压起始特效', '锅炉超压起始特效资源名。', 'Boiler overpressure start FX', 'Boiler overpressure-start effect resource name.'],
+  depthtracewarningdepth: ['深度轨迹警告深度', '深度轨迹警告深度（引擎内部值）。', 'Depth trace warning depth', 'Depth-trace warning depth (engine value).'],
+  depthtracecriticaldepth: ['深度轨迹临界深度', '深度轨迹临界深度（引擎内部值）。', 'Depth trace critical depth', 'Depth-trace critical depth (engine value).'],
+  debrispreset: ['残骸预设', '残骸预设名。', 'Debris preset', 'Name of the debris preset.'],
+  smokescreenrad: ['烟幕半径', '烟幕半径（引擎内部值）。', 'Smoke screen rad', 'Smoke-screen radius (engine value).'],
+  smokescreenfxtype: ['烟幕特效类型', '烟幕特效类型。', 'Smoke screen FX type', 'Smoke-screen effect type.'],
+  smokescreenfx: ['烟幕特效', '烟幕特效资源名。', 'Smoke screen FX', 'Smoke-screen effect resource name.'],
+  smokescreenoffset: ['烟幕偏移', '烟幕偏移（引擎内部值）。', 'Smoke screen offset', 'Smoke-screen offset (engine value).'],
+  onradaras: ['雷达显示身份', '在雷达上显示的身份。', 'On radar as', 'Identity shown on radar.'],
+};
+
+function describeNavalFamily(p, lang) {
+  const name = p.name || '';
+  const lower = name.toLowerCase();
+  const isEn = lang === 'en';
+  const e = Object.hasOwn(NAVAL, lower) ? NAVAL[lower] : null;
+  if (e) return isEn ? { zh: e[2], effect: e[3] } : { zh: e[0], effect: e[1] };
+  return null;
+}
+
+
+
+function describeStructFamily(domain, p, lang) {
+  if (domain === 'aircraft' || domain === 'helicopter') return describeAircraftFamily(p, lang);
+  if (domain === 'weapon') return describeWeaponFamily(p, lang);
+  if (domain === 'ground') return describeGroundFamily(p, lang);
+  if (domain === 'naval') return describeNavalFamily(p, lang);
+  if (domain === 'global') return describeGlobalFamily(p, lang);
+  return null;
+}
+
+
+
 function describeParamEn(p, domain) {
   const name = p.name || '';
   const pathStr = p.pathStr || '';
@@ -303,11 +1260,15 @@ function describeParamEn(p, domain) {
   if (isDataIdentifierParam(name, pathStr)) {
     return { zh: 'Data identifier (not a user parameter)', effect: 'Template name, resource path, id or dynamic key; it is not a tunable number and must be a valid identifier the engine accepts.' };
   }
+  // Structural families (i18n-99-recovery): shared zh/en family descriptions.
+  const structFam = describeStructFamily(domain, p, 'en');
+  if (structFam) return structFam;
   if ((domain === 'aircraft' || domain === 'helicopter') && pathLower.includes('cockpit/devices')) {
     const ins = matchInstrumentSuffix(name);
     if (ins) {
       const suffixEn = ins.suffix ? ', suffix ' + ins.suffix : '';
-      return { zh: INSTRUMENT_BASE_EN[ins.base] + ' gauge (pointer ' + ins.index + suffixEn + ')', effect: 'Scale [min, max] of this gauge pointer; the number is pointer ' + ins.index + ' on the same gauge' + (ins.suffix ? ', and "' + ins.suffix + '" is only the stock naming suffix' : '') + ', not a proven unit conversion.' };
+      const idxEn = ins.index ? ' (pointer ' + ins.index + suffixEn + ')' : (ins.suffix ? ' (suffix ' + ins.suffix + ')' : '');
+      return { zh: INSTRUMENT_BASE_EN[ins.base] + ' gauge' + idxEn, effect: 'Scale [min, max] of this gauge pointer; ' + (ins.index ? 'the number is pointer ' + ins.index + ' on the same gauge' : 'no pointer number') + (ins.suffix ? ', and ' + ins.suffix + ' is only the stock naming suffix' : '') + ', not a proven unit conversion.' };
     }
   }
   // Path-scoped parameter families whose bare names repeat across blocks (English side).
@@ -563,11 +1524,15 @@ function describeParam(p, domain) {
   if (isDataIdentifierParam(name, pathStr)) {
     return { zh: '数据标识（非用户参数）', effect: '该字段是模板名、资源路径、ID 或动态键，不是可调数值；修改需填有效标识，并由游戏内核校验。' };
   }
+  // Structural families (i18n-99-recovery): shared zh/en family descriptions.
+  const structFam = describeStructFamily(domain, p, 'zh');
+  if (structFam) return structFam;
   if ((domain === 'aircraft' || domain === 'helicopter') && pathLower.includes('cockpit/devices')) {
     const ins = matchInstrumentSuffix(name);
     if (ins) {
       const suffixZh = ins.suffix ? '，后缀 ' + ins.suffix : '';
-      return { zh: INSTRUMENT_BASE_ZH[ins.base] + '仪表（第 ' + ins.index + ' 指针' + suffixZh + '）', effect: '该仪表指针的 [最小, 最大] 刻度值；数字表示同一仪表的第 ' + ins.index + ' 组指针/刻度' + (ins.suffix ? '，后缀 ' + ins.suffix + ' 仅为原版命名' : '') + '，不能据此断言单位换算。' };
+      const idxZh = ins.index ? '（第 ' + ins.index + ' 指针' + suffixZh + '）' : (ins.suffix ? '（后缀 ' + ins.suffix + '）' : '');
+      return { zh: INSTRUMENT_BASE_ZH[ins.base] + '仪表' + idxZh, effect: '该仪表指针的 [最小, 最大] 刻度值；' + (ins.index ? '数字表示同一仪表的第 ' + ins.index + ' 组指针/刻度' : '无指针编号') + (ins.suffix ? '，后缀 ' + ins.suffix + ' 仅为原版命名' : '') + '，不能据此断言单位换算。' };
     }
   }
   // Path-scoped parameter families whose bare names repeat across blocks.
