@@ -15,6 +15,8 @@ export { GLOBAL_BAL, GLOBAL_FAMILY_FAM, GLOBAL_FAMILY_KW,
 export { INFANTRY_WEAPON_COMMON_GROUPS, INFANTRY_WEAPON_CONTEXT_RULES, INFANTRY_WEAPON_EN_META, INFANTRY_WEAPON_PARAM_META, INFANTRY_WEAPON_PATH_RULES, INFANTRY_WEAPON_SECTION_RULES } from "./infantry-weapon.ts";
 export { INFANTRY_UNIT_EN_META, INFANTRY_UNIT_PARAM_META, INFANTRY_UNIT_SECTION_RULES } from "./infantry-unit.ts";
 export { EN_PARAM_META_OVERRIDES } from "./en-overrides.ts";
+export type { EvidenceEntry } from "./evidence-ledger.ts";
+export { EVIDENCE_LEDGER } from "./evidence-ledger.ts";
 
 import type { CommonGroupRule, ContextParamRule, ParamDomain, ParamMeta, ParamMetaEn, PathLabelRule, SectionRule } from "./types.ts";
 import { SHARED_CONTEXT_RULES } from "./common.ts";
