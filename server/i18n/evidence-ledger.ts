@@ -22,7 +22,7 @@
  */
 
 export interface EvidenceEntry {
-  domain: 'wpcost' | 'global';
+  domain: 'wpcost' | 'global' | 'infantry_weapon';
   /** Canonical block/table path qualifying the field; with domain+name this is the unique identity. */
   path: string;
   /** Canonical field name (the BLK key). */
@@ -55,6 +55,13 @@ const co = (
   domain: EvidenceEntry['domain'], path: string, name: string,
   sourceFile: string, sourceLine: string, note: string,
 ): EvidenceEntry => ({ domain, path, name, sourceOrigin: 'original-game', sourceFile, sourceLine, sourceRef: ref(sourceFile), evidenceType: 'config-observation', purposeConfirmed: false, unitConfirmed: false, note });
+
+/** Actual-consumer with separately argued purpose/unit confirmation (never both by default). */
+const acx = (
+  domain: EvidenceEntry['domain'], path: string, name: string,
+  sourceFile: string, sourceLine: string, opts: { purpose: boolean; unit: boolean; note: string },
+): EvidenceEntry => ({ domain, path, name, sourceOrigin: 'original-game', sourceFile, sourceLine, sourceRef: ref(sourceFile), evidenceType: 'actual-consumer', purposeConfirmed: opts.purpose, unitConfirmed: opts.unit, note: opts.note });
+
 
 export const EVIDENCE_LEDGER: readonly EvidenceEntry[] = [
 ac('wpcost','loadout:weapon-econ','weaponDamage','gui.vromfs.bin/globals/econweaponutils.nut','6-45','getPresetRewardMul(unitName, weaponDamage, …) 以 weaponDamage 分段插值对基地收益倍率（无量纲）；另见 weaponrytooltippkg.nut:448-463、char.vromfs.bin/config/warpoints.blk:1359-1370。'),
@@ -118,4 +125,9 @@ co('global','config/gameplay.blk','rankRange','aces.vromfs.bin/config/gameplay.b
 co('global','config/gameplay.blk','minPlayerMRank','aces.vromfs.bin/config/gameplay.blk','5512','config-observation：gameplay.blk:5512 minPlayerMRank:i = 0 观测到（结构/类型）；功能与单位待实际消费者核实。'),
 co('global','config/gameplay.blk','mRanksCount','aces.vromfs.bin/config/gameplay.blk','5514','config-observation：gameplay.blk:5514 mRanksCount:i = 2 观测到（结构/类型）；功能与单位待实际消费者核实。'),
 co('global','config/gameplay.blk','ranks','aces.vromfs.bin/config/gameplay.blk','464-559','config-observation：gameplay.blk ranks:ip2 = 0, 6 等（分档区间对，464-559 多次）观测到（结构/类型）；译文字典作"适用等级列表"语义或有出入；功能与单位待实际消费者核实。'),
+acx('infantry_weapon','templates/inf/guns.blk:gun','combatFiringRange','game.vromfs.bin/game/infantry/ai/ai_combat_nodes.das','1642,2716,2936',{purpose:true,unit:false,note:'purpose：das:1642 runShootRange = combatFiringRange、:2936 firingRange = float2(x, y*rangeCoef)、:2716 参与 AI 敌我开火距离判定 → AI 开火距离区间。unit：float2 两分量语义（[min,max]）由源值 guns.blk:713 p2=70,150 与 weapons.blk:426 p2=0,18 的量级支持，但代码未做米换算断言，米为命名/量级推断 → 不置 true。'}),
+acx('infantry_weapon','templates/inf/guns.blk:gun','combatShootTime','game.vromfs.bin/game/infantry/es/walker_update.das','7-8,16-17',{purpose:true,unit:false,note:'purpose：das:7-8 写入行为树 blackBoard shootTime、:16-17 按 human_weap__currentGunEid 查询该组件 → AI 单轮持续开火时长。unit：float2 [min,max]，秒由名称与 dt 相对量语义推断（das 未直接断言秒）→ 不置 true。'}),
+acx('infantry_weapon','templates/inf/weapons.blk:gun','gun__deviationInFireReady','game.vromfs.bin/game/infantry/es/human_weap_common.das','855',{purpose:true,unit:true,note:'das:855 gunDevCT.minExtraDev = lerp(get_float(...,gun__deviationInFireReady) ?? 0.0, 0.0, aimPosition)：待发附加最小散布，随瞄准进度线性归零；human_camera_walk.das:74 deg_to_rad(maxDeltaAngle + minExtraDev) → 角度制（度）由 deg_to_rad 显式转换证实。'}),
+acx('infantry_weapon','templates/inf/guns.blk:gun','gun_spread__maxDeltaAngle','game.vromfs.bin/game/infantry/es/render/human_camera_walk.das','74-77',{purpose:true,unit:true,note:'das:74 angleDev = deg_to_rad(gun_spread__maxDeltaAngle + minExtraDev)，:76-77 从 gun_calcSpread 结果中扣除以驱动持枪行走视角晃动附加偏移；单位为度（deg_to_rad 显式转换）。注意：该消费在视角晃动链路内，不构成对全部弹丸散布算法或“调小提升命中率”因果的证明。'}),
+acx('infantry_weapon','templates/inf/weapons.blk:gun','weapon__holsterTime','game.vromfs.bin/game/infantry/es/weapon_equip_state.das','29-33,116-118',{purpose:true,unit:true,note:'das:29-33 读 weapon__holsterTime（<=0 回退 human_weap__defHolsterTime），:116-118 progress += safediv(evt.dt, holsterTime)：收枪进度按 dt/holsterTime 推进 → 时间量纲（秒）由与 evt.dt 的除法关系证实。'}),
 ];
