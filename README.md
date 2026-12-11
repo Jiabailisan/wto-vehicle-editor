@@ -1,7 +1,7 @@
 # WT-Offline 载具参数修改器 / Vehicle Parameter Editor
 
 - Mod ID: `jiabailisan.vehicle-editor`
-- Version: `1.6.9`
+- Version: `1.6.10`
 - Author: `Jiabailisan`
 - Target: `WT-Offline` (`format: 1`, `api_version: "0.1-experimental"`, `2.61.0.*`)
 - License: [AGPL-3.0](LICENSE)（`server/lib/blk`、`server/lib/vromfs` 原样复制自 [WT-Offline](https://git.wto-project.net/Sh3ll_in_Sh3ll/WT-Offline) 的 `packages/blk/src` 与 `packages/vromfs/src`；上游以 AGPL-3.0-or-later 发布，复制件未修改）
@@ -22,7 +22,7 @@
    - **固定翼与直升机**：推力/功率/空重/内油（含油耗反比例补偿、独立油耗倍率与分油箱同步）、VNE/MNE/过载 G 值/襟翼起落架限速、发动机温控、`WeaponSlots` 机炮与热诱/箔条干扰物、导弹/火箭调校。
    - **海战**：前进/倒船极速（同步 `speedToTime` 加速曲线）、马力/船舵、损管效率/堵漏速率/最小破口口径/抗横倾/沉没时间、同款舰炮自动合并。
    - **通用武器与航电**：**炮弹/弹药调校**（炮口初速、穿深倍率、装药、引信）与 **雷达/传感器调校**（探测距离倍率、发射功率、目标 RCS 基准、扫描速率与关闭地面杂波）。
-2. **常用载具参数修改**：按陆军、固定翼、直升机、海军与步兵提供专用分组；步兵另有单位自身配置与枪械/弹药分组。支持**页内实时搜索**、**数值相对数学运算**（`*2`、`/1.5`、`+100`、`-=10`，同时保护普通负数），并内置 **「武器挂载与跨车替换」**（4,600+ 款武器 `🔄 换武器`）与 **「雷达 / 传感器挂载与替换」**（626 款传感器 `📡 换传感器`、`+ 加装新传感器` 与固定翼/直升机一键 `+ 添加干扰物对抗系统`）。
+2. **常用载具参数修改**：按陆军、固定翼、直升机、海军与步兵提供专用分组；步兵另有单位自身配置与枪械/弹药分组。支持**页内实时搜索**、**数值相对数学运算**（`*2`、`/1.5`、`+100`、`-=10`，同时保护普通负数），并内置 **「武器挂载与跨车替换」**（4,600+ 款武器 `🔄 换武器`）与 **「雷达 / 传感器挂载与替换」**（626 款传感器 `📡 换传感器`、`+ 加装新传感器` 与固定翼/直升机一键 `+ 添加干扰物对抗系统`），陆军另有 **「主动防护系统（APS）」** 分组与一键 `+ 一键加装主动防护系统（APS）`（Trophy 式硬杀伤，挂在主炮炮塔节点上，实验功能）。同名字段自动标注所在档位/模块（如 Load0、LeftModule）。
 3. **常用经济分房参数修改**：修改科技树等级、街机/历史/全真/陆战对地分房权重（`mrank ↔ BR` 自动换算）、研发点、银狮/金鹰价格、收益倍率、维修费与免费维修次数，提供 4 个顶部经济快捷预设，保存后服务端收益实时生效。
 4. **完整载具参数修改**：读取并编辑 `aces.vromfs.bin`（车体、气动 FM、武器/导弹/航弹、挂架容器、雷达/传感器）全部参数，支持自定义新增字段（含 `多值列表` `repeated: true` 与全 BLK 类型）、自然数字逐段排序、**「以原始格式编辑」**（不格式化原文，切回表格实时同步高亮预览并支持叠加微调）与单键还原。
 5. **完整经济分房参数修改**：直接浏览并编辑 `char.vromfs.bin -> config/wpcost.blk` 下该载具的完整参数，同样支持 **「以原始格式编辑」** 与表格实时联动。
@@ -64,7 +64,7 @@
 
 ### Five Editor Tabs (From Simple to Raw; a soldier's gun and ammo live in the first three)
 1. **Quick Tuning** (default): 13 target-value tuning cards across **Ground, Fixed-Wing, Helicopter, Naval**, plus **Shell/Ammo** and **Radar/Sensor** cards, with Apply-All and multi-card editing.
-2. **Common Vehicle Params**: curated high-impact parameters per domain (non-cannon weapons filtered out), featuring **in-tab search**, **relative math expressions** (`*2`, `/1.5`, `+100`, `-=10`), **Weapon Replacement** (`🔄 Swap` across 4,600+ weapons), and **Radar/Sensor Mounts & Replacement** (`📡 Swap Sensor` across 626 sensors, `+ Add Sensor`, and 1-click `+ Add Countermeasure System` for aircraft/helicopters).
+2. **Common Vehicle Params**: curated high-impact parameters per domain (non-cannon weapons filtered out), featuring **in-tab search**, **relative math expressions** (`*2`, `/1.5`, `+100`, `-=10`), **Weapon Replacement** (`🔄 Swap` across 4,600+ weapons), and **Radar/Sensor Mounts & Replacement** (`📡 Swap Sensor` across 626 sensors, `+ Add Sensor`, and 1-click `+ Add Countermeasure System` for aircraft/helicopters); ground vehicles also get an **Active Protection System (APS)** group with a 1-click `+ Add Active Protection System (APS)` (Trophy-style hard-kill mounted on the main turret node, experimental). Rows sharing a label show their tier/module (e.g. Load0, LeftModule).
 3. **Common Economy & BR**: edit rank, AB/RB/SB/Ground-RB BR (`mrank ↔ BR`), RP/SL/GE costs, reward multipliers, repair costs, and free repairs with 4 quick presets and live server sync.
 4. **Full Vehicle BLK**: inspect and edit all `aces.vromfs.bin` files (unit, FM, weapons, containers, sensors) with custom fields (including `repeated` multi-value lists), natural segment sorting, **Edit Raw BLK** mode (verbatim without reformatting, live-synced back to table preview with stacked editing), and per-field revert.
 5. **Full `wpcost.blk`**: inspect and edit all `wpcost.blk` parameters for the selected vehicle, also supporting **Edit Raw BLK** mode with live table preview.
