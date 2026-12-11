@@ -4,6 +4,7 @@ export * from "./mass.ts";
 export * from "./mobility.ts";
 export * from "./weapon-control.ts";
 export * from "./optics.ts";
+export * from "./active-protection.ts";
 export * from "./source.ts";
 export * from "./protection.ts";
 export * from "./visual.ts";

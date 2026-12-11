@@ -13,7 +13,6 @@ export const OPTICS_SECTION_RULES: readonly SectionRule[] = [
       "nightvision",
       "commanderview",
       "gunconvergence",
-      "activeprotectionsystem",
       "ircmprojector",
       "antiaircomplexmenu"
     ],
