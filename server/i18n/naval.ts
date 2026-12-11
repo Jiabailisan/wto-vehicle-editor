@@ -2,15 +2,15 @@ import type { CommonGroupRule, ContextParamRule, ParamMeta, SectionRule } from "
 
 /** Naval vessels (ships) dedicated parameter dictionary. */
 export const NAVAL_PARAM_META: Readonly<Record<string, ParamMeta>> = {
-  maxFwdSpeed: { zh: "舰艇 AI/简化最大前进速度 (km/h)", effect: "仅影响 AI 驾驶与简化物理的极速上限；玩家舰艇实际航速由 ShipPhys/engines/maxSpeed 决定（stock 大和 14.04 m/s）。" },
-  maxRevSpeed: { zh: "舰艇 AI/简化最大倒船速度 (km/h)", effect: "仅影响 AI 驾驶与简化物理的倒船极速；实际倒船速度由 ShipPhys 决定。" },
+  maxFwdSpeed: { zh: "舰艇最大前进速度（引擎内部值，单位待确认）", effect: "仅由引擎/AI 消费；客户端代码与配置注释均未给出换算。stock 大和为 80，ShipPhys/engines/maxSpeed=14.04 m/s，但两者是否同单位无法证实，修改前请实机确认。" },
+  maxRevSpeed: { zh: "舰艇最大倒船速度（引擎内部值，单位待确认）", effect: "仅由引擎/AI 消费；换算关系未在客户端找到，修改前请实机确认。" },
   speedYaw: { zh: "舰炮炮塔水平回旋速度 (°/s)", effect: "调大可加快主炮、副炮或防空炮塔的水平转向速度。" },
   speedPitch: { zh: "舰炮高低机俯仰速度 (°/s)", effect: "调大可加快舰炮炮管的俯仰调炮速度。" },
   yaw: { zh: "舰炮炮塔水平射界 [左限, 右限] (°)", effect: "扩大区间可增加该舰炮炮塔的水平覆盖射界。" },
   pitch: { zh: "舰炮俯仰角范围 [俯角, 仰角] (°)", effect: "调小下限增加俯角，调大上限增加仰角（防空/远射）。" },
   power: { zh: "舰艇主机推进功率 (hp)", effect: "调大可加快舰艇加速响应与转向保持航速的能力。" },
   head: { zh: "炮塔/武器头部骨骼节点名", effect: "该炮塔或武器头部绑定的骨骼节点（如 bone_turret），决定旋转与瞄准动画的基准；一般保持默认。" },
-  salvoAmount: { zh: "齐射发数（发）", effect: "一次齐射发射的炮弹/火箭数量；具体由武器逻辑读取，修改后请实机确认。" },
+  salvoAmount: { zh: "齐射数量（引擎内部值，含义待确认）", effect: "名称为一次齐射的数量，但客户端无调用点，具体含义与单位需实机确认。" },
   mass: { zh: "舰艇排水量 / 部件质量 (kg)", effect: "影响舰艇惯性、吃水与稳性；单部件块内表示局部质量。" },
   dustFx: { zh: "舰艇航行水花/尾流特效", effect: "指定舰艇航行时触发的视觉特效资源名，纯视觉参数。" },
   SoundMove: { zh: "舰艇航行音效事件名", effect: "指定舰艇移动时的 FMOD 音效事件名，纯音频参数。" },

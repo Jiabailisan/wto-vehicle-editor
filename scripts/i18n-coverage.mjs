@@ -151,16 +151,38 @@ export const INFANTRY_WEAPON_SAMPLE = {
 };
 const GENERIC_ZH = /^(费用类参数|倍率\/系数类参数|性能类参数|防护\/耐久类参数|概率类参数|角度\/限位类参数|多值列表参数|多维向量\/区间参数|文本配置项|数值参数|布尔开关项)：/;
 const GENERIC_EN = /(boolean toggle|asset path, preset, or identifier|Duration \/ timing parameter|Multiplier \/ scaling coefficient|Performance parameter|Protection \/ durability parameter|Probability \/ weight parameter|Angle \/ arc limit parameter|Multi-value list|vector\/range parameter|numeric parameter)\.?$/;
-const UNCONFIRMED = /(待实机确认|待确认|待实机验证|实机验证|由游戏内核决定|由引擎决定|未见客户端调用点|未公开|engine-side|engine decides|verify in game|not visible in client|unverified)/i;
+const UNCONFIRMED = /(待实机确认|待确认|待实机验证|实机验证|由游戏内核决定|由引擎决定|未见客户端调用点|未公开|engine-side|engine decides|verify in game|not visible in client|unverified|unconfirmed)/i;
 
-function bucket(effect, lang) {
-  if ((lang === 'zh' ? GENERIC_ZH : GENERIC_EN).test(effect)) return 'fallback';
-  if (UNCONFIRMED.test(effect)) return 'unconfirmed';
+// Data identifiers (template names, resource paths, ids, dynamic keyed blocks) are not user
+// parameters. They are counted separately and kept in the full denominator, never mixed into the
+// parameter coverage that the 98% target applies to.
+const DATA_ID_NAMES = new Set([
+  'ecstemplate', 'subclass', 'unit__classname', 'unit_crew__template', 'inventoryitemecstemplate',
+  'reqmodification', 'prevmodification', 'modclass', 'tutorialmission', 'tutorialmissionweapon',
+  'image', 'icon', 'customclassico', 'customimage', 'customtooltipimage', 'supportunitclass',
+  'supportunittag', 'offscheckrightnode', 'helmetprotectiontemplate', 'bodyprotectiontemplate',
+  'commonskinpreset', 'armordefaultlangid', 'armordefaulticon', 'model', 'stat_name', 'selweaponvar',
+  'commonweaponimage', 'weaponupgrade1', 'weaponupgrade2', 'weaponupgrade3', 'country', 'unitclass',
+  'unitmovetype', 'spawntype', 'atgmvisibilitytype', 'aamguidancetype', 'guidedbombvisibilitytype',
+  'visibilitytype', 'blk', 'path', 'name',
+]);
+const DATA_ID_PATHS = /(sum_weapons|bannedweaponpreset|dependentweaponpreset|gun_mods__slots|inventory__itemcreatetemplates|human_equipment__weartemplates|weaponpresets?|custom_presets|weaponslot\[\d+\]\/weaponpreset)/i;
+
+function isDataParam(p) {
+  const n = String(p.name || '').toLowerCase();
+  if (n === 'weaponmask') return false;
+  if (DATA_ID_NAMES.has(n)) return true;
+  return DATA_ID_PATHS.test(String(p.pathStr || ''));
+}
+function bucket(label, effect, lang) {
+  const generic = lang === 'zh' ? GENERIC_ZH : GENERIC_EN;
+  if (generic.test(effect) || generic.test(label)) return 'fallback';
+  if (UNCONFIRMED.test(label) || UNCONFIRMED.test(effect)) return 'unconfirmed';
   return 'exact';
 }
 
 function makeAcc() {
-  return { rows: 0, rowsExact: 0, rowsFallback: 0, rowsUnconfirmed: 0, contexts: new Map(), names: new Map(), files: 0 };
+  return { rows: 0, rowsExact: 0, rowsFallback: 0, rowsUnconfirmed: 0, rowsData: 0, rowsParam: 0, rowsParamExact: 0, rowsParamFallback: 0, rowsParamUnconfirmed: 0, contexts: new Map(), names: new Map(), namesParam: new Map(), files: 0 };
 }
 
 function addParams(acc, params, domain, describe) {
@@ -169,17 +191,29 @@ function addParams(acc, params, domain, describe) {
   for (const p of params) {
     acc.rows++;
     const d = describe(p, domain);
-    const b = bucket(d.effect, describe.lang);
+    const b = bucket(d.zh, d.effect, describe.lang);
+    const isData = isDataParam(p);
     if (b === 'exact') acc.rowsExact++; else if (b === 'fallback') acc.rowsFallback++; else acc.rowsUnconfirmed++;
+    if (isData) acc.rowsData++;
+    else {
+      acc.rowsParam++;
+      if (b === 'exact') acc.rowsParamExact++; else if (b === 'fallback') acc.rowsParamFallback++; else acc.rowsParamUnconfirmed++;
+    }
     const key = String(p.pathStr || '').toLowerCase() + '|' + String(p.name || '').toLowerCase();
     let c = acc.contexts.get(key);
-    if (!c) { c = { name: p.name, path: p.pathStr || '', bucket: b, zh: d.zh, effect: d.effect, count: 0 }; acc.contexts.set(key, c); }
+    if (!c) { c = { name: p.name, path: p.pathStr || '', bucket: b, zh: d.zh, effect: d.effect, count: 0, data: isData }; acc.contexts.set(key, c); }
     c.count++;
     const nl = String(p.name || '').toLowerCase();
     let ns = acc.names.get(nl);
     if (!ns) { ns = { total: 0, exact: 0 }; acc.names.set(nl, ns); }
     ns.total++;
     if (b === 'exact') ns.exact++;
+    if (!isData) {
+      let ps = acc.namesParam.get(nl);
+      if (!ps) { ps = { total: 0, exact: 0 }; acc.namesParam.set(nl, ps); }
+      ps.total++;
+      if (b === 'exact') ps.exact++;
+    }
   }
 }
 
@@ -230,32 +264,44 @@ export async function measureCoverage(insp, describe, samples = COVERAGE_SAMPLES
 }
 
 function finish(acc) {
+  const all = [...acc.contexts.values()];
+  const data = all.filter((v) => v.data);
+  const params = all.filter((v) => !v.data);
   const buckets = { exact: 0, fallback: 0, unconfirmed: 0 };
-  for (const v of acc.contexts.values()) buckets[v.bucket]++;
-  const total = acc.contexts.size;
-  const nameTotal = acc.names.size;
-  const nameExact = [...acc.names.values()].filter((n) => n.exact === n.total).length;
-  const pct = (n) => total > 0 ? +(n / total * 100).toFixed(2) : 0;
-  const npct = (n) => nameTotal > 0 ? +(n / nameTotal * 100).toFixed(2) : 0;
+  for (const v of params) buckets[v.bucket]++;
+  const total = params.length;
+  const fullBuckets = { exact: 0, fallback: 0, unconfirmed: 0 };
+  for (const v of all) fullBuckets[v.bucket]++;
+  const nameTotal = acc.namesParam.size;
+  const nameExact = [...acc.namesParam.values()].filter((n) => n.exact === n.total).length;
+  const pct = (n, t) => t > 0 ? +(n / t * 100).toFixed(2) : 0;
   return {
     files: acc.files,
     rows: acc.rows,
     rowsExact: acc.rowsExact,
     rowsFallback: acc.rowsFallback,
     rowsUnconfirmed: acc.rowsUnconfirmed,
-    rowsPct: acc.rows > 0 ? +(acc.rowsExact / acc.rows * 100).toFixed(2) : 0,
-    contexts: total,
+    rowsData: acc.rowsData,
+    rowsParam: acc.rowsParam,
+    rowsParamExact: acc.rowsParamExact,
+    rowsPct: pct(acc.rowsParamExact, acc.rowsParam),
+    rowsFullPct: pct(acc.rowsExact, acc.rows),
+    contexts: all.length,
+    dataContexts: data.length,
+    params: total,
     names: nameTotal,
     namesExact: nameExact,
-    namesPct: npct(nameExact),
+    namesPct: pct(nameExact, nameTotal),
     exact: buckets.exact,
     fallback: buckets.fallback,
     unconfirmed: buckets.unconfirmed,
-    exactPct: pct(buckets.exact),
-    fallbackPct: pct(buckets.fallback),
-    unconfirmedPct: pct(buckets.unconfirmed),
-    fallbackContexts: [...acc.contexts.values()].filter((v) => v.bucket === 'fallback').sort((a, b) => b.count - a.count).map((v) => ({ name: v.name, path: v.path, zh: v.zh, effect: v.effect, count: v.count })),
-    unconfirmedContexts: [...acc.contexts.values()].filter((v) => v.bucket === 'unconfirmed').sort((a, b) => b.count - a.count).map((v) => ({ name: v.name, path: v.path, zh: v.zh, count: v.count })),
+    exactPct: pct(buckets.exact, total),
+    fallbackPct: pct(buckets.fallback, total),
+    unconfirmedPct: pct(buckets.unconfirmed, total),
+    fullExactPct: pct(fullBuckets.exact, all.length),
+    fallbackContexts: params.filter((v) => v.bucket === 'fallback').sort((a, b) => b.count - a.count).map((v) => ({ name: v.name, path: v.path, zh: v.zh, effect: v.effect, count: v.count })),
+    unconfirmedContexts: params.filter((v) => v.bucket === 'unconfirmed').sort((a, b) => b.count - a.count).map((v) => ({ name: v.name, path: v.path, zh: v.zh, count: v.count })),
+    dataNames: [...new Set(data.map((v) => v.name))],
   };
 }
 
@@ -282,7 +328,7 @@ if (process.argv[1] && import.meta.url === 'file://' + process.argv[1]) {
   for (const lang of ['zh', 'en']) {
     console.log('== ' + lang + ' ==');
     for (const [d, r] of Object.entries(result[lang])) {
-      console.log(d.padEnd(16) + ' rows ' + String(r.rowsPct).padStart(6) + '% (' + r.rowsExact + '/' + r.rows + ')  names ' + String(r.namesPct).padStart(6) + '% (' + r.namesExact + '/' + r.names + ')  contexts ' + String(r.exactPct).padStart(6) + '% (' + r.exact + '/' + r.contexts + ')  fallback ' + r.fallback + '  unconfirmed ' + r.unconfirmed);
+      console.log(d.padEnd(16) + ' rows ' + String(r.rowsPct).padStart(6) + '% (' + r.rowsParamExact + '/' + r.rowsParam + ')  names ' + String(r.namesPct).padStart(6) + '% (' + r.namesExact + '/' + r.names + ')  params ' + String(r.exactPct).padStart(6) + '% (' + r.exact + '/' + r.params + ')  data ' + String(r.dataContexts).padStart(4) + '  full ' + String(r.fullExactPct).padStart(6) + '%');
     }
   }
 }

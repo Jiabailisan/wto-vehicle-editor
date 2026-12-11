@@ -225,10 +225,10 @@ export const GLOBAL_PARAM_META: Readonly<Record<string, ParamMeta>> = {
 
   // Fire, Repair, Overheat & Damage Model Parts
   onHitChanceMultFire: { zh: "被击中起火概率倍率", effect: "调节该部件或材质受击后引燃起火的概率系数。" },
-  fireDamagePower: { zh: "起火每秒伤害", effect: "起火状态下每秒造成的伤害量；同块的 fireDamagePowerRel 是相对倍率版本，实际生效项由预设的 isDamageRelative 决定。" },
+  fireDamagePower: { zh: "起火伤害速率（引擎内部值，时间基准待确认）", effect: "起火状态下的伤害速率；同块的 fireDamagePowerRel 是相对版本，实际生效项由预设决定。客户端无调用点，是否按秒计需实机确认。" },
   fireDamagePowerRel: { zh: "起火每秒相对损伤", effect: "起火状态下每秒扣除部件最大生命值的比例。" },
   nonExtinguishFireTime: { zh: "不可熄灭燃烧时长 (s)", effect: "起火后前多少秒内无法自动熄灭。" },
-  engineExtinguishFireSpeed: { zh: "高速气流灭火空速 (km/h)", effect: "气流足以吹灭发动机起火所需的速度；stock 预设取值 100–400 km/h，成功率见下一项。" },
+  engineExtinguishFireSpeed: { zh: "高速气流灭火速度（引擎内部值，单位待确认）", effect: "吹灭发动机起火所需的气流速度；stock 取值为 100–400 与 0–55 两套，配置无注释、客户端无调用点，不能据此断言 km/h 或 m/s，修改前请实机确认。" },
   engineExtinguishFireSpeedChance: { zh: "高速气流灭火概率", effect: "达到吹灭空速时成功灭火的概率。" },
   extinguishChance: { zh: "自动灭火概率", effect: "燃烧周期内火焰自行熄灭的概率。" },
   maxFireTime: { zh: "最大持续燃烧时间 (s)", effect: "部件起火后最长持续燃烧的秒数上限。" },

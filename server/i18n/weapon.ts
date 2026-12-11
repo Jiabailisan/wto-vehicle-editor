@@ -30,9 +30,9 @@ export const WEAPON_PARAM_META: Readonly<Record<string, ParamMeta>> = {
   // Shell power blocks: hitPower is a damage power, not a wattage, and the near/mid/far pairs
   // store [penetration, distance]. Without these entries the token fallback reads "power" as 功率.
   hitPower: { zh: "命中威力（点）", effect: "弹丸命中后的基础毁伤威力点数（如 120 mm 炮为 260），会乘以距离-威力曲线；不是电功率。" },
-  nearArmorPower: { zh: "近距离爆炸穿甲 [穿深, 距离]", effect: "该弹药在近距离可穿透的装甲厚度（mm）与对应距离，由毁伤系统读取。" },
-  midArmorPower: { zh: "中距离爆炸穿甲 [穿深, 距离]", effect: "该弹药在中距离可穿透的装甲厚度（mm）与对应距离。" },
-  farArmorPower: { zh: "远距离爆炸穿甲 [穿深, 距离]", effect: "该弹药在远距离可穿透的装甲厚度（mm）与对应距离。" },
+  nearArmorPower: { zh: "近距离爆炸穿甲（引擎内部值，穿深/距离单位待确认）", effect: "该弹药在近距离的穿甲能力对（stock 形如 [穿深, 距离]）；客户端无调用点，单位未证实，由毁伤系统读取。" },
+  midArmorPower: { zh: "中距离爆炸穿甲（引擎内部值，穿深/距离单位待确认）", effect: "该弹药在中距离的穿甲能力对；客户端无调用点，单位未证实。" },
+  farArmorPower: { zh: "远距离爆炸穿甲（引擎内部值，穿深/距离单位待确认）", effect: "该弹药在远距离的穿甲能力对；客户端无调用点，单位未证实。" },
   "gun__sightsDistance": { zh: "照门至准星距离（米）", effect: "机械瞄具的瞄准基线长度，影响瞄准精度与视觉表现。" },
   "gun__magnification": { zh: "瞄准倍率（倍）", effect: "开镜时的光学放大倍率，1 表示无放大。" },
   "gun__zeroingDistance": { zh: "归零距离（米）", effect: "瞄具归零所对应的距离，决定弹道与准星重合的位置。" },
