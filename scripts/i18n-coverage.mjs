@@ -150,6 +150,12 @@ export const INFANTRY_WEAPON_SAMPLE = {
   ],
 };
 const GENERIC_ZH = /^(费用类参数|倍率\/系数类参数|性能类参数|防护\/耐久类参数|概率类参数|角度\/限位类参数|多值列表参数|多维向量\/区间参数|文本配置项|数值参数|布尔开关项)：/;
+// Every remaining generic branch of the panel fallbacks (web/app.js describeParam / describeParamEn /
+// describeGlobalFamily). They carry a path suffix ("... under <block>") or a name-keyword guess, so
+// the anchored patterns above missed them and counted them as dedicated text. Tightening this only
+// moves rows from "dedicated" to "fallback"; it never changes the sample or the denominators.
+const GENERIC_ZH_MORE = /^(布尔开关|时间类参数|维修\/损管类参数)：|^绑定 3D 模型或内构毁伤节点名，通常保持默认|^引用游戏内置预设、路径或类型标识|^按字段名推断为/;
+const GENERIC_EN_MORE = /^(3D model or damage-model node binding|Duration \/ timing parameter|Economy cost parameter|Field repair \/ damage-control parameter|Multiplier \/ scaling coefficient|Performance parameter|Protection \/ durability parameter|Probability \/ weight parameter|Angle \/ arc limit parameter|Multi-value list|Global config block field named by)\b|(boolean toggle|asset path, preset, or identifier|vector\/range parameter|numeric parameter)( under [^;]*?)?( \(true = enabled, false = disabled\))?\.?$/;
 const GENERIC_EN = /(boolean toggle|asset path, preset, or identifier|Duration \/ timing parameter|Multiplier \/ scaling coefficient|Performance parameter|Protection \/ durability parameter|Probability \/ weight parameter|Angle \/ arc limit parameter|Multi-value list|vector\/range parameter|numeric parameter)\.?$/;
 const UNCONFIRMED = /(待实机确认|待确认|待实机验证|实机验证|由游戏内核决定|由引擎决定|引擎内部值|由引擎解释|未见客户端调用点|未公开|engine-side|engine decides|engine value|engine interprets|verify in game|not visible in client|unverified|unconfirmed)/i;
 // Automatic-purpose description rate (自动专用描述率) and needs-review rate (需复核率) — a TEXT
@@ -190,7 +196,8 @@ export function isDataParam(p) {
 }
 function bucket(label, effect, lang) {
   const generic = lang === 'zh' ? GENERIC_ZH : GENERIC_EN;
-  if (generic.test(effect) || generic.test(label)) return 'fallback';
+  const more = lang === 'zh' ? GENERIC_ZH_MORE : GENERIC_EN_MORE;
+  if (generic.test(effect) || generic.test(label) || more.test(effect)) return 'fallback';
   const text = label + ' ' + effect;
   if (UNCONFIRMED.test(text)) return 'unconfirmed'; // engine-internal value / explicitly pending
   if (ANCHOR_RE.test(text)) return 'exact'; // concrete data anchor ties value+unit
@@ -304,6 +311,11 @@ function finish(acc) {
     rowsParam: acc.rowsParam,
     rowsParamExact: acc.rowsParamExact,
     rowsPct: pct(acc.rowsParamExact, acc.rowsParam),
+    // Option-2 acceptance (user choice): a parameter row passes when it has a dedicated
+    // description, i.e. it is not the generic fallback. Strict exact/unconfirmed stay reported.
+    rowsParamFallback: acc.rowsParamFallback,
+    rowsParamUnconfirmed: acc.rowsParamUnconfirmed,
+    rowsPurposePct: pct(acc.rowsParam - acc.rowsParamFallback, acc.rowsParam),
     rowsFullPct: pct(acc.rowsExact, acc.rows),
     contexts: all.length,
     dataContexts: data.length,

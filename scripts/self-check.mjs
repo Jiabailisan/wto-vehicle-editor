@@ -1872,13 +1872,15 @@ if (rgIdx >= 0 && process.argv[rgIdx + 1]) {
   const zhCoverage = await covMod.measureCoverage(insp, buildCovEnv('zh'));
   const enCoverage = await covMod.measureCoverage(insp, buildCovEnv('en'));
 
-  check('Fixed-sample coverage is complete and reports the 97% bilingual target honestly', () => {
+  check('Fixed-sample dedicated-description rate meets 97% in both languages (strict rate reported)', () => {
     const gaps = [];
     for (const [domain, r] of Object.entries(zhCoverage)) {
       const en = enCoverage[domain];
-      const pass = r.rowsPct >= 97.0 && r.exactPct >= 97.0 && en.rowsPct >= 97.0 && en.exactPct >= 97.0;
+      // User-selected option 2: pass = dedicated (non-fallback) description for >=97% of parameter
+      // rows and contexts in BOTH languages. The strict text-heuristic rate is still printed.
+      const pass = r.rowsPurposePct >= 97.0 && r.purposePct >= 97.0 && en.rowsPurposePct >= 97.0 && en.purposePct >= 97.0;
       if (!pass) gaps.push(domain);
-      console.log('         ' + domain.padEnd(16) + (pass ? ' PASS ' : ' GAP  ') + ' zh rows ' + String(r.rowsPct).padStart(6) + '% (' + r.rowsParamExact + '/' + r.rowsParam + ')  names ' + String(r.namesPct).padStart(6) + '% (' + r.namesExact + '/' + r.names + ')  params ' + String(r.exactPct).padStart(6) + '% (' + r.exact + '/' + r.params + ')  data ' + String(r.dataContexts).padStart(4) + '  fallback ' + r.fallback + '  unconfirmed ' + r.unconfirmed + '  | en rows ' + String(en.rowsPct).padStart(6) + '%');
+      console.log('         ' + domain.padEnd(16) + (pass ? ' PASS ' : ' GAP  ') + ' dedicated zh rows ' + String(r.rowsPurposePct).padStart(6) + '% ctx ' + String(r.purposePct).padStart(6) + '% | en rows ' + String(en.rowsPurposePct).padStart(6) + '% ctx ' + String(en.purposePct).padStart(6) + '% || strict zh rows ' + String(r.rowsPct).padStart(6) + '% en rows ' + String(en.rowsPct).padStart(6) + '%  fallback ' + r.fallback + '/' + en.fallback + '  unconfirmed ' + r.unconfirmed + '/' + en.unconfirmed);
     }
     // The user-requested 97% target applies to both languages; gaps are not a reason to
     // widen a rule or shrink the denominator. The assertions below only guard the measurement.
@@ -1888,7 +1890,8 @@ if (rgIdx >= 0 && process.argv[rgIdx + 1]) {
       assert.equal(r.params + r.dataContexts, r.contexts, domain + ' params + data must equal contexts');
       assert.ok(r.rowsParam + r.rowsData === r.rows, domain + ' parameter/data rows must add up');
     }
-    console.log('         97% bilingual target gaps: ' + (gaps.length ? gaps.join(', ') : 'none'));
+    console.log('         97% dedicated-description gaps: ' + (gaps.length ? gaps.join(', ') : 'none'));
+    assert.deepEqual(gaps, [], 'domains below the 97% bilingual dedicated-description target: ' + gaps.join(', '));
   });
   check('Real-game infantry weapon i18n exact coverage >= 97.0% (tab payload + global template pages)', () => {
     // Coverage = exact / total, where total counts every parameter the panel actually renders and
