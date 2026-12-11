@@ -202,13 +202,7 @@ export const EN_PARAM_META_OVERRIDES: Readonly<Partial<Record<ParamDomain, Reado
     shadowSphereMultiplier: { label: "Shadow sphere multiplier", effect: "Scale of the cockpit/airframe shadow bounding sphere; visual only." },
     propellerStrainCoeff: { label: "Rotor/propeller strain coefficient (engine value)", effect: "Strain coefficient of the rotor or propeller." },
     AileronCd: { label: "Aileron drag coefficient", effect: "Additional drag coefficient created by the ailerons." },
-    hmdScreenBlockRad: { label: "HMD screen blocking radius (engine value)", effect: "Radius of the HMD screen blocking area." },
     head_temperature1: { label: "Cylinder-head temperature gauge range 1 (°C)", effect: "Second needle/range 1 of the air-cooled piston engine cylinder-head gauge, same table as head_temperature." },
-    helmetDesignatorZone0: { label: "Helmet designator zone 0 range", effect: "Angle range of helmet designator zone 0." },
-    helmetDesignatorZone1: { label: "Helmet designator zone 1 range", effect: "Angle range of helmet designator zone 1." },
-    helmetDesignatorZone2: { label: "Helmet designator zone 2 range", effect: "Angle range of helmet designator zone 2." },
-    helmetDesignatorZone3: { label: "Helmet designator zone 3 range", effect: "Angle range of helmet designator zone 3." },
-    helmetDesignatorZone4: { label: "Helmet designator zone 4 range", effect: "Angle range of helmet designator zone 4." },
     tier: {
       label: "Modification tier (1–4)",
       effect: "Tier row of this modification in the modifications screen, used for grouping and research order; it does not change performance.",
