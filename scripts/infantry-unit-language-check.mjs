@@ -39,6 +39,47 @@ check('EN side answers the same scoped fields', () => {
   assert.ok(/Thrown weapon/.test(q(en, 'holsterTime', 'weapons/grenade', 'infantry_unit').zh), q(en,'holsterTime','weapons/grenade','infantry_unit').zh);
   assert.ok(/armour/i.test(q(en, 'armorThickness', 'DamageParts/steel/body_dm', 'infantry_unit').zh));
 });
+check('EN side answers scoped fields with real wording (not placeholder)', () => {
+  const c1 = q(en, 'walkSpeed', 'crawlState', 'infantry_unit');
+  assert.ok(/Prone walk speed/.test(c1.zh), c1.zh);
+  assert.ok(/speed gears/.test(c1.effect), 'EN effect must state the role: ' + c1.effect);
+  const c2 = q(en, 'holsterTime', 'weapons/grenade', 'infantry_unit');
+  assert.ok(/Thrown weapon holster time/.test(c2.zh), c2.zh);
+  assert.ok(/put the thrown weapon away/.test(c2.effect), c2.effect);
+  const c3 = q(en, 'rotateAngles', 'climbLadderState', 'infantry_unit');
+  assert.ok(/turn angle range/.test(c3.zh), c3.zh);
+  assert.ok(!/\[yaw, pitch\]/.test(c3.zh), 'must not claim component meaning: ' + c3.zh);
+  const c4 = q(en, 'armorThickness', 'DamageParts/steel/body_dm', 'infantry_unit');
+  assert.ok(/unit unknown/.test(c4.zh), 'unit must be marked unknown: ' + c4.zh);
+  assert.ok(!/\(mm\)/.test(c4.zh), 'no mm claim without consumer: ' + c4.zh);
+  const c5 = q(en, 'detectionHeight', 'cockpit', 'infantry_unit');
+  assert.ok(/unit unknown/.test(c5.zh), c5.zh);
+  assert.ok(!/\(m\)/.test(c5.zh), 'no m claim without consumer: ' + c5.zh);
+});
+check('no context rule uses the generic placeholder wording', () => {
+  for (const r of INFANTRY_UNIT_CONTEXT_RULES) {
+    const tag = r.pathIncludes + '|' + r.name;
+    assert.ok(!/Scoped wording/.test(r.enEffect || ''), 'placeholder enEffect in ' + tag);
+    assert.ok(!/role from the real parent block/.test(r.enEffect || ''), 'placeholder tail in ' + tag);
+    assert.ok(!/Scoped wording/.test(r.zh), 'placeholder zh in ' + tag);
+    const uniq = new Set([r.zh, r.effect, r.enZh, r.enEffect]);
+    assert.equal(uniq.size, 4, 'duplicated wording across fields in ' + tag);
+  }
+});
+check('unit claims in labels match the unknown marking', () => {
+  for (const r of INFANTRY_UNIT_CONTEXT_RULES) {
+    const label = (r.enZh || '') + ' ' + (r.zh || '');
+    const markedUnknown = /unit unknown|单位未知|待确认/.test(label);
+    const claimsUnit = /\((?:m|mm|kg|deg|°)\)/.test(label);
+    if (claimsUnit && !markedUnknown) {
+      const allowed = /(?:walkSpeed|runSpeed|sprintSpeed|rotateSpeed|rotateAngles|holsterTime|equipTime|predictTime|maxGunSpd|gunLen)/.test(r.name);
+      assert.ok(allowed, 'unit claimed without consumer for ' + r.pathIncludes + '|' + r.name + ': ' + label);
+    }
+    if (markedUnknown && claimsUnit) {
+      assert.fail('unknown-marked rule still asserts a unit in ' + r.pathIncludes + '|' + r.name + ': ' + label);
+    }
+  }
+});
 check('rules registered and domain-scoped in CONTEXT_PARAM_META', () => {
   const mine = CONTEXT_PARAM_META.filter((r) => r.domains && r.domains.length === 1 && r.domains[0] === 'infantry_unit');
   assert.ok(mine.length >= 60, 'expected >= 60 infantry_unit rules, got ' + mine.length);
