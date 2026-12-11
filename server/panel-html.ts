@@ -19,6 +19,14 @@ import {
   SENSOR_PARAM_META,
   WEAPON_PARAM_META,
   WPCOST_SECTION_RULES,
+  GLOBAL_BAL,
+  GLOBAL_FAMILY_FAM,
+  GLOBAL_FAMILY_KW,
+  NAVAL,
+  WEAPON_FAMILY_CD,
+  WEAPON_FAMILY_G,
+  WEAPON_FAMILY_TORP,
+  WEAPON_FAMILY_WF,
 } from './param-i18n.ts';
 import { TUNING_CSS, TUNING_SCRIPT } from './panel-tuning.ts';
 
@@ -85,6 +93,14 @@ export function renderPanelI18nJs(): string {
   const domainSectionsJson = JSON.stringify(DOMAIN_SECTION_RULES);
   const commonGroupsJson = JSON.stringify(COMMON_PARAM_GROUPS);
   const wpcostSectionsJson = JSON.stringify(WPCOST_SECTION_RULES);
+  const globalBalJson = JSON.stringify(GLOBAL_BAL);
+  const globalFamJson = JSON.stringify(GLOBAL_FAMILY_FAM);
+  const globalKwJson = JSON.stringify(GLOBAL_FAMILY_KW);
+  const navalJson = JSON.stringify(NAVAL);
+  const weaponCdJson = JSON.stringify(WEAPON_FAMILY_CD);
+  const weaponGJson = JSON.stringify(WEAPON_FAMILY_G);
+  const weaponTorpJson = JSON.stringify(WEAPON_FAMILY_TORP);
+  const weaponWfJson = JSON.stringify(WEAPON_FAMILY_WF);
 
   return `const PARAM_META_EXACT = ${paramMetaJson};
 const DOMAIN_PARAM_META = ${domainParamMetaJson};
@@ -97,6 +113,14 @@ const PRIORITY_SET = new Set(${priorityJson}.map((s) => s.toLowerCase()));
 const DOMAIN_SECTION_RULES = ${domainSectionsJson};
 const COMMON_PARAM_GROUPS = ${commonGroupsJson};
 const WPCOST_SECTION_RULES = ${wpcostSectionsJson};
+const GLOBAL_BAL = ${globalBalJson};
+const GLOBAL_FAMILY_FAM = ${globalFamJson};
+const GLOBAL_FAMILY_KW = ${globalKwJson};
+const NAVAL = ${navalJson};
+const WEAPON_FAMILY_CD = ${weaponCdJson};
+const WEAPON_FAMILY_G = ${weaponGJson};
+const WEAPON_FAMILY_TORP = ${weaponTorpJson};
+const WEAPON_FAMILY_WF = ${weaponWfJson};
 `;
 }
 

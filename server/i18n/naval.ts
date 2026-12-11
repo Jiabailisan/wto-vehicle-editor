@@ -520,3 +520,33 @@ export const NAVAL_COMMON_GROUPS: readonly CommonGroupRule[] = [
     ]
   }
 ];
+
+// ─── Family description table (migrated from web/app.js describeNavalFamily) ───
+export const NAVAL = {
+  subclass: ['子型', '舰船子型分类。', 'Subclass', 'Ship subclass.'],
+  dustfx: ['尘土特效', '尘土特效资源名。', 'Dust FX', 'Dust effect resource name.'],
+  harmonizationsuffix: ['协调后缀', '字段协调（harmonization）后缀。', 'Harmonization suffix', 'Field harmonization suffix.'],
+  movetype: ['移动方式', '载具移动方式。', 'Move type', 'Movement type.'],
+  maxdecel: ['最大减速度', '最大减速度（引擎内部值）。', 'Max decel', 'Maximum deceleration (engine value).'],
+  groundnormsmoothviscosity: ['地面法向平滑黏度', '地面法向平滑黏度（引擎内部值）。', 'Ground norm smooth viscosity', 'Ground-normal smoothing viscosity (engine value).'],
+  customupdatediv: ['自定义更新除数', '自定义更新除数（引擎内部值）。', 'Custom update div', 'Custom update divisor (engine value).'],
+  soundmove: ['移动音效', '移动音效资源名。', 'Sound move', 'Movement sound resource name.'],
+  tailstartoffset: ['尾部起始偏移', '尾部起始偏移（引擎内部值）。', 'Tail start offset', 'Tail start offset (engine value).'],
+  ikpilotmaxupdatedistance: ['飞行员IK最大更新距离', '飞行员 IK 最大更新距离（引擎内部值）。', 'IK pilot max update distance', 'Pilot IK max update distance (engine value).'],
+  ikpilotmaxrenderdistance: ['飞行员IK最大渲染距离', '飞行员 IK 最大渲染距离（引擎内部值）。', 'IK pilot max render distance', 'Pilot IK max render distance (engine value).'],
+  type: ['类型', '载具类型字段。', 'Type', 'Vehicle type field.'],
+  expclass: ['爆炸类别', '爆炸类别（引擎内部值）。', 'Exp class', 'Explosion class (engine value).'],
+  exhaustfx: ['排气特效', '排气特效资源名。', 'Exhaust FX', 'Exhaust effect resource name.'],
+  explosionfx: ['爆炸特效', '爆炸特效资源名。', 'Explosion FX', 'Explosion effect resource name.'],
+  decorcutprops: ['装饰切割道具', '装饰切割道具（引擎内部值）。', 'Decor cut props', 'Decorative cut props (engine value).'],
+  propsplasheffects: ['螺旋桨溅水特效', '螺旋桨溅水特效资源名。', 'Prop splash effects', 'Prop splash effect resource names.'],
+  boileroverpressurestartfx: ['锅炉超压起始特效', '锅炉超压起始特效资源名。', 'Boiler overpressure start FX', 'Boiler overpressure-start effect resource name.'],
+  depthtracewarningdepth: ['深度轨迹警告深度', '深度轨迹警告深度（引擎内部值）。', 'Depth trace warning depth', 'Depth-trace warning depth (engine value).'],
+  depthtracecriticaldepth: ['深度轨迹临界深度', '深度轨迹临界深度（引擎内部值）。', 'Depth trace critical depth', 'Depth-trace critical depth (engine value).'],
+  debrispreset: ['残骸预设', '残骸预设名。', 'Debris preset', 'Name of the debris preset.'],
+  smokescreenrad: ['烟幕半径', '烟幕半径（引擎内部值）。', 'Smoke screen rad', 'Smoke-screen radius (engine value).'],
+  smokescreenfxtype: ['烟幕特效类型', '烟幕特效类型。', 'Smoke screen FX type', 'Smoke-screen effect type.'],
+  smokescreenfx: ['烟幕特效', '烟幕特效资源名。', 'Smoke screen FX', 'Smoke-screen effect resource name.'],
+  smokescreenoffset: ['烟幕偏移', '烟幕偏移（引擎内部值）。', 'Smoke screen offset', 'Smoke-screen offset (engine value).'],
+  onradaras: ['雷达显示身份', '在雷达上显示的身份。', 'On radar as', 'Identity shown on radar.'],
+};

@@ -680,98 +680,25 @@ function describeWeaponFamily(p, lang) {
 
   // Cumulative (HE) damage block.
   if (pathLower.includes('cumulativedamage')) {
-    const cd = {
-      distance: ['累加破甲距离', '累加破甲的穿透距离（引擎内部值）。', 'Cumulative penetration distance', 'Penetration distance of the cumulative HE charge (engine value).'],
-      damage: ['累加伤害', '累加 HE 装药的伤害（引擎内部值）。', 'Cumulative damage', 'Cumulative damage of the HE charge (engine value).'],
-      armorpower: ['累加破甲威力', '累加 HE 装药的破甲威力（引擎内部值）。', 'Cumulative armour power', 'Armour power of the cumulative HE charge (engine value).'],
-      onhitchancemultfire: ['命中起火概率倍率', '命中时起火概率倍率（引擎内部值）。', 'On-hit fire chance multiplier', 'Fire-chance multiplier applied on hit (engine value).'],
-    };
+    const cd = WEAPON_FAMILY_CD;
     const r = cd[lower];
     if (r) return isEn ? { zh: r[2], effect: r[3] } : { zh: r[0], effect: r[1] };
   }
 
   // Guidance / line-of-sight autopilot (beam-riding rockets).
   if (pathLower.includes('lineofsightautopilot') || pathLower.includes('accelcontrol') || pathLower.includes('guidance')) {
-    const g = {
-      controlconefov: ['控制锥视场角（°）', '制导控制锥的视场角。', 'Control-cone FOV', 'Field of view of the guidance control cone (°).'],
-      crossdisttoreqcrossvelmult: ['横偏距离→需求横速倍率', '横偏距离到需求横速的倍率（引擎内部值）。', 'Cross-dist to required cross-vel multiplier', 'Multiplier from cross-distance to required cross velocity.'],
-      reqcrossvelrationmax: ['需求横速比上限', '需求横速比的上限（引擎内部值）。', 'Required cross-velocity ratio max', 'Upper bound of the required cross-velocity ratio.'],
-      veldifftoreqaccelmult: ['速差→需求加速度倍率', '速度差到需求加速度的倍率（引擎内部值）。', 'Vel-diff to required accel multiplier', 'Multiplier from velocity difference to required acceleration.'],
-      accelcontrolprop: ['加速度控制 P 项', '加速度控制器的比例项（引擎内部值）。', 'Accel-control P term', 'Proportional term of the acceleration controller.'],
-      accelcontrolintg: ['加速度控制 I 项', '加速度控制器的积分项（引擎内部值）。', 'Accel-control I term', 'Integral term of the acceleration controller.'],
-      accelcontroldiff: ['加速度控制 D 项', '加速度控制器的微分项（引擎内部值）。', 'Accel-control D term', 'Derivative term of the acceleration controller.'],
-      accelcontrolintglim: ['加速度控制积分限幅', '加速度控制器的积分限幅（引擎内部值）。', 'Accel-control integral limit', 'Integral limit of the acceleration controller.'],
-      baseindspeed: ['基准指示速度', '制导控制器的基准指示速度（引擎内部值）。', 'Base indicated speed', 'Base indicated speed of the guidance controller.'],
-      reqaccelmax: ['需求加速度上限', '需求加速度的上限（引擎内部值）。', 'Required accel max', 'Maximum required acceleration.'],
-      velframereference: ['速度系参考', '是否使用速度系参考（引擎内部值）。', 'Velocity-frame reference', 'Whether the velocity-frame reference is used.'],
-      timeout: ['制导超时', '制导时间上限（引擎内部值）。', 'Guidance time-out', 'Guidance time-out.'],
-      lauchanglemax: ['最大发射角', '最大发射角（引擎内部值）。', 'Launch angle max', 'Maximum launch angle.'],
-      beamrider: ['束导体制导', '束导体制导开关（引擎内部值）。', 'Beam rider', 'Beam-riding guidance switch.'],
-      breaklockmaxtime: ['解锁最大时间', '锁定的最大保持时间（引擎内部值）。', 'Break-lock max time', 'Maximum time before the lock breaks.'],
-    };
+    const g = WEAPON_FAMILY_G;
     const r = g[lower];
     if (r) return isEn ? { zh: r[2], effect: r[3] } : { zh: r[0], effect: r[1] };
   }
 
   // Torpedo running / drop parameters.
-  const torp = {
-    disttolive: ['鱼雷有效距离', '鱼雷保持有效的距离（引擎内部值）。', 'Torpedo effective distance', 'Distance over which the torpedo stays effective (engine value).'],
-    maxspeedinwater: ['水中最大速度', '鱼雷水中最大速度（引擎内部值）。', 'Max speed in water', 'Maximum torpedo speed in water.'],
-    divdepth: ['潜深', '鱼雷运行深度（引擎内部值）。', 'Dive depth', 'Torpedo running depth.'],
-    detonationradius: ['起爆半径', '鱼雷起爆半径（引擎内部值）。', 'Detonation radius', 'Detonation radius.'],
-    detonationdepth: ['起爆深度', '鱼雷起爆深度（引擎内部值）。', 'Detonation depth', 'Detonation depth.'],
-    armdistance: ['引信 armed 距离', '鱼雷引信进入 armed 状态的距离（引擎内部值）。', 'Arming distance', 'Arming distance.'],
-    dropspeedrange: ['投放速度范围', '街机投放的速度接受范围（引擎内部值）。', 'Drop speed range', 'Arcade drop speed acceptance range.'],
-    dropheightrange: ['投放高度范围', '街机投放的高度接受范围（引擎内部值）。', 'Drop height range', 'Arcade drop height acceptance range.'],
-    dropangrange: ['投放角度范围', '街机投放的角度接受范围（引擎内部值）。', 'Drop angle range', 'Arcade drop angle acceptance range.'],
-    propellereffect: ['螺旋桨水花特效', '鱼雷螺旋桨水花特效资源名。', 'Propeller effect', 'Propeller water-splash effect resource.'],
-  };
+  const torp = WEAPON_FAMILY_TORP;
   const tr = torp[lower];
   if (tr && (pathLower.includes('torpedo') || pathLower.includes('arcadeprop'))) return isEn ? { zh: tr[2], effect: tr[3] } : { zh: tr[0], effect: tr[1] };
 
   // Bomb / rocket effect + misc structural fields.
-  const wf = {
-    mass_lbs: ['弹重（lbs）', '炸弹质量（磅）。', 'Mass (lbs)', 'Bomb mass in pounds (lb).'],
-    thrustdeviation: ['推力偏差', '火箭/炸弹推力偏差（引擎内部值）。', 'Thrust deviation', 'Thrust deviation of the round (engine value).'],
-    shatterpatchradius: ['破片飞散半径', '破片（shatter）飞散半径（引擎内部值）。', 'Shatter patch radius', 'Radius of the shatter fragments (engine value).'],
-    explosionpatchheightscale: ['爆炸贴片高度缩放', '爆炸贴图的飞散高度缩放（引擎内部值）。', 'Explosion patch height scale', 'Height scale of the explosion patch (engine value).'],
-    shotfxtype: ['开火特效类型', '开火特效的资源类型（引擎内部值）。', 'Shot FX type', 'Resource type of the shot effect (engine value).'],
-    tracertrailemitter: ['曳光弹发射器', '曳光弹拖尾发射器资源名（引擎内部值）。', 'Tracer trail emitter', 'Emitter resource of the tracer trail (engine value).'],
-    autoaimingmaxangle: ['自动瞄准最大角', '自动瞄准的最大偏转角（引擎内部值）。', 'Auto-aiming max angle', 'Maximum deviation of the auto-aim (engine value).'],
-    visrotationfreqx: ['可视旋转频率', '可视旋转频率（引擎内部值）。', 'Visual rotation frequency', 'Visual rotation frequency (engine value).'],
-    wdk: ['WdK 参数', 'WdK 引擎参数（引擎内部值）。', 'WdK parameter', 'WdK engine parameter (engine value).'],
-    falltounitfx: ['落水/落体特效', '落入单位时的特效资源名。', 'Fall-to-unit effect', 'Effect resource when the round falls on a unit.'],
-    falltowaterfx: ['落水特效', '落水时的特效资源名。', 'Fall-to-water effect', 'Effect resource when the round falls into water.'],
-    drownfx: ['淹没特效', '淹没时的特效资源名。', 'Drown effect', 'Effect resource when the round drowns.'],
-    waterexplosioneffect: ['水中爆炸特效', '水中爆炸的特效资源名。', 'Water explosion effect', 'Effect resource of the underwater explosion.'],
-    underwaterexplosioneffect: ['水下爆炸特效', '水下爆炸的特效资源名。', 'Underwater explosion effect', 'Effect resource of the underwater explosion.'],
-    stucking: ['嵌入度', '弹丸嵌入目标的程度（引擎内部值）。', 'Stucking', 'How deeply the round sticks into the target (engine value).'],
-    stuckingangle: ['嵌入角', '弹丸嵌入目标的角度（引擎内部值）。', 'Stucking angle', 'Angle of the round sticking into the target (engine value).'],
-    breakingarmorthickness: ['断裂装甲厚度', '弹丸断裂/嵌入的装甲厚度（引擎内部值）。', 'Breaking armour thickness', 'Armour thickness at which the round breaks (engine value).'],
-    breakingcriticalspeed: ['断裂临界速度', '弹丸断裂/嵌入的临界速度（引擎内部值）。', 'Breaking critical speed', 'Critical speed at which the round breaks (engine value).'],
-    breakingdistance: ['断裂距离', '弹丸断裂/嵌入的距离（引擎内部值）。', 'Breaking distance', 'Distance of the breaking behaviour (engine value).'],
-    damagemass: ['毁伤质量', '弹丸的毁伤质量（引擎内部值）。', 'Damage mass', 'Damage mass of the round (engine value).'],
-    advancedspread: ['进阶级散布', '高阶散布参数（引擎内部值）。', 'Advanced spread', 'Advanced spread parameter (engine value).'],
-    velspread: ['速度散布', '速度散布参数（引擎内部值）。', 'Velocity spread', 'Velocity-spread parameter (engine value).'],
-    aimsensitivity: ['瞄准灵敏度', '火箭/导弹瞄准灵敏度（引擎内部值）。', 'Aim sensitivity', 'Aiming sensitivity of the rocket (engine value).'],
-    aimmindist: ['瞄准最小距离', '瞄准的最小距离（引擎内部值）。', 'Aim min distance', 'Minimum aiming distance (engine value).'],
-    aimmaxdist: ['瞄准最大距离', '瞄准的最大距离（引擎内部值）。', 'Aim max distance', 'Maximum aiming distance (engine value).'],
-    bulletscluster: ['集束弹数量', '集束弹的弹丸数量（引擎内部值）。', 'Bullets cluster', 'Number of cluster bomblets (engine value).'],
-    shotfreqrndk: ['射速随机系数', '射速的随机系数（引擎内部值）。', 'Shot freq random K', 'Random factor of the shot frequency (engine value).'],
-    tracefreq: ['曳光频率', '曳光弹的发射频率（引擎内部值）。', 'Tracer frequency', 'Emission frequency of the tracers (engine value).'],
-    emitcolor: ['发射器颜色', '发射器的颜色（引擎内部值）。', 'Emit color', 'Colour of the emitter (engine value).'],
-    meshdeployed: ['展开网格', '展开后的网格资源名（引擎内部值）。', 'Mesh (deployed)', 'Resource name of the deployed mesh (engine value).'],
-    maxdeltaangle: ['最大偏转角', '最大偏转角（引擎内部值）。', 'Max delta angle', 'Maximum angular deviation (engine value).'],
-    maxdeltaanglevertical: ['最大垂直偏转角', '最大垂直偏转角（引擎内部值）。', 'Max vertical delta angle', 'Maximum vertical angular deviation (engine value).'],
-    operateddist: ['作用距离', '武器作用距离（引擎内部值）。', 'Operated distance', 'Operated distance of the weapon (engine value).'],
-    explosionoffset: ['爆炸偏移', '爆炸位置的偏移（引擎内部值）。', 'Explosion offset', 'Offset of the explosion position (engine value).'],
-    ejectionfxspeedrange: ['抛射特效速度范围', '抛射特效的速度范围（引擎内部值）。', 'Ejection FX speed range', 'Speed range of the ejection effect (engine value).'],
-    groundfxscale: ['地面特效缩放', '地面特效的缩放（引擎内部值）。', 'Ground FX scale', 'Scale of the ground effect (engine value).'],
-    waterfxscale: ['水面特效缩放', '水面特效的缩放（引擎内部值）。', 'Water FX scale', 'Scale of the water effect (engine value).'],
-    shatterarmorquality: ['破片装甲品质', '破片伤害的装甲品质（引擎内部值）。', 'Shatter armour quality', 'Armour quality of the shatter damage (engine value).'],
-    nodefmt: ['容器节点格式', '容器节点格式（引擎内部值）。', 'Node format', 'Format of the container node (engine value).'],
-    noderange: ['容器节点范围', '容器节点范围（引擎内部值）。', 'Node range', 'Range of the container node (engine value).'],
-  };
+  const wf = WEAPON_FAMILY_WF;
   const wr = wf[lower];
   if (wr) return isEn ? { zh: wr[2], effect: wr[3] } : { zh: wr[0], effect: wr[1] };
 
@@ -944,29 +871,7 @@ function describeGroundFamily(p, lang) {
 // Global-domain blocks are large config/tuning blocks (global.blk, presets/*).
 // Purpose is stated by name family where the field is known, by name keyword
 // where it can be inferred, and stays engine-internal otherwise.
-const GLOBAL_BAL = {
-  piercedispersion: ['穿透散布', '弹丸穿透时的附加散布（引擎内部值）。', 'Pierce dispersion', 'Extra dispersion of the penetrating round (engine value).'],
-  cumulativethicknessthreshold: ['累计厚度阈值', '累计厚度判定的阈值（引擎内部值）。', 'Cumulative thickness threshold', 'Threshold of the cumulative-thickness criterion (engine value).'],
-  cumulativepiercethreshold: ['累计穿透阈值', '累计穿透判定的阈值（引擎内部值）。', 'Cumulative pierce threshold', 'Threshold of the cumulative-pierce criterion (engine value).'],
-  cumulativiairarmor: ['累计空装甲', '累计空气装甲量（引擎内部值）。', 'Cumulative air armour', 'Cumulative air-armour amount (engine value).'],
-  cumulativepiercedispersion: ['累计穿透散布', '累计穿透的附加散布（引擎内部值）。', 'Cumulative pierce dispersion', 'Extra dispersion of the cumulative pierce (engine value).'],
-  explosionoffset: ['爆炸偏移', '爆炸位置的偏移（引擎内部值）。', 'Explosion offset', 'Offset of the explosion position (engine value).'],
-  defaultexplosionoffset: ['默认爆炸偏移', '默认爆炸位置偏移（引擎内部值）。', 'Default explosion offset', 'Default explosion-position offset (engine value).'],
-  mincaliberforslopeeffect: ['倾角修正最小口径', '启用倾角修正的最小口径（引擎内部值）。', 'Min caliber for slope effect', 'Minimum caliber at which the slope effect applies (engine value).'],
-  maxarmoreffectivescale: ['装甲有效缩放上限', '装甲有效性缩放的上限（引擎内部值）。', 'Max armour effective scale', 'Upper bound of the armour-effectiveness scale (engine value).'],
-  watertoairdistanceequivalent: ['水空距离换算', '水中距离到空气距离的换算（引擎内部值）。', 'Water-to-air distance equivalent', 'Equivalent of water distance in air distance (engine value).'],
-  ricochetnormalrandommult: ['跳弹法向随机倍率', '跳弹法向分量的随机倍率（引擎内部值）。', 'Ricochet normal random mult', 'Random multiplier on the ricochet normal component (engine value).'],
-  ricochetnormalrandommultground: ['跳弹法向随机倍率（地面）', '地面跳弹法向分量的随机倍率（引擎内部值）。', 'Ricochet normal random mult (ground)', 'Random multiplier on the ground ricochet normal (engine value).'],
-  ricochetspeedmul: ['跳弹速度倍率', '跳弹判定的速度倍率（引擎内部值）。', 'Ricochet speed mul', 'Speed multiplier of the ricochet check (engine value).'],
-  mindamageforhittest: ['命中判定最小伤害', '命中判定的最小伤害（引擎内部值）。', 'Min damage for hit test', 'Minimum damage for the hit test (engine value).'],
-  partdamageeffectthreshold: ['部件毁伤效果阈值', '部件毁伤效果的触发阈值（引擎内部值）。', 'Part damage effect threshold', 'Trigger threshold of the part-damage effect (engine value).'],
-  fuelexplosionrangek: ['燃油爆炸范围系数', '燃油爆炸范围的系数（引擎内部值）。', 'Fuel explosion range K', 'Range factor of the fuel explosion (engine value).'],
-  secondaryshatterwithoutpenetration: ['未穿透二次破片', '未穿透时是否产生二次破片（引擎内部值）。', 'Secondary shatter without penetration', 'Whether secondary shatter occurs without penetration (engine value).'],
-  shattersminsolidarmorthicknessmult: ['实甲破片最小厚度倍率', '实体装甲破片的最小厚度倍率（引擎内部值）。', 'Shatters min solid armour thickness mult', 'Minimum-thickness multiplier for solid-armour shatters (engine value).'],
-  shellintegrityafterexplosionbyexplosivemass: ['爆后弹体完整度', '按炸药质量计算的爆后弹体完整度（引擎内部值）。', 'Shell integrity after explosion by explosive mass', 'Shell integrity after the explosion, by explosive mass (engine value).'],
-  boilersplashdamagetype: ['锅炉溅射伤害类型', '锅炉（boiler）溅射伤害的类型（引擎内部值）。', 'Boiler splash damage type', 'Type of the boiler splash damage (engine value).'],
-  minfreecrewintegrity: ['自由乘员完整度下限', '乘员进入自由状态时的完整度下限（引擎内部值）。', 'Min free crew integrity', 'Lower bound of crew integrity for the free state (engine value).'],
-};
+
 
 function describeGlobalFamily(p, lang) {
   const name = p.name || '';
@@ -985,49 +890,7 @@ function describeGlobalFamily(p, lang) {
   }
 
   // Known purpose families, stated by name prefix.
-  const FAM = [
-    [/^rendinst/, '渲染实例（rendinst）参数', 'instanced-rendering (rendinst) parameter'],
-    [/^(gun|tank|jet|cockpit|collimator)[a-z_]*light|^light/, '灯光参数', 'lighting parameter'],
-    [/^(ship|boat)/, '舰船参数', 'ship parameter'],
-    [/^tank/, '坦克参数', 'tank parameter'],
-    [/^chaff/, '干扰弹参数', 'chaff parameter'],
-    [/^criticaloffender/, '关键违规判定参数', 'critical-offender criterion parameter'],
-    [/^(hmap|tree|grass)/, '地形/植被参数', 'terrain/vegetation parameter'],
-    [/^(lod[0-9]|impostor)/, 'LOD 层级参数', 'LOD parameter'],
-    [/^afterburner|^volumetricafterburner/, '加力燃烧室参数', 'afterburner parameter'],
-    [/^killdist|^.*searchdistance|^airfield/, '击杀/撤离距离参数', 'kill/leave-distance parameter'],
-    [/^visualdetect|^detect/, '目视探测参数', 'visual-detection parameter'],
-    [/^decal|^hit|^squadtarget/, '标识/贴花参数', 'marker/decal parameter'],
-    [/^fuel|^engine|fire/, '火焰/发动机参数', 'fire/engine parameter'],
-    [/^aim|aimpoint/, '瞄准参数', 'aiming parameter'],
-    [/shake/, '镜头震动参数', 'camera-shake parameter'],
-    [/^trace|torpedo/, '航迹/鱼雷参数', 'trace/torpedo parameter'],
-    [/^countermeasure/, '干扰丝参数', 'countermeasure parameter'],
-    [/^gyro/, '陀螺瞄准具参数', 'gyro-sight parameter'],
-    [/^dynamiccube|^watercube/, '动态立方体贴图参数', 'dynamic-cubemap parameter'],
-    [/^mp_|^support|^tele/, '多人/支援/观察参数', 'multiplayer/support parameter'],
-    [/^propeller_/, '螺旋桨参数', 'propeller parameter'],
-    [/^wave|ticks?between/, '波次/间隔参数', 'wave/interval parameter'],
-    [/^deadly|^spawn|^slow|^num|^last/, '对局设置参数', 'match-setting parameter'],
-    [/^maxintro|^debug|^gui|^opacity/, '界面/调试参数', 'UI/debug parameter'],
-    [/^climb|^stabilizer|^yaw|^pitch|^roll/, '飞行姿态参数', 'flight-attitude parameter'],
-    [/^cannons|^turrets|^bullet/, '火炮/弹丸参数', 'gun/round parameter'],
-    [/^player|^dust/, '玩家/尘土参数', 'player/dust parameter'],
-    [/^nodebased|^maximumcaliber/, '着色器/口径过滤参数', 'shader/caliber-filter parameter'],
-    [/^gm[a-z_]*$|^supportshow|^aircraftrel/, 'GM/战斗辅助参数', 'GM/combat-assist parameter'],
-    [/^visualdetect|^tankvision/, '视野参数', 'vision parameter'],
-    [/^default(air|tank)cannons/, '默认火炮散布参数', 'default-gun dispersion parameter'],
-    [/^turretrotationresync/, '炮塔回转同步滤波参数', 'turret-resync filter parameter'],
-    [/^tele/, '观察/望远镜参数', 'tele/view parameter'],
-    [/^apex|^minmass|^maxmass|^minviscosity|^maxviscosity/, '物理碰撞参数', 'physics-collision parameter'],
-    [/^exhaust/, '排气参数', 'exhaust parameter'],
-    [/^hmap/, '高度图细节贴图参数', 'heightmap-detail texture parameter'],
-    [/^groundmodel/, '地面模型爆炸参数', 'ground-model blast parameter'],
-    [/^chaff|^doppler/, '雷达/干扰参数', 'radar/countermeasure parameter'],
-    [/^visualdetectdistance/, '目视探测距离参数', 'visual-detection distance parameter'],
-    [/^indicators?|indicator/, '指示器参数', 'indicator parameter'],
-    [/^decal/, '贴花参数', 'decal parameter'],
-  ];
+  const FAM = GLOBAL_FAMILY_FAM.map(([re, zhF, enF]) => [new RegExp(re), zhF, enF]);
   for (const [re, zhF, enF] of FAM) {
     if (re.test(lower)) {
       return isEn
@@ -1037,52 +900,7 @@ function describeGlobalFamily(p, lang) {
   }
 
   // Name-keyword inference for the remaining singletons.
-  const KW = [
-    [/color|colour/, '颜色', 'colour'],
-    [/radius/, '半径', 'radius'],
-    [/dist|depth/, '距离/深度', 'distance/depth'],
-    [/scale|size/, '缩放/尺寸', 'scale/size'],
-    [/mult|coeff|_k$|^k_|ratio|factor/, '倍率/系数', 'multiplier/coefficient'],
-    [/speed|velocity|^vel/, '速度', 'speed'],
-    [/rate|freq|period|time|interval|_tau$|duration/, '速率/时间', 'rate/timing'],
-    [/lod|impostor|cull|render|shader|texture|_tex$|albedo|transparency/, '渲染', 'rendering'],
-    [/shadow|ambient|lighting|glass|blur|bloom/, '光照/阴影', 'lighting/shadow'],
-    [/opacity|alpha|^transp/, '不透明度', 'opacity'],
-    [/filter|smooth|noise|jitter|beta|omega/, '滤波/噪声', 'filtering/noise'],
-    [/threshold|limit|_max$|^max|_min$|^min|cap$|cutoff/, '阈值/限值', 'threshold/limit'],
-    [/offset|shift|deviation|delta|_ofs$|_mul$|_bias$/, '偏移/修正', 'offset/correction'],
-    [/angle|aoa|pitch|yaw|roll|deg/, '角度', 'angle'],
-    [/power|force|impulse|mass|viscosity|friction|inertia/, '动力/物理', 'power/physics'],
-    [/damage|health|penetrat|armor|armour|caliber|shatter|pierce/, '毁伤/防护', 'damage/protection'],
-    [/fx$|sfx|effect/, '特效', 'effect'],
-    [/sound|audio|voice|sfx/, '音效', 'sound'],
-    [/count|_num$|num[a-z]|threads/, '数量', 'count'],
-    [/weight/, '权重', 'weight'],
-    [/range|spread|dispersion/, '范围/散布', 'range/dispersion'],
-    [/model|anim|mesh|node/, '模型/动画', 'model/animation'],
-    [/video|gui|^ui$|icon|hint|marker|indicator|label/, '界面/指示', 'UI/marker'],
-    [/\bai\b|bot|spawn|respawn|kill|destroy|crash|offender/, 'AI/战斗', 'AI/combat'],
-    [/camera|^cam$|view|fov|vision/, '视角', 'camera/view'],
-    [/water|ship|submarine|boat/, '水面/舰船', 'water/ship'],
-    [/air$|aircraft|fly|flight|lift|wave|airfield/, '飞行', 'flight'],
-    [/tank|ground|track|wheel|suspension/, '地面载具', 'ground vehicle'],
-    [/fire|smoke|fuel|exhaust|engine|boiler|steam/, '动力/火焰', 'power/fire'],
-    [/turret|gun|cannon|barrel|shell|bullet|tracer/, '火炮/弹丸', 'gun/round'],
-    [/torpedo|charge/, '鱼雷/装药', 'torpedo/charge'],
-    [/chaff|flare|countermeasure|doppler|rcs/, '雷达/干扰', 'radar/countermeasures'],
-    [/criteria|metric/, '判定/指标', 'criteria/metrics'],
-    [/material|wood|dural|steel|vest|protect/, '材质/防护', 'material/protection'],
-    [/percal|slope|ricochet/, '弹道', 'ballistics'],
-    [/cumulative|explosion|blast|shock/, '爆炸', 'explosion'],
-    [/aim|trace|gyro|sight|optic/, '瞄准/光学', 'aiming/optics'],
-    [/stabilizer|attitude|oscill/, '稳定/姿态', 'stabilization'],
-    [/collision|physics|physmat/, '物理', 'physics'],
-    [/thread|update|tick|interleave|divid|divider/, '更新/调度', 'update/scheduling'],
-    [/mission|tutorial|campaign|score|assist|player|^mp_|multi/, '对局/支援', 'mission/support'],
-    [/light|lamp|glow/, '灯光', 'lighting'],
-    [/particle|emitter/, '粒子/发射器', 'particle/emitter'],
-    [/speed|thrust/, '推力/速度', 'thrust/speed'],
-  ];
+  const KW = GLOBAL_FAMILY_KW.map(([re, zhK, enK]) => [new RegExp(re), zhK, enK]);
   for (const [re, zhK, enK] of KW) {
     if (re.test(lower)) {
       return isEn
@@ -1161,34 +979,7 @@ const AIRCRAFT_X = {
 };
 
 // ─── Naval (ship) name-based fields ──────────────────────────────────────────
-const NAVAL = {
-  subclass: ['子型', '舰船子型分类。', 'Subclass', 'Ship subclass.'],
-  dustfx: ['尘土特效', '尘土特效资源名。', 'Dust FX', 'Dust effect resource name.'],
-  harmonizationsuffix: ['协调后缀', '字段协调（harmonization）后缀。', 'Harmonization suffix', 'Field harmonization suffix.'],
-  movetype: ['移动方式', '载具移动方式。', 'Move type', 'Movement type.'],
-  maxdecel: ['最大减速度', '最大减速度（引擎内部值）。', 'Max decel', 'Maximum deceleration (engine value).'],
-  groundnormsmoothviscosity: ['地面法向平滑黏度', '地面法向平滑黏度（引擎内部值）。', 'Ground norm smooth viscosity', 'Ground-normal smoothing viscosity (engine value).'],
-  customupdatediv: ['自定义更新除数', '自定义更新除数（引擎内部值）。', 'Custom update div', 'Custom update divisor (engine value).'],
-  soundmove: ['移动音效', '移动音效资源名。', 'Sound move', 'Movement sound resource name.'],
-  tailstartoffset: ['尾部起始偏移', '尾部起始偏移（引擎内部值）。', 'Tail start offset', 'Tail start offset (engine value).'],
-  ikpilotmaxupdatedistance: ['飞行员IK最大更新距离', '飞行员 IK 最大更新距离（引擎内部值）。', 'IK pilot max update distance', 'Pilot IK max update distance (engine value).'],
-  ikpilotmaxrenderdistance: ['飞行员IK最大渲染距离', '飞行员 IK 最大渲染距离（引擎内部值）。', 'IK pilot max render distance', 'Pilot IK max render distance (engine value).'],
-  type: ['类型', '载具类型字段。', 'Type', 'Vehicle type field.'],
-  expclass: ['爆炸类别', '爆炸类别（引擎内部值）。', 'Exp class', 'Explosion class (engine value).'],
-  exhaustfx: ['排气特效', '排气特效资源名。', 'Exhaust FX', 'Exhaust effect resource name.'],
-  explosionfx: ['爆炸特效', '爆炸特效资源名。', 'Explosion FX', 'Explosion effect resource name.'],
-  decorcutprops: ['装饰切割道具', '装饰切割道具（引擎内部值）。', 'Decor cut props', 'Decorative cut props (engine value).'],
-  propsplasheffects: ['螺旋桨溅水特效', '螺旋桨溅水特效资源名。', 'Prop splash effects', 'Prop splash effect resource names.'],
-  boileroverpressurestartfx: ['锅炉超压起始特效', '锅炉超压起始特效资源名。', 'Boiler overpressure start FX', 'Boiler overpressure-start effect resource name.'],
-  depthtracewarningdepth: ['深度轨迹警告深度', '深度轨迹警告深度（引擎内部值）。', 'Depth trace warning depth', 'Depth-trace warning depth (engine value).'],
-  depthtracecriticaldepth: ['深度轨迹临界深度', '深度轨迹临界深度（引擎内部值）。', 'Depth trace critical depth', 'Depth-trace critical depth (engine value).'],
-  debrispreset: ['残骸预设', '残骸预设名。', 'Debris preset', 'Name of the debris preset.'],
-  smokescreenrad: ['烟幕半径', '烟幕半径（引擎内部值）。', 'Smoke screen rad', 'Smoke-screen radius (engine value).'],
-  smokescreenfxtype: ['烟幕特效类型', '烟幕特效类型。', 'Smoke screen FX type', 'Smoke-screen effect type.'],
-  smokescreenfx: ['烟幕特效', '烟幕特效资源名。', 'Smoke screen FX', 'Smoke-screen effect resource name.'],
-  smokescreenoffset: ['烟幕偏移', '烟幕偏移（引擎内部值）。', 'Smoke screen offset', 'Smoke-screen offset (engine value).'],
-  onradaras: ['雷达显示身份', '在雷达上显示的身份。', 'On radar as', 'Identity shown on radar.'],
-};
+
 
 function describeNavalFamily(p, lang) {
   const name = p.name || '';
