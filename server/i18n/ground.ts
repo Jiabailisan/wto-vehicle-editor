@@ -296,6 +296,17 @@ export const GROUND_CONTEXT_RULES: readonly ContextParamRule[] = [
     "name": "blk",
     "zh": "武器挂载预设配置文件",
     "effect": "指向该载具的武器挂载预设 BLK 路径。"
+  },
+  {
+    "domains": [
+      "ground"
+    ],
+    "pathIncludes": "ircm",
+    "name": "power",
+    "zh": "红外干扰机发射强度",
+    "effect": "干扰强度参数，单位待确认；调大增强红外干扰机的干扰输出，无客户端作用距离换算证据。",
+    "enZh": "IRCM projector emission strength",
+    "enEffect": "Interference output strength of the infrared countermeasure projector; unit unconfirmed, no client-side range conversion evidence."
   }
 ];
 /** Ground section rules (pure re-export split across ./ground-sections/*). */
