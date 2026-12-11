@@ -1872,15 +1872,15 @@ if (rgIdx >= 0 && process.argv[rgIdx + 1]) {
   const zhCoverage = await covMod.measureCoverage(insp, buildCovEnv('zh'));
   const enCoverage = await covMod.measureCoverage(insp, buildCovEnv('en'));
 
-  check('Fixed-sample coverage is complete and reports the 98% target honestly', () => {
+  check('Fixed-sample coverage is complete and reports the 97% bilingual target honestly', () => {
     const gaps = [];
     for (const [domain, r] of Object.entries(zhCoverage)) {
       const en = enCoverage[domain];
-      const pass = r.rowsPct >= 98.0 && r.exactPct >= 98.0;
+      const pass = r.rowsPct >= 97.0 && r.exactPct >= 97.0 && en.rowsPct >= 97.0 && en.exactPct >= 97.0;
       if (!pass) gaps.push(domain);
       console.log('         ' + domain.padEnd(16) + (pass ? ' PASS ' : ' GAP  ') + ' zh rows ' + String(r.rowsPct).padStart(6) + '% (' + r.rowsParamExact + '/' + r.rowsParam + ')  names ' + String(r.namesPct).padStart(6) + '% (' + r.namesExact + '/' + r.names + ')  params ' + String(r.exactPct).padStart(6) + '% (' + r.exact + '/' + r.params + ')  data ' + String(r.dataContexts).padStart(4) + '  fallback ' + r.fallback + '  unconfirmed ' + r.unconfirmed + '  | en rows ' + String(en.rowsPct).padStart(6) + '%');
     }
-    // The 98% target is reported per domain; gaps are data for the next batch, not a reason to
+    // The user-requested 97% target applies to both languages; gaps are not a reason to
     // widen a rule or shrink the denominator. The assertions below only guard the measurement.
     for (const [domain, r] of Object.entries(zhCoverage)) {
       assert.ok(r.files > 0, domain + ' sampled no files');
@@ -1888,9 +1888,9 @@ if (rgIdx >= 0 && process.argv[rgIdx + 1]) {
       assert.equal(r.params + r.dataContexts, r.contexts, domain + ' params + data must equal contexts');
       assert.ok(r.rowsParam + r.rowsData === r.rows, domain + ' parameter/data rows must add up');
     }
-    console.log('         98% target gaps: ' + (gaps.length ? gaps.join(', ') : 'none'));
+    console.log('         97% bilingual target gaps: ' + (gaps.length ? gaps.join(', ') : 'none'));
   });
-  check('Real-game infantry weapon i18n exact coverage >= 98.0% (tab payload + global template pages)', () => {
+  check('Real-game infantry weapon i18n exact coverage >= 97.0% (tab payload + global template pages)', () => {
     // Coverage = exact / total, where total counts every parameter the panel actually renders and
     // exact counts those whose description is a dedicated entry instead of the generic fallback.
     const describeEnd = appJs.indexOf('function detectVehicleDomain');
@@ -1946,9 +1946,9 @@ if (rgIdx >= 0 && process.argv[rgIdx + 1]) {
     label('infantry bullet (tab)', bullet);
     label('infantry templates page', tpl);
     console.log('         EN tab payload          ' + (((gun.enExact + bullet.enExact) / (gun.total + bullet.total)) * 100).toFixed(2) + '% (' + (gun.enExact + bullet.enExact) + '/' + (gun.total + bullet.total) + ')');
-    assert.ok(pct(gun) >= 98.0, 'infantry gun tab coverage ' + pct(gun).toFixed(2) + '% < 98.0%; gaps: ' + [...gun.gaps].join(', '));
-    assert.ok(pct(bullet) >= 98.0, 'infantry bullet tab coverage ' + pct(bullet).toFixed(2) + '% < 98.0%; gaps: ' + [...bullet.gaps].join(', '));
-    assert.ok(pct(tpl) >= 98.0, 'infantry template page coverage ' + pct(tpl).toFixed(2) + '% < 98.0%; gaps: ' + [...tpl.gaps].join(', '));
+    assert.ok(pct(gun) >= 97.0, 'infantry gun tab coverage ' + pct(gun).toFixed(2) + '% < 97.0%; gaps: ' + [...gun.gaps].join(', '));
+    assert.ok(pct(bullet) >= 97.0, 'infantry bullet tab coverage ' + pct(bullet).toFixed(2) + '% < 97.0%; gaps: ' + [...bullet.gaps].join(', '));
+    assert.ok(pct(tpl) >= 97.0, 'infantry template page coverage ' + pct(tpl).toFixed(2) + '% < 97.0%; gaps: ' + [...tpl.gaps].join(', '));
     assert.equal(gun.enExact, gun.total, 'every gun field on the tab needs an EN description');
     assert.equal(bullet.enExact, bullet.total, 'every bullet field on the tab needs an EN description');
   });
