@@ -6,15 +6,19 @@
  * NOT an evidence audit and never claims "human-confirmed".
  *
  * This ledger is the separate per-field evidence record. Identity = domain + path + name (unique).
- * Each entry cites a real consumer/source with sourceOrigin, file, line, block path and a provenance
- * ref (the vromfs archive for original-game data, the git short-hash for mod code). A reference to the
- * MOD's own display (web/app.js field labels, the server/i18n translation dictionary) proves only the
- * WIRING, not the game's meaning, so such entries stay purposeConfirmed/unitConfirmed = false with an
- * explicit "pending original-game check" note. No entry may have an undefined note, and nothing is
- * confirmed merely for lacking a unit word.
+ * Evidence is split by STRENGTH:
+ *  - 'actual-consumer'   — a real consumer (a .nut script / the game's GUI) reads the field, so the
+ *    function and unit are pinned by code. Only these may be purpose/unit-confirmed.
+ *  - 'config-observation' — the key exists in the original config with a type + stock value. That
+ *    proves STRUCTURE/TYPE only; it cannot alone prove the function or the unit, so these stay
+ *    purposeConfirmed/unitConfirmed = false with a note recording what was observed.
+ *  - 'dict' — the field is referenced only by this mod's own display/translation dictionary (circular);
+ *    it proves wiring only, so it stays unconfirmed with an explicit pending note.
+ * A reference to the MOD's own display proves only the wiring, not the game's meaning. No entry may
+ * have an undefined note, and nothing is confirmed merely for lacking a unit word.
  *
- * Seed batch: high-frequency actually-consumed economy fields (wpcost panel/config + global reward
- * coefficients). Extended only as real consumers are located; do not pad with un-evidenced rows.
+ * Seed batch: high-frequency actually-consumed economy fields. Extended only as real consumers are
+ * located; do not pad with un-evidenced rows, and do not chase a 42/42 "all proven" figure.
  */
 
 export interface EvidenceEntry {
@@ -31,63 +35,68 @@ export interface EvidenceEntry {
   sourceLine: string;
   /** Provenance ref: the vromfs archive for game data, or the git short-hash for mod code. */
   sourceRef: string;
-  /** What kind of evidence. */
-  evidenceType: 'game-config' | 'game-script' | 'client-consumption' | 'dict';
-  /** A consumer or the game's own config pins the field's purpose. */
+  /** Strength of the evidence: consumer-proven, config-observed, or mod-dictionary-only. */
+  evidenceType: 'actual-consumer' | 'config-observation' | 'dict';
+  /** A consumer pins the field's function (only actual-consumer may set this). */
   purposeConfirmed: boolean;
-  /** The measurement unit is stated/confirmed, not merely absent. */
+  /** The measurement unit is consumer-proven, not merely absent (only actual-consumer may set this). */
   unitConfirmed: boolean;
-  /** Evidence basis, unit, consumer, or what remains unconfirmed. Never undefined. */
+  /** Evidence basis, unit, consumer, stock value, or what remains unconfirmed. Never undefined. */
   note: string;
 }
 
-const g = (
+const ref = (f: string) => f.split('/')[0];
+
+const ac = (
   domain: EvidenceEntry['domain'], path: string, name: string,
-  sourceOrigin: EvidenceEntry['sourceOrigin'], sourceFile: string, sourceLine: string, sourceRef: string,
-  evidenceType: EvidenceEntry['evidenceType'], purposeConfirmed: boolean, unitConfirmed: boolean, note: string,
-): EvidenceEntry => ({ domain, path, name, sourceOrigin, sourceFile, sourceLine, sourceRef, evidenceType, purposeConfirmed, unitConfirmed, note });
+  sourceFile: string, sourceLine: string, note: string,
+): EvidenceEntry => ({ domain, path, name, sourceOrigin: 'original-game', sourceFile, sourceLine, sourceRef: ref(sourceFile), evidenceType: 'actual-consumer', purposeConfirmed: true, unitConfirmed: true, note });
+const co = (
+  domain: EvidenceEntry['domain'], path: string, name: string,
+  sourceFile: string, sourceLine: string, note: string,
+): EvidenceEntry => ({ domain, path, name, sourceOrigin: 'original-game', sourceFile, sourceLine, sourceRef: ref(sourceFile), evidenceType: 'config-observation', purposeConfirmed: false, unitConfirmed: false, note });
 
 export const EVIDENCE_LEDGER: readonly EvidenceEntry[] = [
-g('wpcost','loadout:weapon-econ','weaponDamage','original-game','gui.vromfs.bin/globals/econweaponutils.nut','6-45','gui.vromfs.bin','game-script',true,true,'getPresetRewardMul(unitName, weaponDamage, …) 以 weaponDamage 分段插值对基地收益倍率（无量纲）；另见 weaponrytooltippkg.nut:448-463、char.vromfs.bin/config/warpoints.blk:1359-1370。'),
-g('wpcost','loadout:spawn-score','totalBombRocketMass','original-game','gui.vromfs.bin/globals/ranks_common_shared.nut','217-220','gui.vromfs.bin','game-script',true,true,'进出生点消耗武器倍率：massParams.totalBombRocketMass 与 BombRocketWeapon mass 插值；单位 kg（MK-84≈893）。'),
-g('wpcost','loadout:spawn-score','totalGuidedBombMass','original-game','gui.vromfs.bin/globals/ranks_common_shared.nut','240-251','gui.vromfs.bin','game-script',true,true,'制导炸弹同上，GuidedBombWeapon mass 插值；单位 kg（GBU-31≈893）。'),
-g('wpcost','loadout:weapon-agg','mass_per_sec','original-game','gui.vromfs.bin/scripts/unit/initunitweapons.nut','83-96','gui.vromfs.bin','game-script',true,true,'weapon.mass_per_sec <- Σ blk.mass_per_sec×count 聚合；unitinfotype.nut:1232 以 kg/s 显示；单位 kg/s。'),
-g('wpcost','loadout:spawn-score','atgmMaxDistance','original-game','gui.vromfs.bin/globals/ranks_common_shared.nut','263-264','gui.vromfs.bin','game-script',true,true,'AtgmMaxDistanceMul 按射程分档参与出生点消耗倍率；单位 m（AGM-114≈8000）。'),
-g('wpcost','config/wpcost.blk:unit','costGold','original-game','gui.vromfs.bin/globals/econweaponutils.nut','49','gui.vromfs.bin','client-consumption',true,true,'wpcostBlk?[unitName].costGold 判定金鹰载具；initunitweapons.nut:133-134 weaponry.costGold；ranks_common_shared.nut:160。单位 GE。'),
-g('wpcost','config/wpcost.blk:unit','reqExp','original-game','gui.vromfs.bin/scripts/unit/initunitweapons.nut','20','gui.vromfs.bin','client-consumption',true,true,'武器/载具需求字段表含 reqExp；config/wpcost.blk:4 reqExp:i。单位 RP。'),
-g('wpcost','config/wpcost.blk:unit','expMul','original-game','char.vromfs.bin/config/wpcost.blk','34','char.vromfs.bin','game-config',true,true,'expMul:r = 2.44（实数倍率）；gui 内 6 处消费。无量纲倍率。'),
-g('wpcost','config/wpcost.blk:unit','freeRepairs','original-game','gui.vromfs.bin/scripts/airinfo.nut','1207-1250','gui.vromfs.bin','client-consumption',true,true,'unit.freeRepairs 与已用免费维修数计算并显示；计数。'),
-g('wpcost','config/wpcost.blk:unit','value','original-game','char.vromfs.bin/config/wpcost.blk','3','char.vromfs.bin','game-config',true,true,'value:i = 720000（整型购入价）；银狮购买价格。 单位 SL。'),
-g('wpcost','config/wpcost.blk:unit','rank','original-game','char.vromfs.bin/config/wpcost.blk','38','char.vromfs.bin','game-config',true,true,'rank:i = 7（整型）；科技树等级，等级刻度无量纲。 单位 等级(I–X)。'),
-g('wpcost','config/wpcost.blk:unit','economicRankArcade','original-game','char.vromfs.bin/config/wpcost.blk','39','char.vromfs.bin','game-config',true,true,'economicRankArcade:i = 31；街机分房权重，mrank 档。 单位 BR/mrank。'),
-g('wpcost','config/wpcost.blk:unit','economicRankHistorical','original-game','char.vromfs.bin/config/wpcost.blk','40','char.vromfs.bin','game-config',true,true,'economicRankHistorical:i = 31；历史分房权重。 单位 BR/mrank。'),
-g('wpcost','config/wpcost.blk:unit','economicRankSimulation','original-game','char.vromfs.bin/config/wpcost.blk','41','char.vromfs.bin','game-config',true,true,'economicRankSimulation:i = 29；全真分房权重。 单位 BR/mrank。'),
-g('wpcost','config/wpcost.blk:unit','economicRankTankHistorical','original-game','char.vromfs.bin/config/wpcost.blk','42','char.vromfs.bin','game-config',true,true,'economicRankTankHistorical:i = 31；陆战历史对地权重。 单位 BR/mrank。'),
-g('wpcost','config/wpcost.blk:unit','economicRankTankSimulation','original-game','char.vromfs.bin/config/wpcost.blk','43','char.vromfs.bin','game-config',true,true,'economicRankTankSimulation:i = 31；陆战全真对地权重。 单位 BR/mrank。'),
-g('wpcost','config/wpcost.blk:unit','openCostGold','original-game','char.vromfs.bin/config/wpcost.blk','(unit)','char.vromfs.bin','game-config',true,true,'联队车金鹰直购价（unit 条目内）；金鹰价格。 单位 GE。'),
-g('wpcost','config/wpcost.blk:unit','rewardMulArcade','original-game','char.vromfs.bin/config/wpcost.blk','31','char.vromfs.bin','game-config',true,true,'rewardMulArcade:r = 1.02（实数）；街机银狮收益倍率，无量纲。 单位 倍率。'),
-g('wpcost','config/wpcost.blk:unit','rewardMulHistorical','original-game','char.vromfs.bin/config/wpcost.blk','32','char.vromfs.bin','game-config',true,true,'rewardMulHistorical:r = 3.16；历史银狮收益倍率。 单位 倍率。'),
-g('wpcost','config/wpcost.blk:unit','rewardMulSimulation','original-game','char.vromfs.bin/config/wpcost.blk','33','char.vromfs.bin','game-config',true,true,'rewardMulSimulation:r = 6；全真银狮收益倍率。 单位 倍率。'),
-g('wpcost','config/wpcost.blk:unit','repairCostArcade','original-game','char.vromfs.bin/config/wpcost.blk','15','char.vromfs.bin','game-config',true,true,'repairCostArcade:i = 2793（整型）；街机满修费用，与 repairCostPerMin/FullUpgraded 同族银狮结算。 单位 SL。'),
-g('wpcost','config/wpcost.blk:unit','repairCostHistorical','original-game','char.vromfs.bin/config/wpcost.blk','16','char.vromfs.bin','game-config',true,true,'repairCostHistorical:i = 8215；历史满修费用。 单位 SL。'),
-g('wpcost','config/wpcost.blk:unit','repairCostSimulation','original-game','char.vromfs.bin/config/wpcost.blk','17','char.vromfs.bin','game-config',true,true,'repairCostSimulation:i = 8475；全真满修费用。 单位 SL。'),
-g('wpcost','config/wpcost.blk:unit','battleTimeAwardArcade','original-game','char.vromfs.bin/config/wpcost.blk','24','char.vromfs.bin','game-config',true,false,'battleTimeAwardArcade:i = 550（整型）；街机活跃时间奖励。 奖励单位待原游戏核查。'),
-g('wpcost','config/wpcost.blk:unit','battleTimeAwardHistorical','original-game','char.vromfs.bin/config/wpcost.blk','25','char.vromfs.bin','game-config',true,false,'battleTimeAwardHistorical:i = 1400；历史活跃时间奖励。 奖励单位待原游戏核查。'),
-g('wpcost','config/wpcost.blk:unit','battleTimeAwardSimulation','original-game','char.vromfs.bin/config/wpcost.blk','26','char.vromfs.bin','game-config',true,false,'battleTimeAwardSimulation:i = 1300；全真活跃时间奖励。 奖励单位待原游戏核查。'),
-g('global','config/rank.blk:units','exp_bomber','original-game','char.vromfs.bin/config/rank.blk','54','char.vromfs.bin','game-config',true,true,'rank.blk units{} 每类别奖励/权重系数（:r 实数）；通用键，另在 wpcost.blk 作 unitClass 值，此处限定为 rank.blk:units 系数表。'),
-g('global','config/rank.blk:units','exp_fighter','original-game','char.vromfs.bin/config/rank.blk','55','char.vromfs.bin','game-config',true,true,'rank.blk units{} 每类别奖励/权重系数（:r 实数）；通用键，另在 wpcost.blk 作 unitClass 值，此处限定为 rank.blk:units 系数表。'),
-g('global','config/rank.blk:units','exp_assault','original-game','char.vromfs.bin/config/rank.blk','56','char.vromfs.bin','game-config',true,true,'rank.blk units{} 每类别奖励/权重系数（:r 实数）；通用键，另在 wpcost.blk 作 unitClass 值，此处限定为 rank.blk:units 系数表。'),
-g('global','config/rank.blk:units','exp_helicopter','original-game','char.vromfs.bin/config/rank.blk','57','char.vromfs.bin','game-config',true,true,'rank.blk units{} 每类别奖励/权重系数（:r 实数）；通用键，另在 wpcost.blk 作 unitClass 值，此处限定为 rank.blk:units 系数表。'),
-g('global','config/rank.blk:units','exp_tank','original-game','char.vromfs.bin/config/rank.blk','58','char.vromfs.bin','game-config',true,true,'rank.blk units{} 每类别奖励/权重系数（:r 实数）；通用键，另在 wpcost.blk 作 unitClass 值，此处限定为 rank.blk:units 系数表。'),
-g('global','config/rank.blk:units','exp_heavy_tank','original-game','char.vromfs.bin/config/rank.blk','59','char.vromfs.bin','game-config',true,true,'rank.blk units{} 每类别奖励/权重系数（:r 实数）；通用键，另在 wpcost.blk 作 unitClass 值，此处限定为 rank.blk:units 系数表。'),
-g('global','config/rank.blk:units','exp_tank_destroyer','original-game','char.vromfs.bin/config/rank.blk','60','char.vromfs.bin','game-config',true,true,'rank.blk units{} 每类别奖励/权重系数（:r 实数）；通用键，另在 wpcost.blk 作 unitClass 值，此处限定为 rank.blk:units 系数表。'),
-g('global','config/rank.blk:units','exp_destroyer','original-game','char.vromfs.bin/config/rank.blk','66','char.vromfs.bin','game-config',true,true,'rank.blk units{} 每类别奖励/权重系数（:r 实数）；通用键，另在 wpcost.blk 作 unitClass 值，此处限定为 rank.blk:units 系数表。'),
-g('global','config/rank.blk:units','exp_cruiser','original-game','char.vromfs.bin/config/rank.blk','68','char.vromfs.bin','game-config',true,true,'rank.blk units{} 每类别奖励/权重系数（:r 实数）；通用键，另在 wpcost.blk 作 unitClass 值，此处限定为 rank.blk:units 系数表。'),
-g('global','config/rank.blk:units','exp_torpedo_boat','original-game','char.vromfs.bin/config/rank.blk','62','char.vromfs.bin','game-config',true,true,'rank.blk units{} 每类别奖励/权重系数（:r 实数）；通用键，另在 wpcost.blk 作 unitClass 值，此处限定为 rank.blk:units 系数表。'),
-g('global','config/rank.blk:units','exp_gun_boat','original-game','char.vromfs.bin/config/rank.blk','63','char.vromfs.bin','game-config',true,true,'rank.blk units{} 每类别奖励/权重系数（:r 实数）；通用键，另在 wpcost.blk 作 unitClass 值，此处限定为 rank.blk:units 系数表。'),
-g('global','config/rank.blk:units','exp_SPAA','original-game','char.vromfs.bin/config/rank.blk','units{}','char.vromfs.bin','game-config',true,true,'防空车奖励/权重系数；units{} 块内（具体行待核）；通用键，限定为 rank.blk:units 系数表。'),
-g('global','config/bots.blk:rankRange','rankRange','original-game','char.vromfs.bin/config/bots.blk','147','char.vromfs.bin','game-config',true,true,'bots.blk rankRange{} 块（适用权重/等级区间）；块级配置，非单标量。'),
-g('global','config/?','minPlayerMRank','wto-server','server/i18n/global.ts','336','be09227','dict',false,false,'玩家最低分房值 (mrank)。 原 config 位置/消费未定位，仅译文字典自证，待原游戏核查。'),
-g('global','config/?','mRanksCount','wto-server','server/i18n/global.ts','338','be09227','dict',false,false,'分房跨度档位数。 原 config 位置/消费未定位，仅译文字典自证，待原游戏核查。'),
-g('global','config/?','ranks','wto-server','server/i18n/global.ts','335','be09227','dict',false,false,'适用等级列表。 原 config 位置/消费未定位，仅译文字典自证，待原游戏核查。'),
+ac('wpcost','loadout:weapon-econ','weaponDamage','gui.vromfs.bin/globals/econweaponutils.nut','6-45','getPresetRewardMul(unitName, weaponDamage, …) 以 weaponDamage 分段插值对基地收益倍率（无量纲）；另见 weaponrytooltippkg.nut:448-463、char.vromfs.bin/config/warpoints.blk:1359-1370。'),
+ac('wpcost','loadout:spawn-score','totalBombRocketMass','gui.vromfs.bin/globals/ranks_common_shared.nut','217-220','进出生点消耗武器倍率：massParams.totalBombRocketMass 与 BombRocketWeapon mass 插值；单位 kg（MK-84≈893）。'),
+ac('wpcost','loadout:spawn-score','totalGuidedBombMass','gui.vromfs.bin/globals/ranks_common_shared.nut','240-251','制导炸弹同上，GuidedBombWeapon mass 插值；单位 kg（GBU-31≈893）。'),
+ac('wpcost','loadout:weapon-agg','mass_per_sec','gui.vromfs.bin/scripts/unit/initunitweapons.nut','83-96','weapon.mass_per_sec <- Σ blk.mass_per_sec×count 聚合；unitinfotype.nut:1232 以 kg/s 显示；单位 kg/s。'),
+ac('wpcost','loadout:spawn-score','atgmMaxDistance','gui.vromfs.bin/globals/ranks_common_shared.nut','263-264','AtgmMaxDistanceMul 按射程分档参与出生点消耗倍率；单位 m（AGM-114≈8000）。'),
+ac('wpcost','config/wpcost.blk:unit','costGold','gui.vromfs.bin/globals/econweaponutils.nut','49','wpcostBlk?[unitName].costGold 判定金鹰载具；initunitweapons.nut:133-134 weaponry.costGold；ranks_common_shared.nut:160。单位 GE。'),
+ac('wpcost','config/wpcost.blk:unit','reqExp','gui.vromfs.bin/scripts/unit/initunitweapons.nut','20','武器/载具需求字段表含 reqExp；config/wpcost.blk:4 reqExp:i。单位 RP。'),
+ac('wpcost','config/wpcost.blk:unit','expMul','gui.vromfs.bin/scripts/airinfo.nut','1113-1114','airinfo.nut:1113 multText=unit.expMul.tostring()、1114 multiplier=unit.expMul 直接消费；config/wpcost.blk:34 expMul:r=2.44。无量纲倍率。'),
+ac('wpcost','config/wpcost.blk:unit','freeRepairs','gui.vromfs.bin/scripts/airinfo.nut','1207-1250','unit.freeRepairs 与已用免费维修数计算并显示；计数。'),
+co('wpcost','config/wpcost.blk:unit','value','char.vromfs.bin/config/wpcost.blk','3','config-observation：wpcost.blk unit 条目内 value:i = 720000（整型购入价） 观测到（结构/类型）；功能与单位待实际消费者核实。'),
+co('wpcost','config/wpcost.blk:unit','rank','char.vromfs.bin/config/wpcost.blk','38','config-observation：wpcost.blk unit 条目内 rank:i = 7（整型） 观测到（结构/类型）；功能与单位待实际消费者核实。'),
+co('wpcost','config/wpcost.blk:unit','economicRankArcade','char.vromfs.bin/config/wpcost.blk','39','config-observation：wpcost.blk unit 条目内 economicRankArcade:i = 31 观测到（结构/类型）；功能与单位待实际消费者核实。'),
+co('wpcost','config/wpcost.blk:unit','economicRankHistorical','char.vromfs.bin/config/wpcost.blk','40','config-observation：wpcost.blk unit 条目内 economicRankHistorical:i = 31 观测到（结构/类型）；功能与单位待实际消费者核实。'),
+co('wpcost','config/wpcost.blk:unit','economicRankSimulation','char.vromfs.bin/config/wpcost.blk','41','config-observation：wpcost.blk unit 条目内 economicRankSimulation:i = 29 观测到（结构/类型）；功能与单位待实际消费者核实。'),
+co('wpcost','config/wpcost.blk:unit','economicRankTankHistorical','char.vromfs.bin/config/wpcost.blk','42','config-observation：wpcost.blk unit 条目内 economicRankTankHistorical:i = 31 观测到（结构/类型）；功能与单位待实际消费者核实。'),
+co('wpcost','config/wpcost.blk:unit','economicRankTankSimulation','char.vromfs.bin/config/wpcost.blk','43','config-observation：wpcost.blk unit 条目内 economicRankTankSimulation:i = 31 观测到（结构/类型）；功能与单位待实际消费者核实。'),
+co('wpcost','config/wpcost.blk:unit','openCostGold','char.vromfs.bin/config/wpcost.blk','(unit)','config-observation：unit 条目内 openCostGold 观测到（结构/类型）；功能与单位待实际消费者核实。'),
+co('wpcost','config/wpcost.blk:unit','rewardMulArcade','char.vromfs.bin/config/wpcost.blk','31','config-observation：wpcost.blk unit 条目内 rewardMulArcade:r = 1.02（实数） 观测到（结构/类型）；功能与单位待实际消费者核实。'),
+co('wpcost','config/wpcost.blk:unit','rewardMulHistorical','char.vromfs.bin/config/wpcost.blk','32','config-observation：wpcost.blk unit 条目内 rewardMulHistorical:r = 3.16（实数） 观测到（结构/类型）；功能与单位待实际消费者核实。'),
+co('wpcost','config/wpcost.blk:unit','rewardMulSimulation','char.vromfs.bin/config/wpcost.blk','33','config-observation：wpcost.blk unit 条目内 rewardMulSimulation:r = 6（实数） 观测到（结构/类型）；功能与单位待实际消费者核实。'),
+co('wpcost','config/wpcost.blk:unit','repairCostArcade','char.vromfs.bin/config/wpcost.blk','15','config-observation：wpcost.blk unit 条目内 repairCostArcade:i = 2793（整型） 观测到（结构/类型）；功能与单位待实际消费者核实。'),
+co('wpcost','config/wpcost.blk:unit','repairCostHistorical','char.vromfs.bin/config/wpcost.blk','16','config-observation：wpcost.blk unit 条目内 repairCostHistorical:i = 8215（整型） 观测到（结构/类型）；功能与单位待实际消费者核实。'),
+co('wpcost','config/wpcost.blk:unit','repairCostSimulation','char.vromfs.bin/config/wpcost.blk','17','config-observation：wpcost.blk unit 条目内 repairCostSimulation:i = 8475（整型） 观测到（结构/类型）；功能与单位待实际消费者核实。'),
+co('wpcost','config/wpcost.blk:unit','battleTimeAwardArcade','char.vromfs.bin/config/wpcost.blk','24','config-observation：wpcost.blk unit 条目内 battleTimeAwardArcade:i = 550（整型） 观测到（结构/类型）；功能与单位待实际消费者核实。'),
+co('wpcost','config/wpcost.blk:unit','battleTimeAwardHistorical','char.vromfs.bin/config/wpcost.blk','25','config-observation：wpcost.blk unit 条目内 battleTimeAwardHistorical:i = 1400（整型） 观测到（结构/类型）；功能与单位待实际消费者核实。'),
+co('wpcost','config/wpcost.blk:unit','battleTimeAwardSimulation','char.vromfs.bin/config/wpcost.blk','26','config-observation：wpcost.blk unit 条目内 battleTimeAwardSimulation:i = 1300（整型） 观测到（结构/类型）；功能与单位待实际消费者核实。'),
+co('global','config/rank.blk:units','exp_bomber','char.vromfs.bin/config/rank.blk','54','config-observation：rank.blk units{} 每类别奖励/权重系数（:r 实数）观测到（结构/类型）；通用键，另在 wpcost.blk 作 unitClass 值，此处限定为 rank.blk:units 系数表；功能与单位待实际消费者核实。'),
+co('global','config/rank.blk:units','exp_fighter','char.vromfs.bin/config/rank.blk','55','config-observation：rank.blk units{} 每类别奖励/权重系数（:r 实数）观测到（结构/类型）；通用键，另在 wpcost.blk 作 unitClass 值，此处限定为 rank.blk:units 系数表；功能与单位待实际消费者核实。'),
+co('global','config/rank.blk:units','exp_assault','char.vromfs.bin/config/rank.blk','56','config-observation：rank.blk units{} 每类别奖励/权重系数（:r 实数）观测到（结构/类型）；通用键，另在 wpcost.blk 作 unitClass 值，此处限定为 rank.blk:units 系数表；功能与单位待实际消费者核实。'),
+co('global','config/rank.blk:units','exp_helicopter','char.vromfs.bin/config/rank.blk','57','config-observation：rank.blk units{} 每类别奖励/权重系数（:r 实数）观测到（结构/类型）；通用键，另在 wpcost.blk 作 unitClass 值，此处限定为 rank.blk:units 系数表；功能与单位待实际消费者核实。'),
+co('global','config/rank.blk:units','exp_tank','char.vromfs.bin/config/rank.blk','58','config-observation：rank.blk units{} 每类别奖励/权重系数（:r 实数）观测到（结构/类型）；通用键，另在 wpcost.blk 作 unitClass 值，此处限定为 rank.blk:units 系数表；功能与单位待实际消费者核实。'),
+co('global','config/rank.blk:units','exp_heavy_tank','char.vromfs.bin/config/rank.blk','59','config-observation：rank.blk units{} 每类别奖励/权重系数（:r 实数）观测到（结构/类型）；通用键，另在 wpcost.blk 作 unitClass 值，此处限定为 rank.blk:units 系数表；功能与单位待实际消费者核实。'),
+co('global','config/rank.blk:units','exp_tank_destroyer','char.vromfs.bin/config/rank.blk','60','config-observation：rank.blk units{} 每类别奖励/权重系数（:r 实数）观测到（结构/类型）；通用键，另在 wpcost.blk 作 unitClass 值，此处限定为 rank.blk:units 系数表；功能与单位待实际消费者核实。'),
+co('global','config/rank.blk:units','exp_destroyer','char.vromfs.bin/config/rank.blk','66','config-observation：rank.blk units{} 每类别奖励/权重系数（:r 实数）观测到（结构/类型）；通用键，另在 wpcost.blk 作 unitClass 值，此处限定为 rank.blk:units 系数表；功能与单位待实际消费者核实。'),
+co('global','config/rank.blk:units','exp_cruiser','char.vromfs.bin/config/rank.blk','68','config-observation：rank.blk units{} 每类别奖励/权重系数（:r 实数）观测到（结构/类型）；通用键，另在 wpcost.blk 作 unitClass 值，此处限定为 rank.blk:units 系数表；功能与单位待实际消费者核实。'),
+co('global','config/rank.blk:units','exp_torpedo_boat','char.vromfs.bin/config/rank.blk','62','config-observation：rank.blk units{} 每类别奖励/权重系数（:r 实数）观测到（结构/类型）；通用键，另在 wpcost.blk 作 unitClass 值，此处限定为 rank.blk:units 系数表；功能与单位待实际消费者核实。'),
+co('global','config/rank.blk:units','exp_gun_boat','char.vromfs.bin/config/rank.blk','63','config-observation：rank.blk units{} 每类别奖励/权重系数（:r 实数）观测到（结构/类型）；通用键，另在 wpcost.blk 作 unitClass 值，此处限定为 rank.blk:units 系数表；功能与单位待实际消费者核实。'),
+co('global','config/rank.blk:units','exp_SPAA','char.vromfs.bin/config/rank.blk','units{}','config-observation：rank.blk units{} 防空车奖励/权重系数观测到（结构/类型；具体行待核）；通用键，限定为 rank.blk:units 系数表；功能与单位待实际消费者核实。'),
+co('global','config/gameplay.blk','rankRange','aces.vromfs.bin/config/gameplay.blk','68','config-observation：gameplay.blk:68 rankRange:ip2 = 17, 20（区间对）观测到（结构/类型）；另见 bots.blk:147 的 rankRange{} 块；功能与单位待实际消费者核实。'),
+co('global','config/gameplay.blk','minPlayerMRank','aces.vromfs.bin/config/gameplay.blk','5512','config-observation：gameplay.blk:5512 minPlayerMRank:i = 0 观测到（结构/类型）；功能与单位待实际消费者核实。'),
+co('global','config/gameplay.blk','mRanksCount','aces.vromfs.bin/config/gameplay.blk','5514','config-observation：gameplay.blk:5514 mRanksCount:i = 2 观测到（结构/类型）；功能与单位待实际消费者核实。'),
+co('global','config/gameplay.blk','ranks','aces.vromfs.bin/config/gameplay.blk','464-559','config-observation：gameplay.blk ranks:ip2 = 0, 6 等（分档区间对，464-559 多次）观测到（结构/类型）；译文字典作"适用等级列表"语义或有出入；功能与单位待实际消费者核实。'),
 ];

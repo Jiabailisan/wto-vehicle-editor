@@ -1,18 +1,18 @@
 #!/usr/bin/env node
 /**
  * Regression check for the i18n evidence ledger (server/i18n/evidence-ledger.ts).
- * Enforces the lead's rules:
+ * Enforces:
  *  - every entry has a non-empty note, sourceFile, sourceLine and sourceRef (no 'undefined');
  *  - identity domain+path+name is unique;
- *  - an entry whose only evidence is the MOD's own display/dictionary (sourceOrigin
- *    wto-server / editor-self) may NOT be purpose- or unit-confirmed — it proves wiring only;
- *  - sourceOrigin and evidenceType are from the declared sets.
+ *  - evidenceType is one of actual-consumer | config-observation | dict;
+ *  - only 'actual-consumer' entries may be purpose/unit-confirmed — config-observation (key+type
+ *    observed) and dict (mod display only) prove structure/wiring, not function or unit.
  * Exit 0 = all pass.
  */
 const mod = await import(new URL('../server/i18n/index.ts', import.meta.url).href);
 const L = mod.EVIDENCE_LEDGER;
+const TYPES = new Set(['actual-consumer', 'config-observation', 'dict']);
 const ORIGINS = new Set(['original-game', 'wto-server', 'editor-self']);
-const TYPES = new Set(['game-config', 'game-script', 'client-consumption', 'dict']);
 const fails = [];
 const seen = new Set();
 for (const [i, x] of L.entries()) {
@@ -26,13 +26,12 @@ for (const [i, x] of L.entries()) {
   const key = x.domain + '|' + x.path + '|' + x.name;
   if (seen.has(key)) fails.push(at + ': duplicate identity');
   seen.add(key);
-  const circularOnly = x.sourceOrigin !== 'original-game';
-  if (circularOnly && (x.purposeConfirmed || x.unitConfirmed)) fails.push(at + ': MOD display/dict confirmed without original-game evidence');
+  if (x.evidenceType !== 'actual-consumer' && (x.purposeConfirmed || x.unitConfirmed)) fails.push(at + ': non-consumer entry confirmed (' + x.evidenceType + ')');
 }
 console.log('ledger entries: ' + L.length + '; failures: ' + fails.length);
 for (const f of fails) console.log('  FAIL ' + f);
-const byOrigin = {};
-for (const x of L) byOrigin[x.sourceOrigin] = (byOrigin[x.sourceOrigin] || 0) + 1;
-console.log('byOrigin: ' + JSON.stringify(byOrigin));
+const byType = {};
+for (const x of L) byType[x.evidenceType] = (byType[x.evidenceType] || 0) + 1;
+console.log('byType: ' + JSON.stringify(byType));
 console.log('purposeConfirmed: ' + L.filter(x => x.purposeConfirmed).length + '; unitConfirmed: ' + L.filter(x => x.unitConfirmed).length);
 process.exit(fails.length === 0 ? 0 : 1);
