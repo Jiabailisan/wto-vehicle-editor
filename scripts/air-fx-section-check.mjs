@@ -1,131 +1,125 @@
 // Regression + full-census diff check for the root-level afterburnerExhaustFxType -> a_visual fix.
-// Usage: node scripts/air-fx-section-check.mjs <aces.vromfs.bin unpacked dir> <char wpcost.blk path>
-// Verifies: 565 fixed-wing root FX occurrences moved a_engine -> a_visual and NOTHING ELSE changed,
-// jetEnginePowerFullScale untouched (still engine), DM/depth paths untouched.
+// Usage: node --experimental-strip-types scripts/air-fx-section-check.mjs <gameFolder>
+// Production pieces: openPackFromDisk-mirrored pack IO (production lib readArchive/parseSharedNameMap/decodeBlk/parseBlkText/getFile/NAME_MAP_PATH), production flattenBlkBlock, production BlkInspector.findVehicleAcesBlks, real classifyParamSection extracted from web/app.js via vm.
+import { VehicleBlkInspector, flattenBlkBlock } from '../server/blk-inspector.ts';
 import { AIRCRAFT_SECTION_RULES, HELI_SECTION_RULES } from '../server/i18n/index.ts';
-import fs from 'node:fs';
+import { readArchive, getFile, NAME_MAP_PATH } from '../server/lib/vromfs/index.ts';
+import { parseBlkText, isBinaryBlk, decodeBlk, parseSharedNameMap } from '../server/lib/blk/index.ts';
+import * as fs from 'node:fs';
+import { join } from 'node:path';
+import vm from 'node:vm';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const ACES = process.argv[2];
-const WPCOST = process.argv[3];
-if (!ACES || !WPCOST) { console.error('usage: node scripts/air-fx-section-check.mjs <aces_unpacked_dir> <wpcost.blk>'); process.exit(2); }
+const gameFolder = process.argv[2];
+if (!gameFolder) { console.error('usage: node --experimental-strip-types scripts/air-fx-section-check.mjs <gameFolder>'); process.exit(2); }
 const TARGET = 'afterburnerExhaustFxType';
 const CONTROL = 'jetEnginePowerFullScale';
+const here = path.dirname(fileURLToPath(import.meta.url));
 
-const wpText = fs.readFileSync(WPCOST, 'utf8');
+// --- real classifyParamSection from web/app.js (after) and pre-fix semantics (override block removed from the same source) ---
+const appSource = fs.readFileSync(join(here, '..', 'web', 'app.js'), 'utf8');
+function extractFn(source) {
+  const marker = 'function classifyParamSection(p, rules) {';
+  const start = source.indexOf(marker);
+  if (start < 0) throw new Error('classifyParamSection not found in web/app.js');
+  let i = source.indexOf('{', start), depth = 0, end = -1;
+  for (; i < source.length; i++) {
+    if (source[i] === '{') depth++;
+    else if (source[i] === '}') { depth--; if (depth === 0) { end = i; break; } }
+  }
+  return source.slice(start, end + 1);
+}
+const afterSrc = extractFn(appSource);
+const beforeSrc = afterSrc.replace(/\n  \/\/ Aircraft root-level visual FX exact-name override[\s\S]*?\n  }\n/, '\n');
+if (beforeSrc === afterSrc) throw new Error('override block not found; before/after identical');
+const sandbox = {};
+vm.createContext(sandbox);
+vm.runInContext(afterSrc + ';this.classifyAfter = classifyParamSection;', sandbox);
+vm.runInContext(beforeSrc + ';this.classifyBefore = classifyParamSection;', sandbox);
+const classifyAfter = sandbox.classifyAfter;
+const classifyBefore = sandbox.classifyBefore;
+
+// --- production pack IO (mirrors blk-inspector.ts openPackFromDisk using the same lib functions) ---
+function openPack(packName) {
+  const stockPath = join(gameFolder, 'wtoffline', 'stock', packName);
+  const activePath = join(gameFolder, packName);
+  const chosenPath = fs.existsSync(stockPath) ? stockPath : fs.existsSync(activePath) ? activePath : undefined;
+  if (!chosenPath) throw new Error('pack not found: ' + packName);
+  const archive = readArchive(fs.readFileSync(chosenPath));
+  const dicts = [...archive.files.keys()].filter((p) => p.endsWith('.dict'));
+  const dictionary = dicts.length === 1 ? archive.files.get(dicts[0]) : undefined;
+  const sharedNames = archive.files.has(NAME_MAP_PATH)
+    ? parseSharedNameMap(getFile(archive, NAME_MAP_PATH), dictionary).names
+    : [];
+  const lowerToActual = new Map();
+  for (const key of archive.files.keys()) lowerToActual.set(key.toLowerCase(), key);
+  return { archive, shared: { names: sharedNames, dictionary }, lowerToActual };
+}
+const aces = openPack('aces.vromfs.bin');
+const charPack = openPack('char.vromfs.bin');
+function readBlk(pack, blkPath) {
+  const normalized = blkPath.trim().replaceAll('\\\\', '/').replace(/^\/+/, '').toLowerCase();
+  const actual = pack.lowerToActual.get(normalized);
+  if (!actual) return undefined;
+  const raw = getFile(pack.archive, actual);
+  return isBinaryBlk(raw) ? decodeBlk(raw, pack.shared) : parseBlkText(Buffer.from(raw).toString('utf8'));
+}
+
+// --- production wpcost root.blocks unitClass exact match (same read path as inspector) ---
+const wpRoot = readBlk(charPack, 'config/wpcost.blk');
+if (!wpRoot) throw new Error('config/wpcost.blk not found');
 const wanted = new Set(['exp_fighter','exp_bomber','exp_assault','exp_helicopter']);
-const units = {};
-let depth=0, curId=null;
-for (const line of wpText.split('\n')) {
-  const t=line.trim();
-  if (depth===0&&t.endsWith('{')) curId=t.slice(0,-1).trim();
-  if (depth===1&&curId&&t.startsWith('unitClass:')) {
-    const m=t.match(/unitClass:t\s*=\s*"([^"]+)"/);
-    if (m&&wanted.has(m[1])) units[curId.toLowerCase()]={id:curId,unitClass:m[1]};
-  }
-  if (t.endsWith('{')) depth++;
-  if (t==='}') { depth--; if (depth===0) curId=null; }
+const units = [];
+for (const b of wpRoot.blocks) {
+  const uc = b.params.find((p) => p.name === 'unitClass' && p.value.type === 'string');
+  if (uc && wanted.has(uc.value.value)) units.push({ id: b.name, cls: uc.value.value });
 }
-function parseBlk(text){const root={name:'',params:[],blocks:[]};const st=[root];for(const raw of text.split('\n')){const l=raw.trim();if(!l||l.startsWith('//'))continue;if(l==='}'){if(st.length>1)st.pop();continue;}if(l.endsWith('{')){const b={name:l.slice(0,-1).trim(),params:[],blocks:[]};st[st.length-1].blocks.push(b);st.push(b);continue;}const m=l.match(/^([\w.+-]+)\s*(?::\s*(\w+))?\s*=\s*(.+)$/);if(m){const v=m[3].trim();st[st.length-1].params.push({name:m[1],type:v.startsWith('"')?'string':'other',value:v.startsWith('"')?v.slice(1,-1):v});}}return root;}
-function flatten(root){const ps=[];const w=(b,cp)=>{if(b.params.length>0){const by=new Map();for(const p of b.params){const e=by.get(p.name);if(e)e.push(p);else by.set(p.name,[p]);}for(const[n,arr]of by)ps.push({pathStr:cp.join('/'),name:n});}const tc=new Map();for(const c of b.blocks)tc.set(c.name,(tc.get(c.name)??0)+1);const seen=new Map();for(const c of b.blocks){const i=seen.get(c.name)??0;seen.set(c.name,i+1);const s=(tc.get(c.name)??1)>1?c.name+'['+i+']':c.name;w(c,[...cp,s]);}};w(root,[]);return ps;}
-// frozen production classifyParamSection copy (with the root FX exactNames override)
-function classify(p, rules) {
-  const pathLower=(p.pathStr||'').toLowerCase();
-  const nameLower=(p.name||'').toLowerCase();
-  const topBlock=pathLower?pathLower.split('/')[0].replace(/\[\d+\]$/,''):'';
-  const byId=(id)=>rules.find((r)=>r.id===id);
-  const visualRule = byId('a_visual');
-  if (visualRule && Array.isArray(visualRule.exactNames) && visualRule.exactNames.length > 0 && !pathLower) {
-    if (visualRule.exactNames.some((en) => en.toLowerCase() === nameLower)) return visualRule;
-  }
-  if (topBlock) {
-    if (topBlock==='commonweapons' && byId('g_turret')) {
-      const isTurretPath=pathLower.includes('/turret')||pathLower.includes('/limits')||pathLower.includes('/gunstabilizer')||pathLower.includes('/stabilizer');
-      const isTurretParam=nameLower==='speedyaw'||nameLower==='speedpitch'||nameLower==='defaultyaw'||nameLower==='defaultpitch'||nameLower==='turretspeed'||nameLower.includes('speedlimit');
-      if (isTurretPath||isTurretParam) return byId('g_turret');
-      return byId('g_weapons')||rules[rules.length-1];
-    }
-    if (pathLower.includes('/temperature')) { const t=byId('a_temp')||byId('h_temp'); if (t) return t; }
-    if (pathLower.includes('wingplane/strength')||(topBlock==='mass'&&(nameLower.includes('destructionindspeed')||nameLower.includes('flapslim')))) { const e=byId('a_envelope')||byId('h_controls'); if (e) return e; }
-    for (const r of rules) if (r.topBlocks && r.topBlocks.some(x=>x.toLowerCase()===topBlock)) return r;
-  }
-  for (const r of rules) { if (!r.pathKeywords||!r.pathKeywords.length) continue; for (const pk of r.pathKeywords) if (pathLower.includes(pk.toLowerCase())) return r; }
-  for (const r of rules) { if (!r.nameKeywords||!r.nameKeywords.length) continue; for (const nk of r.nameKeywords) if (nameLower.includes(nk.toLowerCase())) return r; }
-  return rules[rules.length-1];
-}
-// unit tests on synthetic params
-function test(expect, p, rules){ const got=classify(p,rules); const gid=got?got.id:'none'; if(gid!==expect){ console.error('FAIL unit test: expected',expect,'got',gid,'for',JSON.stringify(p)); process.exit(1);} }
-test('a_visual', {pathStr:'', name:TARGET}, AIRCRAFT_SECTION_RULES);
-test('a_engine', {pathStr:'', name:'jetEnginePowerFullScale'}, AIRCRAFT_SECTION_RULES);
-test('a_temp', {pathStr:'engine0/temperature', name:'foo'}, AIRCRAFT_SECTION_RULES);
-test('a_armor', {pathStr:'damageeffects', name:'afterburnerExhaustFxType'}, AIRCRAFT_SECTION_RULES); // nested DM path must NOT move (topBlock damageeffects wins before Stage3)
-const deep = {pathStr:'engine0/something', name:TARGET};
-const deepGot = classify(deep, AIRCRAFT_SECTION_RULES);
-// deep same-name inside engine block should stay engine (topBlock engine0 not listed; pathKeywords 'engine0' -> a_engine)
-if (deepGot.id!=='a_engine') { console.error('FAIL: deep FX path moved unexpectedly to', deepGot.id); process.exit(1); }
-// heli: a_visual absent -> heli unchanged even if same name
-const h = classify({pathStr:'', name:TARGET}, HELI_SECTION_RULES);
-// heli last rule h_other (name keyword 'afterburner'? HELI has h_engine nameKeywords incl 'thrust/power...' not afterburner) - just record, no assert besides stability:
-console.log('unit tests PASS; heli root FX classifies to', h.id);
+console.log('production wpcost air units (root.blocks exact unitClass):', units.length);
 
-// full census diff vs before snapshot logic: recompute sections for both target and all-params fingerprint per unit
-const lowerToActual=new Map();
-(function w(dir){for(const e of fs.readdirSync(dir,{withFileTypes:true})){const fp=path.join(dir,e.name);if(e.isDirectory())w(fp);else lowerToActual.set(fp.slice(ACES.length+1).split(path.sep).join('/').toLowerCase(),fp);}})(ACES);
-function readBlk(rel){const a=lowerToActual.get(rel.toLowerCase());return a?parseBlk(fs.readFileSync(a,'utf8')):null;}
-const allPaths=[...lowerToActual.keys()];
-const cache=new Map();
-function findBlks(vid){const id=vid.toLowerCase();if(cache.has(id))return cache.get(id);const unit=[];const seen=new Set();const add=c=>{const a=lowerToActual.get(c.toLowerCase());if(a&&!seen.has(a.toLowerCase())){seen.add(a.toLowerCase());unit.push(a.slice(ACES.length+1).split(path.sep).join('/'));}};
-add('gamedata/flightmodels/'+id+'.blk');add('gamedata/flightmodels/fm/'+id+'.blk');add('gamedata/units/tankmodels/'+id+'.blk');
-if(lowerToActual.get('gamedata/flightmodels/'+id+'.blk')){try{const r=readBlk('gamedata/flightmodels/'+id+'.blk');const f=r&&r.params.find(p=>p.name.toLowerCase()==='fmfile'&&p.type==='string');if(f&&f.value){const ref=String(f.value).replace(/^\//g,'');add(ref.startsWith('gamedata/')?ref:'gamedata/flightmodels/'+ref);}}catch{}}
-const sfx='/'+id+'.blk';for(const p of allPaths)if(p.endsWith(sfx)&&(p.startsWith('gamedata/units/')||p.startsWith('gamedata/flightmodels/')))add(p);
-cache.set(id,unit);return unit;}
-const fmRegex=/^gamedata\/flightmodels\/(?!fm\/|dm\/|weaponpresets\/|performance\/|exhausteffects\/|fueldumping\/)/i;
-let moved=0, movedUnits=new Set(), unexpected=[], heliTarget=0, controlChanges=0;
-const sectionCountsBefore={}; // recomputed with pre-fix semantics for all params
-function classifyBefore(p, rules){ // same as after but without exactNames block
-  const pathLower=(p.pathStr||'').toLowerCase();
-  const nameLower=(p.name||'').toLowerCase();
-  const topBlock=pathLower?pathLower.split('/')[0].replace(/\[\d+\]$/,''):'';
-  const byId=(id)=>rules.find((r)=>r.id===id);
-  if (topBlock) {
-    if (topBlock==='commonweapons' && byId('g_turret')) {
-      const isTurretPath=pathLower.includes('/turret')||pathLower.includes('/limits')||pathLower.includes('/gunstabilizer')||pathLower.includes('/stabilizer');
-      const isTurretParam=nameLower==='speedyaw'||nameLower==='speedpitch'||nameLower==='defaultyaw'||nameLower==='defaultpitch'||nameLower==='turretspeed'||nameLower.includes('speedlimit');
-      if (isTurretPath||isTurretParam) return byId('g_turret');
-      return byId('g_weapons')||rules[rules.length-1];
-    }
-    if (pathLower.includes('/temperature')) { const t=byId('a_temp')||byId('h_temp'); if (t) return t; }
-    if (pathLower.includes('wingplane/strength')||(topBlock==='mass'&&(nameLower.includes('destructionindspeed')||nameLower.includes('flapslim')))) { const e=byId('a_envelope')||byId('h_controls'); if (e) return e; }
-    for (const r of rules) if (r.topBlocks && r.topBlocks.some(x=>x.toLowerCase()===topBlock)) return r;
-  }
-  for (const r of rules) { if (!r.pathKeywords||!r.pathKeywords.length) continue; for (const pk of r.pathKeywords) if (pathLower.includes(pk.toLowerCase())) return r; }
-  for (const r of rules) { if (!r.nameKeywords||!r.nameKeywords.length) continue; for (const nk of r.nameKeywords) if (nameLower.includes(nk.toLowerCase())) return r; }
-  return rules[rules.length-1];
-}
-for (const key of Object.keys(units)) {
-  const u=units[key];
-  const isHeli=u.unitClass==='exp_helicopter';
-  const rules=isHeli?HELI_SECTION_RULES:AIRCRAFT_SECTION_RULES;
-  const blks=findBlks(key).filter(p=>fmRegex.test(p));
+// --- production inspector for unit BLK discovery ---
+const inspector = new VehicleBlkInspector(gameFolder);
+
+// --- synthetic unit tests against the REAL extracted function ---
+function test(expect, p, rules, fn) { const got = fn(p, rules); const gid = got ? got.id : 'none'; if (gid !== expect) { console.error('FAIL unit test: expected', expect, 'got', gid, 'for', JSON.stringify(p)); process.exit(1); } }
+test('a_engine', {pathStr:'', name:TARGET}, AIRCRAFT_SECTION_RULES, classifyBefore);
+test('a_visual', {pathStr:'', name:TARGET}, AIRCRAFT_SECTION_RULES, classifyAfter);
+test('a_engine', {pathStr:'', name:CONTROL}, AIRCRAFT_SECTION_RULES, classifyAfter);
+test('a_temp', {pathStr:'engine0/temperature', name:'foo'}, AIRCRAFT_SECTION_RULES, classifyAfter);
+test('a_armor', {pathStr:'damageeffects', name:TARGET}, AIRCRAFT_SECTION_RULES, classifyAfter);
+{ const d = classifyAfter({pathStr:'engine0/something', name:TARGET}, AIRCRAFT_SECTION_RULES); if (d.id !== 'a_engine') { console.error('FAIL: deep path moved to', d.id); process.exit(1); } }
+{ const h = classifyAfter({pathStr:'', name:TARGET}, HELI_SECTION_RULES); console.log('unit tests PASS; heli root FX classifies to', h.id); }
+
+// --- full census diff: production findVehicleAcesBlks + production flattenBlkBlock + real classify (before vs after) ---
+let moved=0; const movedUnits=new Set(); const unexpected=[]; let heliTarget=0; let controlChanges=0; let paramsTotal=0;
+const fmPrefix = 'gamedata/flightmodels/';
+for (const u of units) {
+  const isHeli = u.cls === 'exp_helicopter';
+  const rules = isHeli ? HELI_SECTION_RULES : AIRCRAFT_SECTION_RULES;
+  const blks = inspector.findVehicleAcesBlks(u.id).filter((p) => p.toLowerCase().startsWith(fmPrefix));
   for (const fp of blks) {
-    const rootB=readBlk(fp); if(!rootB) continue;
-    for (const p of flatten(rootB)) {
-      const b=classifyBefore(p,rules), a=classify(p,rules);
-      const bid=b?b.id:'none', aid=a?a.id:'none';
-      if (bid!==aid) {
-        const rec={unit:u.id, path:p.pathStr+'/'+p.name, before:bid, after:aid};
-        if (p.name===TARGET && !isHeli && !p.pathStr.includes('/')) { moved++; movedUnits.add(u.id); }
-        else { unexpected.push(rec); }
-        if (p.name===TARGET && isHeli) heliTarget++;
-        if (p.name===CONTROL) controlChanges++;
+    const root = readBlk(aces, fp);
+    if (!root) continue;
+    const flat = flattenBlkBlock(root);
+    paramsTotal += flat.params.length;
+    for (const p of flat.params) {
+      const bid = classifyBefore(p, rules).id;
+      const aid = classifyAfter(p, rules).id;
+      if (bid !== aid) {
+        if (p.name === TARGET && !isHeli && !p.pathStr) { moved++; movedUnits.add(u.id); }
+        else { unexpected.push({unit:u.id, path:p.pathStr+'/'+p.name, before:bid, after:aid}); }
+        if (p.name === TARGET && isHeli) heliTarget++;
+        if (p.name === CONTROL) controlChanges++;
       }
     }
   }
 }
 console.log('moved (root afterburnerExhaustFxType, fixed-wing):', moved, 'in', movedUnits.size, 'units');
 console.log('unexpected section changes:', unexpected.length);
-if (unexpected.length) { console.log(JSON.stringify(unexpected.slice(0,10),null,1)); }
-console.log('heli target-name occurrences (must be 0, report-only):', heliTarget);
+if (unexpected.length) console.log(JSON.stringify(unexpected.slice(0,10),null,1));
+console.log('heli target-name changes (report-only):', heliTarget);
 console.log('jetEnginePowerFullScale changes (must be 0):', controlChanges);
+console.log('production-flattened params classified:', paramsTotal);
+if (moved !== 565) console.error('WARNING: moved count', moved, 'differs from prior 565 (findBlks port vs production inspector discrepancy)');
 if (unexpected.length || controlChanges) process.exit(1);
 console.log('OK: diff is exactly the root FX field move, 0 unexpected');

@@ -44,6 +44,12 @@ export interface SectionRule {
   readonly topBlocks?: readonly string[];
   readonly pathKeywords?: readonly string[];
   readonly nameKeywords?: readonly string[];
+  /**
+   * Exact parameter names matched only at the BLK root level (empty path), used
+   * exclusively by the fixed-wing a_visual root exact-visual override in
+   * classifyParamSection (web/app.js). Do not use for any other matching behavior.
+   */
+  readonly exactNames?: readonly string[];
 }
 
 export interface CommonGroupRule {
