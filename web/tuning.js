@@ -81,9 +81,9 @@ const TUNE_TEXT = {
     airGStat: '结构过载极限', airVneStat: '解体表速', airMneStat: '解体马赫',
     airEnvHint: 'CritOverload 原版以牛顿为单位，本卡片按当前空机质量自动换算为直观的 G 值；调大 VNE / MNE / 过载可防止高速俯冲或剧烈机动断翼。调整襟翼 P0 速度时，所有襟翼档位（P0/P1/P2）限速按同比例放大。',
     airThmTitle: '航空温控 · 发动机过热与冷却',
-    airTempScale: '耐热温度倍率', airWorkTime: '高温可持续时间', airRecTime: '冷却恢复时间',
+    airTempScale: '耐热温度倍率', airWorkTime: '高温可持续时间（最短档）', airRecTime: '冷却恢复时间（最长档）',
     airWaterBoil: '发动机/冷却液沸点', airOilBoil: '机油沸点', airLoadTiers: '高温档位',
-    airThmHint: '耐热温度倍率会同步放大发动机/机油沸点及所有 Load* 高温档位阈值；将高温持续时间设为 99999 秒、冷却恢复设为 1 秒即可实现长时间全加力/WEP 不过热。',
+    airThmHint: '耐热温度倍率会同步放大发动机/机油沸点及所有 Load* 高温档位阈值；高温持续时间与冷却恢复时间以最短/最长档显示，修改后各档按同一比例缩放，保留原有档位差异；将高温持续时间设为 99999 秒、冷却恢复设为 1 秒即可实现长时间全加力/WEP 不过热。',
     // Naval
     navPropTitle: '舰艇机动 · 航速、动力与船舵',
     navFwdSpd: '最大前进航速', navRevSpd: '最大倒船航速', navHp: '主机马力', navRudArea: '船舵面积', navRudDefl: '最大舵角',
@@ -190,9 +190,9 @@ const TUNE_TEXT = {
     airGStat: 'G-load limits', airVneStat: 'VNE', airMneStat: 'MNE',
     airEnvHint: 'CritOverload is stored in Newtons and automatically converted to G-load using EmptyMass. Raising flaps P0 speed scales P0/P1/P2 limits proportionally.',
     airThmTitle: 'Air Thermal · Overheat & Cooling',
-    airTempScale: 'Temp threshold scale', airWorkTime: 'Overheat work time', airRecTime: 'Cooldown time',
+    airTempScale: 'Temp threshold scale', airWorkTime: 'Overheat work time (shortest tier)', airRecTime: 'Cooldown time (longest tier)',
     airWaterBoil: 'Water/Engine boil', airOilBoil: 'Oil boil', airLoadTiers: 'Load tiers',
-    airThmHint: 'Temp scale multiplies boiling points and all Load* thresholds across engine types. Setting work time to 99999 s and cooldown to 1 s enables sustained WEP/afterburner.',
+    airThmHint: 'Temp scale multiplies boiling points and all Load* thresholds across engine types. Work and cooldown times show the shortest/longest tier; an edit scales every tier by the same ratio, keeping their differences. Setting work time to 99999 s and cooldown to 1 s enables sustained WEP/afterburner.',
     // Naval
     navPropTitle: 'Naval Propulsion · Speed & Rudder',
     navFwdSpd: 'Max forward speed', navRevSpd: 'Max reverse speed', navHp: 'Engine horsepower', navRudArea: 'Rudder area', navRudDefl: 'Rudder deflection',
@@ -372,6 +372,13 @@ function vehicleMassKg(ctx) {
   const empty = tNum(tCur(ctx, MS, 'Empty'));
   const fuel = tNum(tCur(ctx, MS, 'Fuel'));
   return empty > 0 ? empty + (fuel > 0 ? fuel : 0) : NaN;
+}
+function ammoWeaponTitle(weapon, guns) {
+  const trigs = [...new Set(guns.map((g) => String(g.trigger || '')).filter(Boolean))];
+  if (trigs.length < 2) return weaponLabel(weapon);
+  const names = trigs.map((t) => (lang === 'zh' && tOwn(TRIGGER_ZH, t.toLowerCase())) || t);
+  const blk = weapon.blk ? weapon.blk.split('/').pop().replace(/\.blk$/i, '') : '';
+  return [names.length > 3 ? names[0] + '… (' + names.length + ')' : names.join(', '), blk].filter(Boolean).join(' · ');
 }
 function weaponLabel(w) {
   const trig = String(w.trigger || '');
@@ -721,10 +728,12 @@ function ammoCards(ctx, weaponCtxByBlk, wpctx) {
     stats.push([tt('capStat'), String(capNow), members.length > 1 ? members.length + ' × ' + capNow : '']);
     if (weapon) stats.push([tt('bulletsStat'), fmt(bulletsNow, 0), guns.length > 1 ? guns.length + ' × ' + fmt(perGunNow, 0) : '']);
 
-    const trigTitle = triggers.length > 2 ? (triggers[0] + '… (' + triggers.length + ')') : triggers.join(', ');
+    const allTriggers = [...new Set(members.flatMap((m) => m.triggers || []))];
+    const trigTitle = allTriggers.length > 2 ? (allTriggers[0] + '… (' + allTriggers.length + ')') : allTriggers.join(', ');
     cards.push({
       id: 'ammo:' + S,
-      title: tt('ammoTitle') + (weapon ? weaponLabel(weapon) + (allGuns.length > 1 ? tt('twinTag', { n: allGuns.length }) : '') : trigTitle || S.split('/').pop()),
+      // Merged stowages can feed guns on several triggers (e.g. two VLS cells on gunner3 and gunner4): name them all.
+      title: tt('ammoTitle') + (weapon ? ammoWeaponTitle(weapon, allGuns) + (allGuns.length > 1 ? tt('twinTag', { n: allGuns.length }) : '') : trigTitle || S.split('/').pop()),
       sub: members.length > 1 ? members.map((m) => m.S.split('/').pop()).join(' + ') : S,
       stats,
       fields,
@@ -1461,12 +1470,23 @@ function airThermalCard(fmCtx) {
       }
       if (workParams.length && edited('work') && tNum(st.work) > 0) {
         const wv = roundTo(tNum(st.work), 1);
-        for (const p of workParams) changes.push({ ctx: fmCtx, pathStr: p.pathStr, name: p.name, type: p.type, value: wv, silent: true });
+        // The field is the shortest tier; every tier scales by the same ratio from stock so Load0/Load1 keep their spread.
+        const wf = stockMinWork > 0 ? wv / stockMinWork : NaN;
+        for (const p of workParams) {
+          const base = tNum(p.value);
+          const v = Number.isFinite(wf) && base > 0 ? roundTo(base * wf, 1) : wv;
+          changes.push({ ctx: fmCtx, pathStr: p.pathStr, name: p.name, type: p.type, value: v, silent: true });
+        }
         lines.push(tt('airWorkTime') + ': ' + fmt(minWork, 0) + ' → ' + fmt(wv, 0) + ' s (' + workParams.length + (lang === 'zh' ? ' 档)' : ' tiers)'));
       }
       if (recParams.length && edited('rec') && tNum(st.rec) > 0) {
         const rv = roundTo(tNum(st.rec), 1);
-        for (const p of recParams) changes.push({ ctx: fmCtx, pathStr: p.pathStr, name: p.name, type: p.type, value: rv, silent: true });
+        const rf = stockMaxRec > 0 ? rv / stockMaxRec : NaN;
+        for (const p of recParams) {
+          const base = tNum(p.value);
+          const v = Number.isFinite(rf) && base > 0 ? roundTo(base * rf, 1) : rv;
+          changes.push({ ctx: fmCtx, pathStr: p.pathStr, name: p.name, type: p.type, value: v, silent: true });
+        }
         lines.push(tt('airRecTime') + ': ' + fmt(maxRec, 0) + ' → ' + fmt(rv, 0) + ' s (' + recParams.length + (lang === 'zh' ? ' 档)' : ' tiers)'));
       }
       return { changes, lines };
@@ -1967,8 +1987,11 @@ function shellCards(weaponCtxByBlk) {
     }
   }
   const list = [...gunBlks].sort((a, b) => {
-    const score = (x) => (/cannon|user_cannon|gun|mg/.test(x) ? 0 : 1);
-    return score(a) - score(b) || a.localeCompare(b, undefined, { numeric: true });
+    // Main gun first: cannons before other guns, machine guns last, then the larger calibre.
+    const file = (x) => x.split('/').pop();
+    const score = (x) => (/cannon/.test(file(x)) ? 0 : /machinegun|_mg_|^mg|_mg\./.test(file(x)) ? 2 : 1);
+    const calibre = (x) => { const m = /(\d+)(?:_(\d+))?mm/.exec(file(x)); return m ? Number(m[1] + (m[2] ? '.' + m[2] : '')) : 0; };
+    return score(a) - score(b) || calibre(b) - calibre(a) || a.localeCompare(b, undefined, { numeric: true });
   });
   if (list.length === 0) return [];
   if (!shellSelectedGun || !list.includes(shellSelectedGun)) shellSelectedGun = list[0];
