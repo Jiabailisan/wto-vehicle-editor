@@ -17,7 +17,7 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
-import { flattenBlkBlock, VehicleBlkInspector } from './blk-inspector.ts';
+import { flattenBlkBlock, VehicleBlkInspector, type InspectedBlkParam } from './blk-inspector.ts';
 import { encodeBlk, parseBlkText, setParam, type BlkBlock, type BlkValue } from './lib/blk/index.ts';
 import { getFile, readArchive } from './lib/vromfs/index.ts';
 import {
@@ -2313,7 +2313,7 @@ export function syncClientBlkPatches(
 
     // Every weapon slot is restated: an `:object` component of a `_use` child replaces the inherited
     // one as a whole, so listing only `primary` would blank secondary/melee/grenade.
-    const slotParams: Array<{ name: string; value: { type: string; value: string } }> = [];
+    const slotParams: Array<{ name: string; value: { type: 'string'; value: string } }> = [];
     for (const [slot, stockValue] of Object.entries(resolved.weaponSlots)) {
       slotParams.push({
         name: slot,
