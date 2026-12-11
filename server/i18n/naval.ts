@@ -166,8 +166,38 @@ export const NAVAL_PARAM_META: Readonly<Record<string, ParamMeta>> = {
   TrackSoundName: { zh: "航行/模板继承音效配置 (TrackSoundName)", effect: "舰艇从通用载具模板继承的移动音效配置，一般保持默认。" },
   TrackSoundNameCockpit: { zh: "航行/模板继承音效配置 (TrackSoundNameCockpit)", effect: "舰艇从通用载具模板继承的移动音效配置，一般保持默认。" },
   TrackSoundNameAi: { zh: "航行/模板继承音效配置 (TrackSoundNameAi)", effect: "舰艇从通用载具模板继承的移动音效配置，一般保持默认。" },
-  turret_turn: { zh: "舰炮炮塔旋转音效事件名", effect: "指定舰炮炮塔回旋时播放的 FMOD 音效事件名。" },
-  radarAntenaSpeed: { zh: "雷达天线旋转角速度 (°/s)", effect: "控制雷达天线视觉旋转扫描速度。" },
+ turret_turn: { zh: "舰炮炮塔旋转音效事件名", effect: "指定舰炮炮塔回旋时播放的 FMOD 音效事件名。" },
+ radarAntenaSpeed: { zh: "雷达天线旋转角速度 (°/s)", effect: "控制雷达天线视觉旋转扫描速度。" },
+  postDelay: { zh: "特效后置延迟", effect: "fx 特效块内的后置延迟时间：该特效触发后延后再执行的时长；单位待确认。" },
+  fx: { zh: "特效资源名", effect: "指定该特效槽位绑定/播放的特效资源名或预设名，纯视觉参数。" },
+  isStock: { zh: "原版（默认）弹药标记", effect: "ammoStowages 弹药架 shells 条目中，标记该发炮弹是否为原版/默认弹药配置。" },
+  haveAnchor: { zh: "是否配备锚", effect: "标记该舰艇是否配置锚（与 anchorPos 锚位置配套）；布尔开关。" },
+  modelFlagTexture: { zh: "舰旗模型贴图资源名", effect: "defaultShipFlag 块中舰旗模型使用的贴图资源名，纯外观参数。" },
+  defaultShipFlag: { zh: "默认舰旗标识", effect: "指定该舰艇默认展示的舰旗条目（availableShipFlags 中的舰旗）。" },
+  supportsCombinedPriSecTriggers: { zh: "支持主/副炮合并开火触发", effect: "标记该舰艇是否支持主炮与副炮（含防空）共用开火按键合并触发。" },
+  visualNode: { zh: "弹射器视觉模型节点", effect: "支援机弹射器（supportPlane/catapult）绑定的 3D 视觉模型节点，纯外观参数。" },
+  radarAnimVar: { zh: "雷达动画变量名", effect: "radarAnimations/anim 块中该雷达天线动画绑定的动画变量/节点名，纯视觉参数。" },
+  supportPlaneClass: { zh: "支援机机型标识", effect: "supportPlane 块中该舰艇呼叫的支援机机型/类别标识，需填有效内置名称。" },
+  horNode: { zh: "水平联动动画节点", effect: "炮塔联动动画部件（linkedAnimPart）中随水平转向运动的 3D 节点名，纯视觉参数。" },
+  horLimits: { zh: "水平联动输出角度范围", effect: "限制水平联动动画部件的最小/最大偏转角度。" },
+  horOriginLimits: { zh: "水平联动输入基准范围", effect: "对应炮塔水平转向角的映射起始与结束区间。" },
+  radarAnimPitchVar: { zh: "雷达俯仰动画变量名", effect: "radarAnimations/anim 块中雷达天线俯仰动画绑定的动画变量/节点名，纯视觉参数。" },
+  startFx: { zh: "支援机出场特效资源名", effect: "supportPlane 块中支援机出场/起飞时播放的特效资源名，纯视觉参数。" },
+  n: { zh: "战斗隐藏节点列表", effect: "battleHideNodes 中按逗号分隔的 3D 节点名列表，战斗时被隐藏的节点；纯外观参数。" },
+  createGunEffects: { zh: "生成火炮特效开关", effect: "标记该武器开火时是否生成火炮视觉特效，纯视觉参数。" },
+  targetChannelsMax: { zh: "最大目标通道数", effect: "该武器火控可同时跟踪/接战的目标通道数量上限。" },
+  targetAngularRateMax: { zh: "目标角速度上限", effect: "该武器火控可跟踪目标的最大角速度参数；单位待确认。" },
+  tier: { zh: "弹药包品阶", effect: "该弹药包改装条目（modifications）的品阶/等级标识。" },
+  missileChannelsMax: { zh: "最大导弹通道数", effect: "该武器可同时跟踪的导弹通道数量上限。" },
+  weapOffset: { zh: "开火特效位置偏移 [x,y,z]", effect: "onShellStartFx 开火特效相对武器位置的三维偏移，纯视觉参数。" },
+  launchAnimVar: { zh: "发射动画变量名", effect: "该武器发射动作绑定的动画变量/名称标识，纯视觉参数。" },
+  animLaunchTime: { zh: "发射动画时长参数（单位待确认）", effect: "控制发射动画的时长/时刻；单位待确认，修改前请实机确认。" },
+  launchTime: { zh: "发射时间参数（单位待确认）", effect: "武器发射动作的时间参数（耗时或触发时刻）；单位待确认，修改前请实机确认。" },
+  allGunsActive: { zh: "深弹齐射全单元激活", effect: "标记深弹齐射参数中是否所有发射单元同时激活；布尔开关。" },
+  explosionDepth: { zh: "深弹爆炸深度参数", effect: "depthChargeSalvoParams 中深弹爆炸深度的两点参数（按区间理解，单位待确认）。" },
+  sensorLockTimeRange: { zh: "传感器锁定时间区间", effect: "雷达/传感器锁定目标所需时间的区间参数 [最小, 最大]；单位待确认。" },
+  forceUseAllowableDelta: { zh: "强制使用允许开火偏差角", effect: "标记该武器是否强制按 allowableDelta 允许开火偏差角进行击发判定。" },
+  rearmTimeOnField: { zh: "战场再装填耗时", effect: "舰艇在战场/占领点补充弹药（再装填）所需时间；单位待确认。" },
 };
 
 export const NAVAL_CONTEXT_RULES: readonly ContextParamRule[] = [
@@ -178,7 +208,9 @@ export const NAVAL_CONTEXT_RULES: readonly ContextParamRule[] = [
     "pathIncludes": "hidenodesindmg",
     "name": "node",
     "zh": "受损后隐藏的模型节点",
-    "effect": "当该船体部位被击毁时自动隐藏对应的 3D 外观节点，纯视觉参数。"
+    "effect": "当该船体部位被击毁时自动隐藏对应的 3D 外观节点，纯视觉参数。",
+    "enZh": "Model node hidden after destruction",
+    "enEffect": "Auto-hides the matching 3D visual node when this hull part is destroyed; visual only."
   },
   {
     "domains": [
@@ -198,7 +230,9 @@ export const NAVAL_CONTEXT_RULES: readonly ContextParamRule[] = [
     "pathIncludes": "wreckedparts",
     "name": "node",
     "zh": "战损残骸部件节点",
-    "effect": "指定战损或沉没时生成的残骸模型节点，纯视觉参数。"
+    "effect": "指定战损或沉没时生成的残骸模型节点，纯视觉参数。",
+    "enZh": "Battle-damage wreck part node",
+    "enEffect": "3D wreck-model node spawned on battle damage or sinking; visual only."
   },
   {
     "domains": [
@@ -251,7 +285,9 @@ export const NAVAL_CONTEXT_RULES: readonly ContextParamRule[] = [
     "pathIncludes": "commonweapons",
     "name": "node",
     "zh": "舰炮炮位 / 挂点节点",
-    "effect": "绑定舰炮炮塔或鱼雷发射管的 3D 模型节点。"
+    "effect": "绑定舰炮炮塔或鱼雷发射管的 3D 模型节点。",
+    "enZh": "Naval gun position / mount node",
+    "enEffect": "3D model node of the gun turret or torpedo tube."
   },
   {
     "domains": [
@@ -260,7 +296,9 @@ export const NAVAL_CONTEXT_RULES: readonly ContextParamRule[] = [
     "pathIncludes": "sensors",
     "name": "blk",
     "zh": "舰载对空 / 对海雷达配置",
-    "effect": "指向该舰艇搭载的雷达配置文件路径。"
+    "effect": "指向该舰艇搭载的雷达配置文件路径。",
+    "enZh": "Ship AA / surface radar configuration",
+    "enEffect": "Points to the radar configuration file carried by this vessel."
   },
   {
     "domains": [
@@ -269,7 +307,9 @@ export const NAVAL_CONTEXT_RULES: readonly ContextParamRule[] = [
     "pathIncludes": "skin",
     "name": "from",
     "zh": "舰艇涂装贴图替换源",
-    "effect": "指定原版舰艇模型中被替换的原始贴图名，纯外观参数。"
+    "effect": "指定原版舰艇模型中被替换的原始贴图名，纯外观参数。",
+    "enZh": "Original ship texture being replaced",
+    "enEffect": "Original stock texture name that this ship skin replaces; cosmetic only."
   },
   {
     "domains": [
@@ -278,7 +318,119 @@ export const NAVAL_CONTEXT_RULES: readonly ContextParamRule[] = [
     "pathIncludes": "skin",
     "name": "to",
     "zh": "舰艇涂装贴图目标",
-    "effect": "指定替换后的舰艇涂装贴图名，纯外观参数。"
+    "effect": "指定替换后的舰艇涂装贴图名，纯外观参数。",
+    "enZh": "Replacement ship-skin texture",
+    "enEffect": "Texture name applied over the stock model by this ship skin; cosmetic only."
+  },
+  {
+    "domains": [
+      "naval"
+    ],
+    "pathIncludes": "controldevices",
+    "name": "node",
+    "zh": "操控联动模型节点名",
+    "effect": "绑定座舱摇杆/脚舵/手轮等随操作运动的 3D 节点名，保持默认。",
+    "enZh": "Control linked-model node",
+    "enEffect": "3D node name that moves with the cockpit stick / rudder / wheel input; keep the default."
+  },
+  {
+    "domains": [
+      "naval"
+    ],
+    "pathIncludes": "ammostowages",
+    "name": "count",
+    "zh": "该弹药架炮弹容量 (发)",
+    "effect": "调整该独立弹药架内可存放的炮弹发数。",
+    "enZh": "Shell capacity of this stowage (rounds)",
+    "enEffect": "Number of rounds this independent stowage can hold."
+  },
+  {
+    "domains": [
+      "naval"
+    ],
+    "pathIncludes": "metaparts",
+    "name": "part",
+    "zh": "组合判定包含的部件列表",
+    "effect": "列出归属于该组合区（如战斗室/隔舱）的乘员或内构节点。",
+    "enZh": "Parts included in the group check",
+    "enEffect": "Lists the crew or interior nodes belonging to this grouped zone (e.g. fighting compartment / citadel)."
+  },
+  {
+    "domains": [
+      "naval"
+    ],
+    "pathIncludes": "shipcover",
+    "name": "part",
+    "zh": "水密隔舱对应的舰体分段名",
+    "effect": "绑定该隔舱在 3D 船体毁伤模型中的对应分段。",
+    "enZh": "Hull segment of this compartment",
+    "enEffect": "Binds this watertight compartment to its segment in the 3D hull damage model."
+  },
+  {
+    "domains": [
+      "naval"
+    ],
+    "pathIncludes": "damageeffects",
+    "name": "damage",
+    "zh": "触发毁伤分支的伤害阈值",
+    "effect": "单次命中伤害达到此值时触发本条毁伤判定；调大可提高抗伤阈值、降低起火/解体概率。",
+    "enZh": "Damage threshold of this damage branch",
+    "enEffect": "Single-hit damage at or above this value triggers the branch; raising it increases the threshold and lowers fire/disintegration chance."
+  },
+  {
+    "domains": [
+      "naval"
+    ],
+    "pathIncludes": "splashfirefx",
+    "name": "damage",
+    "zh": "溅射起火特效触发伤害阈值",
+    "effect": "命中伤害达到此值时播放溅射火焰特效，纯视觉参数。",
+    "enZh": "Splash fire FX damage threshold",
+    "enEffect": "Hit damage at or above this value plays the splash fire effect; visual only."
+  },
+  {
+    "domains": [
+      "naval"
+    ],
+    "pathIncludes": "damageeffects",
+    "name": "probability",
+    "zh": "触发毁伤动作的概率",
+    "effect": "该条毁伤动作（起火/爆炸/断离）的触发概率（0–1）；设为 0 可免疫此项触发。",
+    "enZh": "Trigger probability of this damage action",
+    "enEffect": "Trigger probability (0–1) of the damage action (fire / explosion / separation); 0 makes it immune."
+  },
+  {
+    "domains": [
+      "naval"
+    ],
+    "pathIncludes": "splashfirefx",
+    "name": "probability",
+    "zh": "溅射起火特效播放概率",
+    "effect": "控制命中后播放溅射火焰特效的概率，纯视觉参数。",
+    "enZh": "Splash fire FX play probability",
+    "enEffect": "Probability of playing the splash fire effect after a hit; visual only."
+  },
+  {
+    "domains": [
+      "naval"
+    ],
+    "pathIncludes": "shipphys/engines",
+    "name": "pos",
+    "zh": "发动机质心/安装位置坐标",
+    "effect": "定义发动机在机身中的空间安装坐标。",
+    "enZh": "Engine centre-of-mass / mount position",
+    "enEffect": "Spatial mounting coordinates of the engine in the hull."
+  },
+  {
+    "domains": [
+      "naval"
+    ],
+    "pathIncludes": "shipphys/hydrodynamics",
+    "name": "pos",
+    "zh": "船舵三维安装坐标 (x, y, z)",
+    "effect": "定义船舵水动力作用点相对于船体重心的位置。",
+    "enZh": "Rudder 3D mount position (x, y, z)",
+    "enEffect": "Position of the rudder's hydrodynamic action point relative to the hull centre of gravity."
   }
 ];
 
