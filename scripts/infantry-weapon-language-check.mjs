@@ -104,6 +104,14 @@ const fake = [{ name: 'gun__shotFreq', pathStr: 'nested/preset' }];
 if (filterInfantryGunParams(fake).length !== 0) fail('filterInfantryGunParams must drop nested copies of allowlisted names');
 
 
+// Native interpolation coordinates and angle assignments prove roles, not units.
+for (const n of ["relPos", "gun__zeroingAngle", "gun__launchVerticalAngle", "additionalVertAngle"]) {
+  const a = zh({ name: n, pathStr: "", type: "real" });
+  const b = en({ name: n, pathStr: "", type: "real" });
+  if (!a.zh.includes("待确认") || !/unconfirmed/i.test(b.zh)) fail(n + " must not infer a unit from an assignment alone");
+  if (/（秒）|（度）|（弧度）/.test(a.zh) || /[(](s|deg|rad|radians)[)]/i.test(b.zh)) fail(n + " asserts an unproven unit in its label");
+}
+
 // 7. mass: the only .das consumer of the bullet mass key is the shot demonstration
 //    (game/client/shell_demonstration.das:493 datablock_getReal feeding the display struct).
 //    Ballistics/penetration/recoil consumption is native and unproven, so the text must keep
