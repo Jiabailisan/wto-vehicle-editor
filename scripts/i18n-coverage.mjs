@@ -197,7 +197,9 @@ export function isDataParam(p) {
 function bucket(label, effect, lang) {
   const generic = lang === 'zh' ? GENERIC_ZH : GENERIC_EN;
   const more = lang === 'zh' ? GENERIC_ZH_MORE : GENERIC_EN_MORE;
-  if (generic.test(effect) || generic.test(label) || more.test(effect)) return 'fallback';
+  // A name-keyword guess restated with the field name embedded is still a guess, not a dedicated description.
+  const guess = lang === 'zh' ? null : /: global [^;]+ config item; the engine interprets the exact value\.?$|^Global config block field \(/;
+  if (generic.test(effect) || generic.test(label) || more.test(effect) || (guess && guess.test(effect))) return 'fallback';
   const text = label + ' ' + effect;
   if (UNCONFIRMED.test(text)) return 'unconfirmed'; // engine-internal value / explicitly pending
   if (ANCHOR_RE.test(text)) return 'exact'; // concrete data anchor ties value+unit
