@@ -487,4 +487,13 @@ export const AIR_SHARED_PARAM_META: Readonly<Record<string, ParamMeta>> = {
   parkInDeadzone: { zh: "进入活动死区自动归位", effect: "设为 true 时目标越过活动死区后自动停靠在边界处，设为 false 保持当前位置。" },
   power: { zh: "活塞/涡桨发动机额定功率 (hp)", effect: "调大可直接提高活塞或涡桨发动机输出功率与爬升率；喷气发动机的推力另用 thrust 参数。" },
   tier: { zh: "改装件层级 (1–4)", effect: "该改装件在改装界面中的层级编号，用于分组与研发顺序；不改变性能。" },
+  helmetDesignatorZone0: { zh: "头盔指示器分区 0 角度范围", effect: "头盔瞄准/指示器在分区 0 的角度范围。" },
+  helmetDesignatorZone1: { zh: "头盔指示器分区 1 角度范围", effect: "头盔瞄准/指示器在分区 1 的角度范围。" },
+  helmetDesignatorZone2: { zh: "头盔指示器分区 2 角度范围", effect: "头盔瞄准/指示器在分区 2 的角度范围。" },
+  helmetDesignatorZone3: { zh: "头盔指示器分区 3 角度范围", effect: "头盔瞄准/指示器在分区 3 的角度范围。" },
+  helmetDesignatorZone4: { zh: "头盔指示器分区 4 角度范围", effect: "头盔瞄准/指示器在分区 4 的角度范围。" },
+  hmdScreenBlockRad: { zh: "头显屏幕遮挡半径（引擎内部值）", effect: "头显（HMD）屏幕遮挡区域半径。" },
+  targetingPodFov: { zh: "瞄准吊舱视场角（引擎内部值）", effect: "瞄准吊舱的视场角参数。" },
+  trimmer_indicator: { zh: "配平指示器参数", effect: "座舱配平指示器的显示参数。" },
+  shadowSphereMultiplier: { zh: "阴影球倍率", effect: "座舱/机体阴影包围球的缩放倍率，纯视觉。" },
 };

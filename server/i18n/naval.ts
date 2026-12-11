@@ -11,6 +11,8 @@ export const NAVAL_PARAM_META: Readonly<Record<string, ParamMeta>> = {
   power: { zh: "舰艇主机推进功率 (hp)", effect: "调大可加快舰艇加速响应与转向保持航速的能力。" },
   head: { zh: "炮塔/武器头部骨骼节点名", effect: "该炮塔或武器头部绑定的骨骼节点（如 bone_turret），决定旋转与瞄准动画的基准；一般保持默认。" },
   salvoAmount: { zh: "齐射数量（引擎内部值，含义待确认）", effect: "名称为一次齐射的数量，但客户端无调用点，具体含义与单位需实机确认。" },
+  anchorPos: { zh: "锚位置 [x,y,z]", effect: "舰船锚点相对船体的位置。" },
+  hangarFlagCam: { zh: "机库旗帜相机参数", effect: "机库界面中旗帜展示相机的参数。" },
   mass: { zh: "舰艇排水量 / 部件质量 (kg)", effect: "影响舰艇惯性、吃水与稳性；单部件块内表示局部质量。" },
   dustFx: { zh: "舰艇航行水花/尾流特效", effect: "指定舰艇航行时触发的视觉特效资源名，纯视觉参数。" },
   SoundMove: { zh: "舰艇航行音效事件名", effect: "指定舰艇移动时的 FMOD 音效事件名，纯音频参数。" },

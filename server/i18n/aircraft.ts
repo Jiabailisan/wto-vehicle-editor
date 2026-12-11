@@ -126,6 +126,9 @@ export const AIRCRAFT_PARAM_META: Readonly<Record<string, ParamMeta>> = {
   optSpeed: { zh: "最佳爬升指示空速 (m/s)", effect: "资料卡与 AI 参考的最佳爬升速度。" },
   CoolingEffectiveAirSpeed: { zh: "散热器基准有效空速 (km/h)", effect: "标定散热器达到额定散热效率的参考飞行速度。" },
   VelMaxMinMult: { zh: "飞控角速度随空速缩放曲线", effect: "控制自动驾驶在不同空速下的最大角速率缩放。" },
+  fullAutopilotManeuverabilityModeTransition: { zh: "全自动驾驶机动模式切换阈值", effect: "全自动驾驶在机动模式之间切换的阈值；引擎内部值。" },
+  fullAutopilotIndSpeedTransition: { zh: "全自动驾驶指示空速切换阈值（引擎内部值）", effect: "全自动驾驶按指示空速切换模式的阈值。" },
+  fullAutopilotVtolTransition: { zh: "全自动驾驶垂直起降切换阈值", effect: "垂直起降模式切换的阈值；引擎内部值。" },
 };
 
 export const AIRCRAFT_CONTEXT_RULES: readonly ContextParamRule[] = [

@@ -274,6 +274,95 @@ function describeParamEn(p, domain) {
   if (isDataIdentifierParam(name, pathStr)) {
     return { zh: 'Data identifier (not a user parameter)', effect: 'Template name, resource path, id or dynamic key; it is not a tunable number and must be a valid identifier the engine accepts.' };
   }
+  // Path-scoped parameter families whose bare names repeat across blocks (English side).
+  if (domain === 'ground') {
+    if (pathLower.includes('torqformula') && /^[abc]$/.test(lower)) return { zh: 'Engine torque curve coefficient ' + lower.toUpperCase(), effect: 'Coefficient of the torque-versus-RPM fit used by the engine torque model.' };
+    if (pathLower.includes('movablesuspension') && lower === 'speed') return { zh: 'Movable suspension speed (engine value)', effect: 'Movement speed of the movable suspension part.' };
+    if (pathLower.includes('movablesuspension') && lower === 'maxspeedformove') return { zh: 'Movable suspension maximum speed (engine value)', effect: 'Maximum movement speed of the movable suspension part.' };
+    if (pathLower.includes('activeprotectionsystem')) {
+      if (lower === 'verangles') return { zh: 'APS vertical intercept angle range', effect: 'Vertical angle range the APS can intercept.' };
+      if (lower === 'horangles') return { zh: 'APS horizontal intercept angle range', effect: 'Horizontal angle range the APS can intercept.' };
+      if (lower === 'targetspeed') return { zh: 'APS target speed threshold (engine value)', effect: 'Speed threshold for an interceptable target.' };
+      if (lower === 'shotcount') return { zh: 'APS interceptor count', effect: 'Number of interceptors fired per engagement.' };
+    }
+  }
+  if (domain === 'aircraft') {
+    if (/^anglesmultiplierpitch2d/i.test(name)) return { zh: 'Elevator pitch-angle multiplier node ' + name.replace(/^anglesmultiplierpitch2d/i, ''), effect: 'Elevator pitch-moment multiplier node interpolated over AoA/Mach.' };
+    if (pathLower.includes('autopilot/pitch')) {
+      if (lower === 'ratemax0' || lower === 'ratemax1') return { zh: 'Pitch rate limit (group ' + lower.slice(-1) + ')', effect: 'Angular-rate limit of the autopilot pitch channel.' };
+      if (lower === 'aoalimitsmult0' || lower === 'aoalimitsmult1') return { zh: 'AoA limit multiplier (group ' + lower.slice(-1) + ')', effect: 'Multiplier on the autopilot angle-of-attack limit.' };
+      const rate = /^ratemax([2-4])$/.exec(lower);
+      if (rate) return { zh: 'Pitch rate limit (group ' + rate[1] + ')', effect: 'Angular-rate limit of the autopilot pitch channel.' };
+      const aoa = /^aoalimitsmaneuverabilitymult([01])$/.exec(lower);
+      if (aoa) return { zh: 'Manoeuvre AoA limit multiplier (group ' + aoa[1] + ')', effect: 'Multiplier on the autopilot AoA limit in manoeuvre mode.' };
+    }
+    if (pathLower.includes('fueldumpingsettings')) {
+      const fd = { burntriggerjetlength: 'fuel-dump burn trigger jet length', burntriggermaxdistance: 'fuel-dump burn trigger max distance', maxemission: 'fuel-dump max emission rate', signal: 'fuel-dump signal type', loswidthincrease: 'fuel-dump line-of-sight width increase' };
+      if (fd[lower]) return { zh: fd[lower].charAt(0).toUpperCase() + fd[lower].slice(1), effect: 'Engine-internal ' + fd[lower] + ' parameter in the fuel-dumping settings.' };
+    }
+    if (pathLower.includes('hook')) {
+      if (lower === 'coeffhookj') return { zh: 'Arresting hook J coefficient', effect: 'J coefficient of the arresting-hook spring/damper model.' };
+      if (lower === 'hookdeflectionangles') return { zh: 'Arresting hook deflection range', effect: 'Allowed deflection angle range of the arresting hook.' };
+      if (lower === 'hookcxdiap') return { zh: 'Arresting hook drag coefficient', effect: 'Aerodynamic drag coefficient of the arresting hook.' };
+      if (lower === 'hookmass') return { zh: 'Arresting hook mass (engine value)', effect: 'Mass parameter of the arresting hook.' };
+    }
+    if (pathLower.includes('fueldumpingsettings') && lower === 'minwepspeed') return { zh: 'Minimum IAS for fuel dumping (engine value)', effect: 'Lowest indicated airspeed at which fuel dumping is allowed.' };
+  }
+  if (domain === 'helicopter') {
+    if (pathLower.includes('autopilot/throttle')) {
+      if (lower === 'altmax') return { zh: 'Altitude-hold maximum altitude (engine value)', effect: 'Maximum altitude used by altitude hold.' };
+      if (lower === 'altdeadzone') return { zh: 'Altitude-hold dead zone (engine value)', effect: 'Dead zone in which altitude hold does not correct.' };
+      if (lower === 'altholdclimbtreshold') return { zh: 'Altitude-hold climb threshold (engine value)', effect: 'Threshold that triggers a climb correction in altitude hold.' };
+    }
+    if (pathLower.includes('autopilot/')) {
+      const ap = { posmax: 'position limit', posdeadzone: 'position dead zone', posholdveltreshold: 'position-hold speed threshold', anglelimbyraltitude: 'angle limit by radio altitude', headingdeadzone: 'heading dead zone', headingholdratetreshold: 'heading-hold rate threshold', axestreshold: 'axis threshold', rolllimbyraltitude: 'roll limit by radio altitude', pitchlimbyraltitude: 'pitch limit by radio altitude', veldeadzone: 'velocity dead zone' };
+      if (ap[lower]) return { zh: 'Autopilot ' + ap[lower] + ' (engine value)', effect: 'Engine-internal ' + ap[lower] + ' of this autopilot channel.' };
+    }
+    if (pathLower.includes('cockpit/devices')) {
+      if (lower === 'prop_rpm') return { zh: 'Propeller RPM indicator parameter', effect: 'Display parameter of the cockpit propeller RPM gauge.' };
+      if (lower === 'aviahorizon_pitch1') return { zh: 'Attitude indicator pitch parameter 1', effect: 'Pitch display parameter 1 of the cockpit attitude indicator.' };
+      if (lower === 'aviahorizon_roll1') return { zh: 'Attitude indicator roll parameter 1', effect: 'Roll display parameter 1 of the cockpit attitude indicator.' };
+    }
+    if (lower === 'maxclimbratenom') return { zh: 'Nominal maximum climb rate (engine value)', effect: 'Nominal maximum climb rate in the aircraft passport.' };
+    if (lower === 'arcadelimitwepmultiplier') return { zh: 'Arcade weapon-limit multiplier', effect: 'Multiplier on weapon restrictions in arcade mode.' };
+    if (pathLower.includes('gear')) {
+      if (lower === 'centergeartype') return { zh: 'Centre gear type', effect: 'Layout type of the centre landing gear.' };
+      if (lower === 'frontalspringsheight') return { zh: 'Front gear spring height (engine value)', effect: 'Static height of the front gear spring.' };
+      if (lower === 'tailspringsheight') return { zh: 'Tail gear spring height (engine value)', effect: 'Static height of the tail gear spring.' };
+      if (lower === 'frontalspringscoeff') return { zh: 'Front gear spring coefficient', effect: 'Stiffness coefficient of the front gear spring.' };
+      if (lower === 'tailspringscoeff') return { zh: 'Tail gear spring coefficient', effect: 'Stiffness coefficient of the tail gear spring.' };
+      if (lower === 'leftwheelradius') return { zh: 'Left wheel radius (engine value)', effect: 'Radius of the left landing-gear wheel.' };
+      if (lower === 'rightwheelradius') return { zh: 'Right wheel radius (engine value)', effect: 'Radius of the right landing-gear wheel.' };
+      if (lower === 'centerwheelradius') return { zh: 'Centre wheel radius (engine value)', effect: 'Radius of the centre landing-gear wheel.' };
+    }
+    if (pathLower.includes('cockpit/devices') && lower === 'radio_altitude') return { zh: 'Radio altimeter parameter (engine value)', effect: 'Display/range parameter of the cockpit radio altimeter.' };
+    if (pathLower.includes('cockpit/hmdblock') && lower === 'norm') return { zh: 'HMD normalisation parameter', effect: 'Normal or normalisation parameter of the HMD device.' };
+  }
+  if (domain === 'naval') {
+    const splash = /^(side|bow)splash(speedmult|updirmult|spawnrate|normalmult|emissioncurve)$/i.exec(name);
+    if (splash) {
+      const side = splash[1].toLowerCase() === 'side' ? 'side' : 'bow';
+      const map = { speedmult: 'speed multiplier', updirmult: 'up-direction multiplier', spawnrate: 'spawn rate', normalmult: 'normal multiplier', emissioncurve: 'emission curve' };
+      return { zh: side.charAt(0).toUpperCase() + side.slice(1) + ' splash ' + map[splash[2].toLowerCase()], effect: 'Visual ' + side + ' splash ' + map[splash[2].toLowerCase()] + ' parameter.' };
+    }
+    if (pathLower.includes('shipsinkingfx') && lower === 'pos') return { zh: 'Sinking FX spawn position [x,y,z]', effect: 'Relative position of a ship-sinking effect emitter.' };
+    if (pathLower.includes('wreckedparts') && lower === 'idx') return { zh: 'Wreck part index', effect: 'Index of this wreck part in the wreck list.' };
+    if (pathLower.includes('unitfx')) {
+      if (lower === 'fxactminsplashrad') return { zh: 'FX minimum splash radius (engine value)', effect: 'Smallest splash radius that triggers this effect.' };
+      if (lower === 'fxacthitrad') return { zh: 'FX hit radius (engine value)', effect: 'Hit-detection radius of this effect.' };
+    }
+    if (pathLower.includes('sensors/sensor')) {
+      if (lower === 'boxpos') return { zh: 'Sensor collision-box position [x,y,z]', effect: 'Sensor collision box position relative to the hull.' };
+      if (lower === 'sensordmpartindex') return { zh: 'Sensor damage-part index', effect: 'Damage-model part index of this sensor.' };
+    }
+    if (pathLower.includes('torpedoes_movement_mode')) {
+      if (lower === 'disttolive') return { zh: 'Torpedo effective distance (engine value)', effect: 'Distance over which the torpedo stays effective.' };
+      if (lower === 'maxspeedinwater') return { zh: 'Torpedo maximum speed in water (engine value)', effect: 'Maximum torpedo speed in water.' };
+    }
+    if (pathLower.includes('damageparts') && lower === 'kineticprotectionequivalentpermeter') return { zh: 'Kinetic protection equivalent per metre (engine value)', effect: 'Kinetic protection equivalent per metre of this part.' };
+    if (pathLower.includes('supportplane') && lower === 'planestartspeed') return { zh: 'Support plane start speed (engine value)', effect: 'Initial speed of the support aircraft when called in.' };
+    if (pathLower.includes('radaranimations') && lower === 'animatedradaridx') return { zh: 'Animated radar index', effect: 'Sensor/radar index used by this antenna animation.' };
+  }
 
   if (domain !== 'wpcost' && lower === 'value' && parentRaw) {
     if (parentRaw.toLowerCase() === 'item__id') {
@@ -319,6 +408,15 @@ function describeParamEn(p, domain) {
   if (lower === 'value' && domain === 'wpcost') {
     return { zh: label, effect: 'Silver Lions (SL) purchase cost.' };
   }
+  if (domain === 'wpcost') {
+    const shipAngle = /^ship(maincaliber|aux|antiair)maxangle_(.+)$/i.exec(name);
+    if (shipAngle) {
+      const cls = shipAngle[1].toLowerCase() === 'maincaliber' ? 'main gun' : (shipAngle[1].toLowerCase() === 'aux' ? 'secondary gun' : 'anti-air gun');
+      return { zh: 'Maximum ' + cls + ' elevation (key: ' + shipAngle[2] + ')', effect: 'Largest elevation allowed for this naval gun; the key is the weapon id and the value an angle (engine value, angle unit unconfirmed).' };
+    }
+    if (pathLower.includes('bulletsiconparams')) return { zh: 'Ammo icon parameter (key: ' + name + ')', effect: 'Entry of this weapon in the ammo-icon parameter table; the key is the weapon id and the value the icon parameter.' };
+  }
+  if (domain === 'infantry_unit' && pathLower.includes('set_tex') && lower === 'param') return { zh: 'Skin texture parameter name', effect: 'Texture parameter replaced by this skin set_tex entry (e.g. camo_skin_tex).' };
   const coreEn = ownLookup(EN_CORE_EFFECTS, lower);
   if (coreEn) {
     return { zh: label, effect: coreEn };
@@ -427,6 +525,95 @@ function describeParam(p, domain) {
   if (isDataIdentifierParam(name, pathStr)) {
     return { zh: '数据标识（非用户参数）', effect: '该字段是模板名、资源路径、ID 或动态键，不是可调数值；修改需填有效标识，并由游戏内核校验。' };
   }
+  // Path-scoped parameter families whose bare names repeat across blocks.
+  if (domain === 'ground') {
+    if (pathLower.includes('torqformula') && /^[abc]$/.test(lower)) return { zh: '发动机扭矩曲线系数 ' + lower.toUpperCase(), effect: '扭矩-转速拟合公式的系数，参与发动机扭矩计算。' };
+    if (pathLower.includes('movablesuspension') && lower === 'speed') return { zh: '悬挂可动部分速度（引擎内部值）', effect: '悬挂可动部件的运动速度。' };
+    if (pathLower.includes('movablesuspension') && lower === 'maxspeedformove') return { zh: '悬挂移动最大速度（引擎内部值）', effect: '悬挂可动部件的最大运动速度。' };
+    if (pathLower.includes('activeprotectionsystem')) {
+      if (lower === 'verangles') return { zh: '主动防护垂直拦截角范围', effect: 'APS 可拦截的垂直角度范围。' };
+      if (lower === 'horangles') return { zh: '主动防护水平拦截角范围', effect: 'APS 可拦截的水平角度范围。' };
+      if (lower === 'targetspeed') return { zh: '主动防护目标速度阈值（引擎内部值）', effect: 'APS 判定可拦截目标的速度阈值。' };
+      if (lower === 'shotcount') return { zh: '主动防护拦截弹数量', effect: 'APS 一次可发射的拦截弹数量。' };
+    }
+  }
+  if (domain === 'aircraft') {
+    if (/^anglesmultiplierpitch2d/i.test(name)) return { zh: '升降舵俯仰角倍率表节点 ' + name.replace(/^anglesmultiplierpitch2d/i, ''), effect: '按迎角/马赫插值的升降舵俯仰力矩倍率节点。' };
+    if (pathLower.includes('autopilot/pitch')) {
+      if (lower === 'ratemax0' || lower === 'ratemax1') return { zh: '俯仰角速度上限（第 ' + lower.slice(-1) + ' 组）', effect: '自动驾驶俯仰通道的角速度上限。' };
+      if (lower === 'aoalimitsmult0' || lower === 'aoalimitsmult1') return { zh: '迎角限制倍率（第 ' + lower.slice(-1) + ' 组）', effect: '自动驾驶迎角限制的倍率。' };
+      const rate = /^ratemax([2-4])$/.exec(lower);
+      if (rate) return { zh: '俯仰角速度上限（第 ' + rate[1] + ' 组）', effect: '自动驾驶俯仰通道的角速度上限。' };
+      const aoa = /^aoalimitsmaneuverabilitymult([01])$/.exec(lower);
+      if (aoa) return { zh: '机动模式迎角限制倍率（第 ' + aoa[1] + ' 组）', effect: '机动模式下自动驾驶迎角限制的倍率。' };
+    }
+    if (pathLower.includes('fueldumpingsettings')) {
+      const fd = { burntriggerjetlength: '放油燃烧触发射流长度', burntriggermaxdistance: '放油燃烧触发最大距离', maxemission: '放油最大排放率', signal: '放油信号类型', loswidthincrease: '放油视线宽度增量' };
+      if (fd[lower]) return { zh: fd[lower], effect: '空中放油设置中的' + fd[lower] + '参数；引擎内部值。' };
+    }
+    if (pathLower.includes('hook')) {
+      if (lower === 'coeffhookj') return { zh: '着舰钩 J 系数', effect: '着舰钩阻尼/弹簧模型的 J 系数。' };
+      if (lower === 'hookdeflectionangles') return { zh: '着舰钩偏转角范围', effect: '着舰钩允许的偏转角度范围。' };
+      if (lower === 'hookcxdiap') return { zh: '着舰钩阻力系数', effect: '着舰钩的气动阻力系数。' };
+      if (lower === 'hookmass') return { zh: '着舰钩质量（引擎内部值）', effect: '着舰钩的质量参数。' };
+    }
+    if (pathLower.includes('fueldumpingsettings') && lower === 'minwepspeed') return { zh: '放油最低表速（引擎内部值）', effect: '允许空中放油的最低表速。' };
+  }
+  if (domain === 'helicopter') {
+    if (pathLower.includes('autopilot/throttle')) {
+      if (lower === 'altmax') return { zh: '高度保持最大高度（引擎内部值）', effect: '自动驾驶高度保持的最大高度。' };
+      if (lower === 'altdeadzone') return { zh: '高度保持死区（引擎内部值）', effect: '高度保持不修正的死区范围。' };
+      if (lower === 'altholdclimbtreshold') return { zh: '高度保持爬升阈值（引擎内部值）', effect: '触发高度保持爬升修正的阈值。' };
+    }
+    if (pathLower.includes('autopilot/')) {
+      const ap = { posmax: '位置上限', posdeadzone: '位置死区', posholdveltreshold: '位置保持速度阈值', anglelimbyraltitude: '随无线电高度的角度限制', headingdeadzone: '航向死区', headingholdratetreshold: '航向保持速率阈值', axestreshold: '轴阈值', rolllimbyraltitude: '随无线电高度的滚转限制', pitchlimbyraltitude: '随无线电高度的俯仰限制', veldeadzone: '速度死区' };
+      if (ap[lower]) return { zh: '自动驾驶' + ap[lower] + '（引擎内部值）', effect: '该自动驾驶通道的' + ap[lower] + '参数。' };
+    }
+    if (pathLower.includes('cockpit/devices')) {
+      if (lower === 'prop_rpm') return { zh: '螺旋桨转速指示参数', effect: '座舱螺旋桨转速表的显示参数。' };
+      if (lower === 'aviahorizon_pitch1') return { zh: '地平仪俯仰指示参数 1', effect: '座舱地平仪的俯仰指示参数 1。' };
+      if (lower === 'aviahorizon_roll1') return { zh: '地平仪滚转指示参数 1', effect: '座舱地平仪的滚转指示参数 1。' };
+    }
+    if (lower === 'maxclimbratenom') return { zh: '标称最大爬升率（引擎内部值）', effect: '资料卡/飞机护照中的标称最大爬升率。' };
+    if (lower === 'arcadelimitwepmultiplier') return { zh: '街机模式武器限制倍率', effect: '街机模式下武器使用限制的倍率。' };
+    if (pathLower.includes('gear')) {
+      if (lower === 'centergeartype') return { zh: '中央起落架类型', effect: '中央起落架的布局类型。' };
+      if (lower === 'frontalspringsheight') return { zh: '前起落架弹簧高度（引擎内部值）', effect: '前起落架弹簧的静态高度。' };
+      if (lower === 'tailspringsheight') return { zh: '尾起落架弹簧高度（引擎内部值）', effect: '尾起落架弹簧的静态高度。' };
+      if (lower === 'frontalspringscoeff') return { zh: '前起落架弹簧系数', effect: '前起落架弹簧刚度系数。' };
+      if (lower === 'tailspringscoeff') return { zh: '尾起落架弹簧系数', effect: '尾起落架弹簧刚度系数。' };
+      if (lower === 'leftwheelradius') return { zh: '左机轮半径（引擎内部值）', effect: '左起落架机轮半径。' };
+      if (lower === 'rightwheelradius') return { zh: '右机轮半径（引擎内部值）', effect: '右起落架机轮半径。' };
+      if (lower === 'centerwheelradius') return { zh: '中央机轮半径（引擎内部值）', effect: '中央起落架机轮半径。' };
+    }
+    if (pathLower.includes('cockpit/devices') && lower === 'radio_altitude') return { zh: '无线电高度表参数（引擎内部值）', effect: '座舱无线电高度表的显示/量程参数。' };
+    if (pathLower.includes('cockpit/hmdblock') && lower === 'norm') return { zh: '头显设备法线/归一化参数', effect: '头显（HMD）设备法线或归一化参数。' };
+  }
+  if (domain === 'naval') {
+    const splash = /^(side|bow)splash(speedmult|updirmult|spawnrate|normalmult|emissioncurve)$/i.exec(name);
+    if (splash) {
+      const side = splash[1].toLowerCase() === 'side' ? '侧向' : '舰首';
+      const map = { speedmult: '速度倍率', updirmult: '上方向倍率', spawnrate: '生成率', normalmult: '法线倍率', emissioncurve: '发射曲线' };
+      return { zh: side + '水花' + map[splash[2].toLowerCase()], effect: '舰船' + side + '水花特效的' + map[splash[2].toLowerCase()] + '参数，纯视觉。' };
+    }
+    if (pathLower.includes('shipsinkingfx') && lower === 'pos') return { zh: '沉没特效生成位置 [x,y,z]', effect: '舰船沉没特效发射点的相对位置。' };
+    if (pathLower.includes('wreckedparts') && lower === 'idx') return { zh: '残骸部件索引', effect: '该残骸部件在残骸列表中的索引。' };
+    if (pathLower.includes('unitfx')) {
+      if (lower === 'fxactminsplashrad') return { zh: '特效触发最小溅射半径（引擎内部值）', effect: '该特效触发所需的最小溅射半径。' };
+      if (lower === 'fxacthitrad') return { zh: '特效命中半径（引擎内部值）', effect: '该特效的命中判定半径。' };
+    }
+    if (pathLower.includes('sensors/sensor')) {
+      if (lower === 'boxpos') return { zh: '传感器碰撞盒位置 [x,y,z]', effect: '传感器碰撞盒相对舰体的位置。' };
+      if (lower === 'sensordmpartindex') return { zh: '传感器毁伤部件索引', effect: '传感器对应的毁伤模型部件索引。' };
+    }
+    if (pathLower.includes('torpedoes_movement_mode')) {
+      if (lower === 'disttolive') return { zh: '鱼雷有效距离（引擎内部值）', effect: '鱼雷保持有效状态的距离。' };
+      if (lower === 'maxspeedinwater') return { zh: '鱼雷水中最大速度（引擎内部值）', effect: '鱼雷在水中的最大速度。' };
+    }
+    if (pathLower.includes('damageparts') && lower === 'kineticprotectionequivalentpermeter') return { zh: '每米动能防护等效值（引擎内部值）', effect: '该部件每米厚度的动能防护等效值。' };
+    if (pathLower.includes('supportplane') && lower === 'planestartspeed') return { zh: '支援飞机起始速度（引擎内部值）', effect: '呼叫空中支援时支援飞机的起始速度。' };
+    if (pathLower.includes('radaranimations') && lower === 'animatedradaridx') return { zh: '雷达动画关联索引', effect: '雷达天线动画对应的传感器/雷达索引。' };
+  }
   // Domain-specific dynamic numbered key patterns
   if (domain === 'sensor') {
     const spM = /^scanPattern(\d+)$/i.exec(name);
@@ -438,6 +625,15 @@ function describeParam(p, domain) {
     const ttgM = /^timeToHitToGain(\d+)$/i.exec(name);
     if (ttgM) return { zh: '剩余命中时间-增益节点 ' + ttgM[1], effect: '定义导弹自动驾驶仪随剩余飞行时间调节控制增益的第 ' + ttgM[1] + ' 组插值点。' };
   }
+  if (domain === 'wpcost') {
+    const shipAngle = /^ship(maincaliber|aux|antiair)maxangle_(.+)$/i.exec(name);
+    if (shipAngle) {
+      const cls = shipAngle[1].toLowerCase() === 'maincaliber' ? '主炮' : (shipAngle[1].toLowerCase() === 'aux' ? '副炮' : '防空炮');
+      return { zh: cls + '最大仰角（键：' + shipAngle[2] + '）', effect: '该舰炮允许的最大仰角；键是武器 ID，值是角度（引擎内部值，角度单位待确认）。' };
+    }
+    if (pathLower.includes('bulletsiconparams')) return { zh: '弹药图标参数（键：' + name + '）', effect: '该武器在弹药图标参数表中的条目；键是武器 ID，值是图标参数。' };
+  }
+  if (domain === 'infantry_unit' && pathLower.includes('set_tex') && lower === 'param') return { zh: '换装纹理参数名', effect: '皮肤 set_tex 条目中要替换的纹理参数名（如 camo_skin_tex）。' };
   if (domain === 'global') {
     if (pathLower.includes('partweight')) {
       const cls = pathLower.includes('partweightships') ? '海战舰艇' : (pathLower.includes('partweighttanks') ? '陆战载具' : '空战载具');

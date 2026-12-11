@@ -149,6 +149,15 @@ export const HELICOPTER_PARAM_META: Readonly<Record<string, ParamMeta>> = {
   SlipStreamDistance: { zh: "旋翼下洗气流作用距离 (m)", effect: "定义旋翼下洗气流影响机身与尾梁气动面的有效距离。" },
   WaterSpeedPropCheckVal: { zh: "水面低飞旋翼触水检测速度", effect: "直升机贴水飞行时判定旋翼/机身触水损毁的参考速度。" },
   emtr_break_wing_tail: { zh: "短翼 / 尾梁断裂特效锚点", effect: "指定直升机短翼或尾梁被打断时的特效生成锚点，纯视觉参数。" },
+  propellerStrainCoeff: { zh: "旋翼/螺旋桨应变系数（引擎内部值）", effect: "旋翼或螺旋桨受力应变的系数。" },
+  AileronCd: { zh: "副翼阻力系数", effect: "副翼产生的附加阻力系数。" },
+  hmdScreenBlockRad: { zh: "头显屏幕遮挡半径（引擎内部值）", effect: "头显（HMD）屏幕遮挡区域半径。" },
+  head_temperature1: { zh: "头部温度参数 1（引擎内部值）", effect: "座舱设备/头部温度模型参数 1。" },
+  helmetDesignatorZone0: { zh: "头盔指示器分区 0 角度范围", effect: "头盔瞄准/指示器在分区 0 的角度范围。" },
+  helmetDesignatorZone1: { zh: "头盔指示器分区 1 角度范围", effect: "头盔瞄准/指示器在分区 1 的角度范围。" },
+  helmetDesignatorZone2: { zh: "头盔指示器分区 2 角度范围", effect: "头盔瞄准/指示器在分区 2 的角度范围。" },
+  helmetDesignatorZone3: { zh: "头盔指示器分区 3 角度范围", effect: "头盔瞄准/指示器在分区 3 的角度范围。" },
+  helmetDesignatorZone4: { zh: "头盔指示器分区 4 角度范围", effect: "头盔瞄准/指示器在分区 4 的角度范围。" },
 };
 
 export const HELICOPTER_CONTEXT_RULES: readonly ContextParamRule[] = [
