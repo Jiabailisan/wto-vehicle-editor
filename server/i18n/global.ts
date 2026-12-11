@@ -1,4 +1,4 @@
-import type { ContextParamRule, ParamMeta, SectionRule } from "./types.ts";
+import type { ContextParamRule, ParamMeta, ParamMetaEn, SectionRule } from "./types.ts";
 import { WPCOST_PARAM_META } from "./wpcost.ts";
 import { GROUND_PARAM_META } from "./ground.ts";
 import { AIR_SHARED_PARAM_META } from "./air-shared.ts";
@@ -1335,6 +1335,50 @@ export const GLOBAL_PARAM_META: Readonly<Record<string, ParamMeta>> = {
   unit_attachments_enabled: { zh: "启用载具外挂装饰物显示", effect: "控制战局内是否渲染玩家在车体表面摆放的 3D 装饰物。" },
   replay_key_reducing_enabled: { zh: "启用录像关键帧压缩", effect: "保存本地战斗录像时自动精简冗余关键帧以减小文件体积。" },
   enableRIDestroyByClient: { zh: "允许客户端预判破坏场景物", effect: "碰撞或射击小型场景物时由客户端先执行破坏动画以降低延迟感。" },
+};
+/**
+ * English domain dictionary for the global (config / damage_model) domain — the high-impact
+ * fields first, by current actual display count (i18n-99-recovery). These are the names that
+ * already carry a Chinese entry but had no English one, so the English side fell back to the
+ * generic "Global config: … engine interprets" wording. Each entry mirrors its Chinese entry
+ * per-field (not transliterated); conventional units are kept, engine-internal values stay
+ * unconfirmed. The remaining long-tail config fields stay rule-handled on both sides.
+ */
+export const GLOBAL_PARAM_META_EN: Readonly<Record<string, ParamMetaEn>> = {
+  additiveBulletMod: { label: "Additive bullet-belt modification", effect: "When true, this modification adds an optional round type while keeping the base belt." },
+  armor_type: { label: "Armour material type", effect: "References an armour material name defined in armor_classes.blk." },
+  speed: { label: "Motion / propagation speed (m/s)", effect: "Controls the particle, water, wind or animation motion speed in the current global rule." },
+  weight: { label: "Random-pick weight", effect: "Selection weight of this entry in a crater, decal or event pool." },
+  sizeScale: { label: "Size scale", effect: "Size scale factor for craters, decals or visual effects." },
+  forceWeapon: { label: "Forced weapon", effect: "Pylon preset forced for a specific event / killstreak air support." },
+  bulletMod: { label: "Belt-modification flag", effect: "Marks this modification as a weapon belt / ammo unlock modification." },
+  rankRange: { label: "Applicable rank/weight range", effect: "The minimum and maximum battle-rating/weight range where this rule applies." },
+  ricochetAngle: { label: "Critical ricochet incidence angle (°)", effect: "Ricochet begins or becomes certain at or above this incidence angle." },
+  ricochetCosinePower: { label: "Ricochet cosine falloff exponent", effect: "Controls how steeply the ricochet probability varies with incidence angle." },
+  ricochetDamage: { label: "Residual ricochet damage", effect: "Residual damage a ricocheting round deals to the armour surface it hits." },
+  damage: { label: "Base damage", effect: "Base hit points removed when a part or crew member is hit." },
+  randomCount: { label: "Random variant count", effect: "Number of variants available for random picking in the texture atlas." },
+  caliber: { label: "Calibre (m)", effect: "Shell calibre in metres (e.g. 0.125 = 125 mm); affects De Marre penetration, crush-ricochet and fragment calculations." },
+  hpForRepair: { label: "Field-repair HP threshold", effect: "Allows a field repair while the part's HP is below this value." },
+  inertia: { label: "Gear/part moment of inertia", effect: "Moment of inertia affecting gearbox shifts and driveshaft acceleration response." },
+  color1: { label: "Tracer core colour (RGBA)", effect: "Colour of the tracer trail's bright core; purely visual." },
+  color2: { label: "Tracer edge colour (RGBA)", effect: "Colour of the tracer trail's edge transition; purely visual." },
+  halfSize: { label: "Tracer spot half-width (m)", effect: "Base radius of the tracer head's glowing sphere." },
+  distScaleStart: { label: "Tracer far-range scale start (m)", effect: "Distance beyond which the tracer visual size starts scaling up." },
+  distScaleEnd: { label: "Tracer far-range scale end (m)", effect: "Distance at which the tracer visual magnification stops increasing." },
+  distScale: { label: "Distance scale factor", effect: "Scale factor that varies with observation or propagation distance." },
+  startColor1: { label: "Muzzle initial core colour (RGBA)", effect: "Tracer core colour during the brief window just after the round leaves the muzzle." },
+  startColor2: { label: "Muzzle initial edge colour (RGBA)", effect: "Tracer edge colour during the brief window just after the round leaves the muzzle." },
+  startTime: { label: "Initial-colour duration (s)", effect: "Seconds from the initial muzzle colour to the regular tracer colour." },
+  penetration: { label: "Penetration baseline (mm)", effect: "Armour penetration depth (mm) for this fragment cone or explosion branch." },
+  minPixelSize: { label: "Minimum screen pixel size (px)", effect: "Guarantees the tracer still occupies at least this pixel width at extreme range." },
+  amplifyScale: { label: "Tracer visual amplify scale", effect: "Visual scale factor that increases overall tracer visibility." },
+  destroyedFxType: { label: "Destroyed FX type", effect: "FX type played when a round or part is destroyed." },
+  destroyedFxChance: { label: "Destroyed FX chance", effect: "Probability of triggering the destroyed FX (0–1)." },
+  ricochetedFxType: { label: "Ricocheted FX type", effect: "Spark/smoke FX type played when a ricochet occurs." },
+  ricochetedFxChance: { label: "Ricocheted FX chance", effect: "Probability of playing the FX on a ricochet (0–1)." },
+  destroyedFxVelocity: { label: "Destroyed FX velocity", effect: "Initial ejection velocity of the destroyed-FX particles." },
+  ricochetedFxVelocity: { label: "Ricocheted FX velocity", effect: "Initial ejection velocity of the ricochet-spark particles." },
 };
 
 export const GLOBAL_CONTEXT_RULES: readonly ContextParamRule[] = [
