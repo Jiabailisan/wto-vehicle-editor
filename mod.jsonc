@@ -9,7 +9,7 @@
     "zh-CN": "游戏内载具参数修改器",
     "en": "In-Game Vehicle Parameter Editor"
   },
-  "version": "1.6.11",
+  "version": "1.6.12",
   "author": "Jiabailisan",
   "description": {
     "zh-CN": "游戏内可视化参数编辑器，支持陆军、固定翼、直升机、海军与步兵的常用参数、经济与分房权重，以及 aces.vromfs.bin 和 wpcost.blk 原始参数浏览、编辑与增量补丁生成。",
