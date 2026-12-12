@@ -1563,6 +1563,20 @@ export function deriveCardShopOps(
   return ops;
 }
 
+/** The icon type a weapon file declares for its payload (missile, bomb, rocket, torpedo), if any. */
+function weaponIconType(inspector: VehicleBlkInspector, weaponBlk: string): string | undefined {
+  const tree = inspector.readStockAcesBlkTree(weaponBlk);
+  if (!tree) return undefined;
+  const stack: BlkBlock[] = [tree];
+  while (stack.length > 0) {
+    const b = stack.shift()!;
+    const p = b.params.find((x) => x.name === 'iconType' && x.value.type === 'string');
+    if (p && typeof p.value.value === 'string' && p.value.value !== '') return p.value.value;
+    stack.push(...b.blocks);
+  }
+  return undefined;
+}
+
 function resolvePrimaryStockUnitBlk(vehId: string, inspector: VehicleBlkInspector): string | undefined {
   const low = vehId.toLowerCase();
   const candidates = [
@@ -2033,6 +2047,20 @@ export function syncClientBlkPatches(
         if (!/\/(rocketguns|bombguns|containers|equipment|drop_tank|torpedoes|mines|wto_private)\//.test(valLow)) {
           swappedGunPaths.add(valLow);
         }
+        // An aircraft weapon slot draws its icon from the WeaponPreset's own iconType, not from the weapon
+        // file: a swapped missile or bomb kept showing the old weapon's icon. Use the new weapon's iconType
+        // unless the player set one for that preset.
+        const presetAt = op.path.findIndex((s) => /^weaponpreset(\[\d+\])?$/i.test(s));
+        if (/\/(rocketguns|bombguns|torpedoes)\//.test(valLow) && presetAt > 0
+          && /^weaponslots$/i.test(op.path[0] ?? '') && /^weapon(\[\d+\])?$/i.test(op.path[op.path.length - 1] ?? '')) {
+          const presetPath = op.path.slice(0, presetAt + 1);
+          const iconKey = `${presetPath.join('/')}::iconType`;
+          const userSet = patch.ops.some((o) => o.name === 'iconType' && o.path.join('/') === presetPath.join('/'));
+          const icon = weaponIconType(inspector, canonVal);
+          if (icon && !userSet && !genericOpsByTarget.get(targetLow)?.has(iconKey)) {
+            pushOp(targetLow, { path: presetPath, name: 'iconType', type: 'string', value: icon });
+          }
+        }
       }
     }
     if (swappedGunPaths.size > 0 && validVehicleIds.has(vehId)) {
@@ -2069,25 +2097,24 @@ export function syncClientBlkPatches(
           const hasBullet = blk.blocks.some((c) => c.name.toLowerCase() === 'bullet');
           if (!hasBullet || injectedBelts.has(bName) || existingWpMods.has(bLow)) continue;
           injectedBelts.add(bName);
-          // Borrow the icon badges (bulletsIconParam) and purchase limit (maxCount) from a vehicle that
-          // carries this gun natively; without them the client drew plain icons and capped the belt at 40.
+          // Borrow the display fields of a vehicle that carries this gun natively: icon badges for shells and
+          // missiles (bulletsIconParam), rounds per pack (ammoCount, e.g. a Bofors clip of 8 or a .50 belt of 391),
+          // purchase limit (maxCount), caliber and hasTracer. Without them the client drew plain icons and capped
+          // every belt at 40 single rounds. The belt stays free and needs no research (no reqModification).
           const native = typeof inspector.findStockAmmoModification === 'function' ? inspector.findStockAmmoModification(bName) : undefined;
-          const nativeMax = native?.maxCount;
           wpcostOps.push(
             { op: 'setParam', path: [vehId, 'modifications', bName], name: 'tier', value: { type: 'int', value: 0 }, createBlocks: true },
             { op: 'setParam', path: [vehId, 'modifications', bName], name: 'value', value: { type: 'int', value: 0 }, createBlocks: true },
             { op: 'setParam', path: [vehId, 'modifications', bName], name: 'costGold', value: { type: 'int', value: 0 }, createBlocks: true },
             { op: 'setParam', path: [vehId, 'modifications', bName], name: 'validIfBought', value: { type: 'bool', value: false }, createBlocks: true },
           );
-          // The default belt has no purchase cap natively; a belt with no native donor keeps the old cap of 40.
-          if (!native || nativeMax !== undefined) {
-            wpcostOps.push({ op: 'setParam', path: [vehId, 'modifications', bName], name: 'maxCount', value: { type: 'int', value: nativeMax ?? 40 }, createBlocks: true });
-          }
-          if (native?.bulletsIconParam !== undefined) {
-            wpcostOps.push({ op: 'setParam', path: [vehId, 'modifications', bName], name: 'bulletsIconParam', value: { type: 'int', value: native.bulletsIconParam }, createBlocks: true });
-          }
-          if (native?.ammoCount !== undefined) {
-            wpcostOps.push({ op: 'setParam', path: [vehId, 'modifications', bName], name: 'ammoCount', value: { type: 'int', value: native.ammoCount }, createBlocks: true });
+          if (native) {
+            for (const [name, value] of Object.entries(native)) {
+              wpcostOps.push({ op: 'setParam', path: [vehId, 'modifications', bName], name, value: { type: value.type, value: value.value }, createBlocks: true });
+            }
+          } else {
+            // No stock vehicle defines this belt: keep the previous cap.
+            wpcostOps.push({ op: 'setParam', path: [vehId, 'modifications', bName], name: 'maxCount', value: { type: 'int', value: 40 }, createBlocks: true });
           }
           if (primaryUnitHost) {
             pushOp(primaryUnitHost, {

@@ -214,7 +214,7 @@ export class VehicleBlkInspector {
   #wpcostByName: Map<string, BlkBlock> | undefined;
   #unittagsNames: Set<string> | null | undefined;
   #unittagsRoot: BlkBlock | null | undefined;
-  #ammoModCache: Map<string, Readonly<Record<string, number>> | undefined> | undefined;
+  #ammoModCache: Map<string, Readonly<Record<string, BlkValue>> | undefined> | undefined;
   #weaponCatalogCache: ReadonlyArray<{ readonly path: string; readonly name: string; readonly category: string }> | undefined;
   #sensorCatalogCache: ReadonlyArray<{ readonly path: string; readonly name: string; readonly category: string }> | undefined;
   readonly #vehicleBlksCache = new Map<string, readonly string[]>();
@@ -298,12 +298,14 @@ export class VehicleBlkInspector {
   }
 
   /**
-   * Integer fields of the first stock vehicle whose wpcost `modifications/<modName>` block sets
-   * `bulletsIconParam` (an ammo belt's icon badges, purchase limit). Swapped guns borrow these so
-   * their belts look and count like on the vehicle that carries the gun natively. `undefined`
+   * Display fields of an ammo belt as a stock vehicle that carries the gun natively defines it in wpcost
+   * `modifications/<modName>`: icon badges (`bulletsIconParam`, shells and missiles only), rounds per
+   * purchased pack (`ammoCount`, e.g. 8 for a Bofors clip, 391 for a .50 belt), purchase limit
+   * (`maxCount`), `caliber` and `hasTracer`. A vehicle that sets `bulletsIconParam` is preferred.
+   * Swapped guns borrow these so their belts look and count like on the native vehicle. `undefined`
    * when no stock vehicle defines that belt or `char.vromfs.bin` cannot be read.
    */
-  findStockAmmoModification(modName: string): Readonly<Record<string, number>> | undefined {
+  findStockAmmoModification(modName: string): Readonly<Record<string, BlkValue>> | undefined {
     const pack = this.#getPack('char.vromfs.bin');
     if (!pack) return undefined;
     try {
@@ -311,16 +313,21 @@ export class VehicleBlkInspector {
       const lower = modName.toLowerCase();
       if (this.#ammoModCache?.has(lower)) return this.#ammoModCache.get(lower);
       this.#ammoModCache ??= new Map();
-      let found: Record<string, number> | undefined;
+      const COPIED = new Set(['bulletsIconParam', 'ammoCount', 'maxCount', 'caliber', 'hasTracer']);
+      let fallback: BlkBlock | undefined;
+      let chosen: BlkBlock | undefined;
       for (const veh of this.#wpcostRoot?.blocks ?? []) {
         const mods = veh.blocks.find((b) => b.name === 'modifications');
         const mod = mods?.blocks.find((b) => b.name.toLowerCase() === lower);
-        if (!mod || !mod.params.some((p) => p.name === 'bulletsIconParam')) continue;
+        if (!mod) continue;
+        if (mod.params.some((p) => p.name === 'bulletsIconParam')) { chosen = mod; break; }
+        fallback ??= mod;
+      }
+      chosen ??= fallback;
+      let found: Record<string, BlkValue> | undefined;
+      if (chosen) {
         found = {};
-        for (const p of mod.params) {
-          if (p.value.type === 'int' && typeof p.value.value === 'number') found[p.name] = p.value.value;
-        }
-        break;
+        for (const p of chosen.params) if (COPIED.has(p.name)) found[p.name] = p.value;
       }
       this.#ammoModCache.set(lower, found);
       return found;
