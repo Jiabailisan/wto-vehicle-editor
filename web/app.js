@@ -3594,6 +3594,31 @@ function renderCommonPhysView() {
     return !l.includes('/weapons/') && !l.includes('/fm/') && !l.includes('/sensors/') && !l.includes('/weaponpresets/');
   });
 
+  // Quick Tuning writes rate of fire, reload time and magazine size into the vehicle's own Weapon block,
+  // which overrides the weapon file. Collect those mount values per weapon file so a weapon-file row can
+  // say which value actually applies instead of silently disagreeing with the Quick Tuning card.
+  const MOUNT_OVERRIDE_NAMES = ['shotFreq', 'reloadTime', 'bulletsCartridge'];
+  const mountOverrides = new Map();
+  if (primaryUnitFile) {
+    const unitOv = ovMapForFile(primaryUnitFile);
+    const stockOf = (pathStr, name) => primaryUnitFile.params.find((q) => q.pathStr === pathStr && q.name === name);
+    for (const q of primaryUnitFile.params) {
+      if (q.name !== 'blk' || q.type !== 'string' || !/^commonweapons\/weapon(\[\d+\])?$/i.test(q.pathStr || '')) continue;
+      const blkOv = unitOv.get(paramKey(q.pathStr, 'blk'));
+      const weaponLow = String(blkOv ? blkOv.value : q.value || '').replace(/\\/g, '/').toLowerCase();
+      if (!weaponLow) continue;
+      for (const name of MOUNT_OVERRIDE_NAMES) {
+        const ov = unitOv.get(paramKey(q.pathStr, name));
+        const stock = stockOf(q.pathStr, name);
+        const value = ov ? ov.value : (stock ? stock.value : undefined);
+        if (value === undefined) continue;
+        if (!mountOverrides.has(weaponLow)) mountOverrides.set(weaponLow, {});
+        const slot = mountOverrides.get(weaponLow);
+        if (!(name in slot)) slot[name] = value;
+      }
+    }
+  }
+
   let totalShown = 0;
   const renderedRows = [];
   let html = '';
@@ -3695,6 +3720,13 @@ function renderCommonPhysView() {
       const stockStr = p.isCustom ? (lang === 'zh' ? '(新增字段)' : '(Custom)') : (formatBlkVal(p.value, p.type, p.repeated) + formatReadableHint(p.name, p.value));
       const curHint = changed ? formatReadableHint(p.name, curVal) : '';
       const desc = describeParam(p, entryDomain);
+      // A weapon-file value that the vehicle's Weapon block overrides does not apply to this vehicle.
+      const mountVal = isWeaponFile && !p.pathStr && MOUNT_OVERRIDE_NAMES.includes(p.name)
+        ? (mountOverrides.get(String(blkPath || '').replace(/\\/g, '/').toLowerCase()) || {})[p.name]
+        : undefined;
+      const mountNote = mountVal === undefined ? '' : (lang === 'zh'
+        ? '本车武器挂载块已设为 ' + formatBlkVal(mountVal, p.type, false) + formatReadableHint(p.name, mountVal) + '，实际以挂载块为准（快速调校修改的就是这里）；此处是武器文件默认值。'
+        : 'This vehicle\'s Weapon block sets ' + formatBlkVal(mountVal, p.type, false) + formatReadableHint(p.name, mountVal) + ', which is what applies (Quick Tuning edits it); this row is the weapon-file default.');
 
       let inputHtml = '';
       if (p.type === 'bool' && !p.repeated) {
@@ -3748,7 +3780,8 @@ function renderCommonPhysView() {
         + (p.repeated ? '<span class="multi-tag">×' + p.count + '</span>' : '')
         + '</div><div class="stock-val mono" style="font-size:10px">' + esc(locHint) + '</div></td>'
         + '<td><div class="param-effect">' + esc(desc.effect) + '</div></td>'
-        + '<td>' + inputHtml + '<div class="stock-val mono">' + esc(t('stockValPrefix')) + esc(stockStr) + (curHint ? ' → ' + esc(curHint) : '') + '</div></td>'
+        + '<td>' + inputHtml + '<div class="stock-val mono">' + esc(t('stockValPrefix')) + esc(stockStr) + (curHint ? ' → ' + esc(curHint) : '') + '</div>'
+        + (mountNote ? '<div class="stock-val" style="color:var(--accent)">' + esc(mountNote) + '</div>' : '') + '</td>'
         + '<td>' + (changed ? '<button class="small danger" data-crevert="' + rowIdx + '">' + esc(t('revert')) + '</button>' : '<span style="color:var(--muted);font-size:11px">' + esc(t('stock')) + '</span>') + '</td>'
         + '</tr>';
     }
