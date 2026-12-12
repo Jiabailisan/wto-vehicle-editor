@@ -1563,6 +1563,20 @@ export function deriveCardShopOps(
   return ops;
 }
 
+/** Round names of a gun's default bullets (its own `bullet` blocks), in order. */
+function defaultBulletNames(block: BlkBlock): string[] {
+  return block.blocks
+    .filter((b) => b.name.toLowerCase() === 'bullet')
+    .map((b) => {
+      const p = b.params.find((x) => x.name === 'bulletName' && x.value.type === 'string');
+      return p && typeof p.value.value === 'string' ? p.value.value.toLowerCase() : '';
+    });
+}
+
+function sameBulletNames(a: readonly string[], b: readonly string[]): boolean {
+  return a.length > 0 && a.length === b.length && a.every((x, i) => x !== '' && x === b[i]);
+}
+
 /** The icon type a weapon file declares for its payload (missile, bomb, rocket, torpedo), if any. */
 function weaponIconType(inspector: VehicleBlkInspector, weaponBlk: string): string | undefined {
   const tree = inspector.readStockAcesBlkTree(weaponBlk);
@@ -2084,9 +2098,27 @@ export function syncClientBlkPatches(
         }
       }
       const injectedBelts = new Set<string>();
+      const hostIconKeys = new Set<string>();
+      if (stockWp.ok) {
+        for (const p of stockWp.params) {
+          if (p.path.length === 1 && p.path[0]!.toLowerCase() === 'bulletsiconparams') hostIconKeys.add(p.name.toLowerCase());
+        }
+      }
+      const iconParamSet = new Set<string>();
       for (const gunPath of swappedGunPaths) {
         const gunTree = inspector.readStockAcesBlkTree(gunPath);
         if (!gunTree) continue;
+        const weaponName = (gunPath.split('/').pop() ?? '').replace(/\.blk$/i, '');
+        // A vehicle that carries this gun natively decides which belts are listed (a belt that only repeats
+        // the default rounds is left out, so it does not show twice) and gives the default rounds their icon
+        // badges through its bulletsIconParams/<weapon> entry.
+        const beltNames = gunTree.blocks.filter((b) => b.blocks.some((c) => c.name.toLowerCase() === 'bullet') && b.name.toLowerCase() !== 'bullet').map((b) => b.name);
+        const carrier = typeof inspector.findNativeGunCarrier === 'function' ? inspector.findNativeGunCarrier(weaponName, beltNames) : undefined;
+        if (carrier?.iconParam && !hostIconKeys.has(weaponName.toLowerCase()) && !iconParamSet.has(weaponName.toLowerCase())) {
+          iconParamSet.add(weaponName.toLowerCase());
+          wpcostOps.push({ op: 'setParam', path: [vehId, 'bulletsIconParams'], name: weaponName, value: { type: carrier.iconParam.type, value: carrier.iconParam.value }, createBlocks: true });
+        }
+        const rootBullets = defaultBulletNames(gunTree);
         for (const blk of gunTree.blocks) {
           const bName = blk.name;
           const bLow = bName.toLowerCase();
@@ -2096,25 +2128,25 @@ export function syncClientBlkPatches(
           ) continue;
           const hasBullet = blk.blocks.some((c) => c.name.toLowerCase() === 'bullet');
           if (!hasBullet || injectedBelts.has(bName) || existingWpMods.has(bLow)) continue;
+          // A vehicle that declares this exact gun decides the list. Otherwise (the closest vehicle only shares belt
+          // names with a related gun) every belt is kept except one that just repeats the default rounds, unless
+          // that vehicle lists it too (e.g. a missile launcher whose only belt is its default missile).
+          const listed = carrier?.mods.has(bLow) ?? false;
+          if (carrier?.iconParam ? !listed : (!listed && sameBulletNames(defaultBulletNames(blk), rootBullets))) continue;
           injectedBelts.add(bName);
-          // Borrow the display fields of a vehicle that carries this gun natively: icon badges for shells and
-          // missiles (bulletsIconParam), rounds per pack (ammoCount, e.g. a Bofors clip of 8 or a .50 belt of 391),
-          // purchase limit (maxCount), caliber and hasTracer. Without them the client drew plain icons and capped
-          // every belt at 40 single rounds. The belt stays free and needs no research (no reqModification).
-          const native = typeof inspector.findStockAmmoModification === 'function' ? inspector.findStockAmmoModification(bName) : undefined;
+          // Display fields only (icon badges, caliber, tracer flag), from the carrier or any stock vehicle that
+          // lists this belt. Purchase counts are not copied: the belt stays free, needs no research and shows no
+          // owned/max counter or low-ammo warning, like a native belt without maxCount.
+          const fields = carrier?.mods.get(bLow)
+            ?? (typeof inspector.findStockAmmoModification === 'function' ? inspector.findStockAmmoModification(bName) : undefined);
           wpcostOps.push(
             { op: 'setParam', path: [vehId, 'modifications', bName], name: 'tier', value: { type: 'int', value: 0 }, createBlocks: true },
             { op: 'setParam', path: [vehId, 'modifications', bName], name: 'value', value: { type: 'int', value: 0 }, createBlocks: true },
             { op: 'setParam', path: [vehId, 'modifications', bName], name: 'costGold', value: { type: 'int', value: 0 }, createBlocks: true },
             { op: 'setParam', path: [vehId, 'modifications', bName], name: 'validIfBought', value: { type: 'bool', value: false }, createBlocks: true },
           );
-          if (native) {
-            for (const [name, value] of Object.entries(native)) {
-              wpcostOps.push({ op: 'setParam', path: [vehId, 'modifications', bName], name, value: { type: value.type, value: value.value }, createBlocks: true });
-            }
-          } else {
-            // No stock vehicle defines this belt: keep the previous cap.
-            wpcostOps.push({ op: 'setParam', path: [vehId, 'modifications', bName], name: 'maxCount', value: { type: 'int', value: 40 }, createBlocks: true });
+          for (const [name, value] of Object.entries(fields ?? {})) {
+            wpcostOps.push({ op: 'setParam', path: [vehId, 'modifications', bName], name, value: { type: value.type, value: value.value }, createBlocks: true });
           }
           if (primaryUnitHost) {
             pushOp(primaryUnitHost, {

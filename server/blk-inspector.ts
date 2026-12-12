@@ -206,6 +206,12 @@ export function flattenBlkBlock(root: BlkBlock): {
   return { params, blockPaths: [...blockPathSet] };
 }
 
+/**
+ * Ammo fields a swapped gun borrows for display. Purchase fields (maxCount, ammoCount, reqModification, value)
+ * are deliberately not copied: injected belts stay free and uncounted, like a native belt without maxCount.
+ */
+const CARRIED_AMMO_FIELDS = new Set(['bulletsIconParam', 'caliber', 'hasTracer']);
+
 export class VehicleBlkInspector {
   readonly #gameFolder: string;
   #acesPack: OpenedPack | null | undefined;
@@ -215,6 +221,7 @@ export class VehicleBlkInspector {
   #unittagsNames: Set<string> | null | undefined;
   #unittagsRoot: BlkBlock | null | undefined;
   #ammoModCache: Map<string, Readonly<Record<string, BlkValue>> | undefined> | undefined;
+  #carrierCache: Map<string, { vehicle: string; iconParam?: BlkValue; mods: Map<string, Record<string, BlkValue>> } | undefined> | undefined;
   #weaponCatalogCache: ReadonlyArray<{ readonly path: string; readonly name: string; readonly category: string }> | undefined;
   #sensorCatalogCache: ReadonlyArray<{ readonly path: string; readonly name: string; readonly category: string }> | undefined;
   readonly #vehicleBlksCache = new Map<string, readonly string[]>();
@@ -298,12 +305,63 @@ export class VehicleBlkInspector {
   }
 
   /**
-   * Display fields of an ammo belt as a stock vehicle that carries the gun natively defines it in wpcost
-   * `modifications/<modName>`: icon badges (`bulletsIconParam`, shells and missiles only), rounds per
-   * purchased pack (`ammoCount`, e.g. 8 for a Bofors clip, 391 for a .50 belt), purchase limit
-   * (`maxCount`), `caliber` and `hasTracer`. A vehicle that sets `bulletsIconParam` is preferred.
-   * Swapped guns borrow these so their belts look and count like on the native vehicle. `undefined`
-   * when no stock vehicle defines that belt or `char.vromfs.bin` cannot be read.
+   * How a stock vehicle that carries `weaponName` natively presents its ammo, read from its wpcost entry.
+   * The vehicle is the one declaring `bulletsIconParams/<weaponName>` (the icon badges of the gun's default
+   * rounds); without such a vehicle, the one listing most of `beltNames` (belt names are shared between
+   * related guns, so the best overlap is the closest match). `mods` holds the ammo modifications that
+   * vehicle lists, by lower-case name, with their display fields (`bulletsIconParam`, `caliber`,
+   * `hasTracer`): a belt that only repeats a gun's default rounds is left out there, so copying this list
+   * avoids duplicate entries. `iconParam` is set only when the vehicle declares the gun itself.
+   * `undefined` when no stock vehicle lists any of the belts or the pack is unreadable.
+   */
+  findNativeGunCarrier(weaponName: string, beltNames: readonly string[] = []): { readonly vehicle: string; readonly iconParam?: BlkValue; readonly mods: ReadonlyMap<string, Readonly<Record<string, BlkValue>>> } | undefined {
+    const pack = this.#getPack('char.vromfs.bin');
+    if (!pack) return undefined;
+    try {
+      this.#ensureWpcostIndex(pack);
+      const lower = weaponName.toLowerCase();
+      const belts = new Set(beltNames.map((n) => n.toLowerCase()));
+      const cacheKey = lower + '|' + [...belts].sort().join(',');
+      this.#carrierCache ??= new Map();
+      if (this.#carrierCache.has(cacheKey)) return this.#carrierCache.get(cacheKey);
+      const exact: { veh: BlkBlock; icon: BlkValue }[] = [];
+      let best: { veh: BlkBlock; overlap: number } | undefined;
+      for (const veh of this.#wpcostRoot?.blocks ?? []) {
+        const icon = veh.blocks.find((b) => b.name === 'bulletsIconParams')?.params.find((p) => p.name.toLowerCase() === lower);
+        if (icon) { exact.push({ veh, icon: icon.value }); continue; }
+        if (belts.size === 0 || exact.length > 0) continue;
+        const listed = veh.blocks.find((b) => b.name === 'modifications')?.blocks ?? [];
+        const overlap = listed.filter((m) => belts.has(m.name.toLowerCase())).length;
+        if (overlap > 0 && (!best || overlap > best.overlap)) best = { veh, overlap };
+      }
+      // Every vehicle that declares the gun contributes its belts (one may lack a shell another carries);
+      // without any, the closest related vehicle does.
+      const sources = exact.length > 0 ? exact.map((x) => x.veh) : (best ? [best.veh] : []);
+      let found: { vehicle: string; iconParam?: BlkValue; mods: Map<string, Record<string, BlkValue>> } | undefined;
+      if (sources.length > 0) {
+        const mods = new Map<string, Record<string, BlkValue>>();
+        for (const veh of sources) {
+          for (const mod of veh.blocks.find((b) => b.name === 'modifications')?.blocks ?? []) {
+            const key = mod.name.toLowerCase();
+            if (mods.has(key)) continue;
+            const fields: Record<string, BlkValue> = {};
+            for (const p of mod.params) if (CARRIED_AMMO_FIELDS.has(p.name)) fields[p.name] = p.value;
+            mods.set(key, fields);
+          }
+        }
+        found = { vehicle: sources[0]!.name, ...(exact.length > 0 ? { iconParam: exact[0]!.icon } : {}), mods };
+      }
+      this.#carrierCache.set(cacheKey, found);
+      return found;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * Display fields (`bulletsIconParam`, `caliber`, `hasTracer`) of an ammo belt as some stock vehicle
+   * defines it in wpcost `modifications/<modName>`, preferring one that sets `bulletsIconParam`. Used when
+   * no stock vehicle declares the gun itself. `undefined` when no vehicle defines that belt.
    */
   findStockAmmoModification(modName: string): Readonly<Record<string, BlkValue>> | undefined {
     const pack = this.#getPack('char.vromfs.bin');
@@ -313,7 +371,6 @@ export class VehicleBlkInspector {
       const lower = modName.toLowerCase();
       if (this.#ammoModCache?.has(lower)) return this.#ammoModCache.get(lower);
       this.#ammoModCache ??= new Map();
-      const COPIED = new Set(['bulletsIconParam', 'ammoCount', 'maxCount', 'caliber', 'hasTracer']);
       let fallback: BlkBlock | undefined;
       let chosen: BlkBlock | undefined;
       for (const veh of this.#wpcostRoot?.blocks ?? []) {
@@ -327,7 +384,7 @@ export class VehicleBlkInspector {
       let found: Record<string, BlkValue> | undefined;
       if (chosen) {
         found = {};
-        for (const p of chosen.params) if (COPIED.has(p.name)) found[p.name] = p.value;
+        for (const p of chosen.params) if (CARRIED_AMMO_FIELDS.has(p.name)) found[p.name] = p.value;
       }
       this.#ammoModCache.set(lower, found);
       return found;

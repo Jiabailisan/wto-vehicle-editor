@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
- * Swapped-gun belt regression: when a vehicle's gun is replaced, its injected ammo belts borrow the icon
- * badges (bulletsIconParam) and purchase limit (maxCount) of a vehicle that carries the gun natively, so
- * the loadout screen shows the same icons and limits instead of plain icons capped at 40.
+ * Swapped-gun belt regression: a replaced gun lists the belts a vehicle that carries it natively lists
+ * (no duplicate of the default rounds), with the native icon badges for every belt and for the default
+ * rounds; belts stay free and uncounted (no maxCount, so no owned/max counter or low-ammo warning);
+ * a missile or bomb swapped into an aircraft slot takes its own icon.
  *
  * Usage: node scripts/swap-belt-check.mjs <gameFolder>
  */
@@ -28,11 +29,13 @@ assert.ok(mount, 'host has a main weapon');
 let passed = 0;
 const check = (name, fn) => { fn(); passed++; console.log('  [PASS] ' + name); };
 
-check('the native ammo entry is found in stock wpcost', () => {
-  const ahead = insp.findStockAmmoModification('40mm_ctc_ahead');
-  assert.equal(ahead.bulletsIconParam.value, 43);
-  assert.equal(ahead.maxCount.value, 573);
-  assert.equal(insp.findStockAmmoModification('no_such_belt_xyz'), undefined);
+check('the native carrier of a gun is found in stock wpcost', () => {
+  const c = insp.findNativeGunCarrier('40mm_ctc_user_cannon');
+  assert.ok(c, 'carrier found');
+  assert.equal(c.iconParam.value, 24);
+  assert.equal(c.mods.get('40mm_ctc_ahead').bulletsIconParam.value, 43);
+  assert.equal(c.mods.get('40mm_ctc_ahead').maxCount, undefined, 'purchase counts are not carried');
+  assert.equal(insp.findNativeGunCarrier('no_such_gun_xyz'), undefined);
 });
 
 const tmp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), 'swap-belt-'));
@@ -48,14 +51,15 @@ try {
   idx.syncClientBlkPatches(tmp, store, new Set([HOST]), insp);
   const doc = JSON.parse(fs.readFileSync(path.join(tmp, 'client/packs/char.vromfs.bin/config/wpcost.blk.patch.jsonc'), 'utf8'));
   const field = (belt, name) => doc.ops.find((o) => o.op === 'setParam' && o.path.join('/') === HOST + '/modifications/' + belt && o.name === name);
-  check('a purchasable belt gets the native icon badges and purchase limit', () => {
+  check('belts get the native icon badges and stay free and uncounted', () => {
     assert.equal(field('40mm_ctc_ahead', 'bulletsIconParam')?.value.value, 43);
-    assert.equal(field('40mm_ctc_ahead', 'maxCount')?.value.value, 573);
-    assert.equal(field('40mm_ctc_ahead', 'value')?.value.value, 0, 'still free');
-  });
-  check('the default belt gets its icon badges and no purchase cap', () => {
+    assert.equal(field('40mm_ctc_ahead', 'value')?.value.value, 0, 'free');
+    assert.equal(field('40mm_ctc_ahead', 'maxCount'), undefined, 'no counter');
     assert.equal(field('40mm_ctc_he', 'bulletsIconParam')?.value.value, 51);
-    assert.equal(field('40mm_ctc_he', 'maxCount'), undefined);
+  });
+  check('the default rounds get their icon badges through bulletsIconParams', () => {
+    const op = doc.ops.find((o) => o.op === 'setParam' && o.path.join('/') === HOST + '/bulletsIconParams' && o.name === '40mm_ctc_user_cannon');
+    assert.equal(op?.value.value, 24);
   });
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
@@ -87,22 +91,29 @@ const swapOp = (unitBlkPath, match, to) => {
   return { path: p.path, name: 'blk', type: 'string', value: to };
 };
 
-check('a clip-fed gun (Bofors L60) gets its clip size and purchase limit', () => {
+check('a belt that only repeats the default rounds is not listed twice (57 mm AU-220M)', () => {
+  const { wp } = plan(HOST, unitBlk, [{ path: mount.path, name: 'blk', type: 'string', value: 'gamedata/weapons/groundModels_weapons/57mm_au_220m_user_cannon.blk' }]);
+  assert.equal(fieldOf(wp, HOST, '57mm_ussr_AP', 'tier'), undefined, 'BR-281U belt duplicates the default rounds');
+  assert.equal(fieldOf(wp, HOST, '57mm_APFSDS', 'bulletsIconParam')?.value.value, 24);
+  assert.equal(fieldOf(wp, HOST, '57mm_ussr_HE', 'bulletsIconParam')?.value.value, 51);
+  const icon = wp.ops.find((o) => o.path.join('/') === HOST + '/bulletsIconParams' && o.name === '57mm_au_220m_user_cannon');
+  assert.equal(icon?.value.value, 43);
+});
+check('a clip-fed gun (Bofors L60) lists its belts without purchase counters', () => {
   const { wp } = plan(HOST, unitBlk, [{ path: mount.path, name: 'blk', type: 'string', value: 'gamedata/weapons/groundModels_weapons/40mm_l60_bofors_user_cannon.blk' }]);
-  assert.equal(fieldOf(wp, HOST, '40mm_bofors_l60_navy_universal', 'ammoCount')?.value.value, 8, 'clip of 8');
-  assert.equal(fieldOf(wp, HOST, '40mm_bofors_l60_navy_universal', 'maxCount'), undefined, 'default belt uncapped');
-  assert.equal(fieldOf(wp, HOST, '40mm_bofors_l60_navy_ap', 'maxCount')?.value.value, 5000);
-  assert.equal(fieldOf(wp, HOST, '40mm_bofors_l60_navy_ap', 'ammoCount')?.value.value, 8);
+  const listed = wp.ops.filter((o) => o.name === 'tier' && /\/modifications\/40mm_bofors_l60/.test(o.path.join('/')));
+  assert.ok(listed.length > 0, 'Bofors belts listed');
+  assert.ok(!wp.ops.some((o) => o.name === 'maxCount' && /\/modifications\/40mm_bofors_l60/.test(o.path.join('/'))), 'no counters');
 });
 check('a ground ATGM launcher gets its missile icon badges', () => {
   const { wp } = plan(HOST, unitBlk, [{ path: mount.path, name: 'blk', type: 'string', value: 'gamedata/weapons/groundModels_weapons/125mm_9m113_launcher_user_cannon.blk' }]);
   assert.equal(fieldOf(wp, HOST, '125mm_9m113_atgm', 'bulletsIconParam')?.value.value, 14);
 });
-check('an aircraft belt-fed cannon gets belt size and purchase limit', () => {
+check('an aircraft belt-fed cannon lists its belts without counters or badges', () => {
   const P = 'p-51d-5', pBlk = 'gamedata/flightmodels/p-51d-5.blk';
   const { wp } = plan(P, pBlk, [swapOp(pBlk, /gunbrowning50_m2_late/i, 'gamedata/weapons/cannonm61a1.blk')]);
-  assert.equal(fieldOf(wp, P, 'M60_air_targets', 'ammoCount')?.value.value, 1000);
-  assert.equal(fieldOf(wp, P, 'M60_air_targets', 'maxCount')?.value.value, 30);
+  assert.equal(fieldOf(wp, P, 'M60_air_targets', 'value')?.value.value, 0, 'listed and free');
+  assert.equal(fieldOf(wp, P, 'M60_air_targets', 'maxCount'), undefined, 'no counter');
   assert.equal(fieldOf(wp, P, 'M60_air_targets', 'bulletsIconParam'), undefined, 'belts carry no icon badges natively');
 });
 check('a missile swapped into an aircraft slot takes the new missile icon', () => {
