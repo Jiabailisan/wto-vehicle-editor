@@ -1417,7 +1417,7 @@ type SerializedBlkOp =
   | { op: 'setParam'; path: string[]; name: string; value: { type: AnyBlkType; value: unknown }; createBlocks?: boolean }
   | { op: 'removeParam'; path: string[]; name: string }
   | { op: 'addParam'; path: string[]; name: string; value: { type: AnyBlkType; value: unknown }; createBlocks?: boolean }
-  | { op: 'addBlock'; path: string[]; name: string; block?: SerializedBlkBlueprint; createBlocks?: boolean }
+  | { op: 'addBlock'; path: string[]; name: string; block?: SerializedBlkBlueprint; createBlocks?: boolean; before?: string; after?: string }
   | { op: 'removeBlock'; path: string[] }
   | { op: 'cloneBlock'; from: string[]; toParent: string[]; newName: string; replaceExisting?: boolean };
 
@@ -1561,6 +1561,59 @@ export function deriveCardShopOps(
     }
   }
   return ops;
+}
+
+/** Ammo belt names a weapon file offers (its top-level blocks holding `bullet` or `rocket` blocks). */
+function weaponBeltNames(inspector: VehicleBlkInspector, weaponBlk: string): string[] {
+  const tree = inspector.readStockAcesBlkTree(weaponBlk);
+  if (!tree) return [];
+  return tree.blocks
+    .filter((b) => b.name.toLowerCase() !== 'bullet' && b.blocks.some((c) => /^(bullet|rocket)$/i.test(c.name)))
+    .map((b) => b.name);
+}
+
+/**
+ * Lower-case belt names of guns that the player's edits remove from the vehicle entirely and that no weapon
+ * left on it (including weapons reached through preset files) still offers.
+ */
+function beltsOfReplacedGuns(
+  inspector: VehicleBlkInspector,
+  vehId: string,
+  unitBlk: string,
+  aces: readonly { targetBlk: string; ops: readonly { path: readonly string[]; name: string; value: unknown }[] }[],
+): Set<string> {
+  const unit = inspector.inspectAcesBlk(unitBlk);
+  if (!unit.ok) return new Set();
+  const isWeapon = (v: unknown): v is string => typeof v === 'string' && /^gamedata\/weapons\/.+\.blk$/i.test(v.replaceAll('\\', '/'));
+  const norm = (v: string) => v.replaceAll('\\', '/').toLowerCase();
+  const overrides = new Map<string, string>();
+  for (const patch of aces) {
+    if (patch.targetBlk.toLowerCase() !== unitBlk.toLowerCase()) continue;
+    for (const op of patch.ops) if (op.name.toLowerCase() === 'blk' && isWeapon(op.value)) overrides.set(op.path.join('/').toLowerCase(), norm(op.value));
+  }
+  const replaced = new Set<string>();
+  const used = new Set<string>();
+  for (const p of unit.params) {
+    if (p.name.toLowerCase() !== 'blk' || !isWeapon(p.value)) continue;
+    const stock = norm(p.value);
+    const now = overrides.get((p.pathStr ?? '').toLowerCase()) ?? stock;
+    if (now !== stock) replaced.add(stock);
+    used.add(now);
+  }
+  // Weapons the unit reaches only through preset files stay on the vehicle.
+  const unitRefs = new Set(unit.params.filter((p) => p.name.toLowerCase() === 'blk' && isWeapon(p.value)).map((p) => norm(p.value as string)));
+  for (const b of inspector.findVehicleAcesBlks(vehId)) {
+    const l = norm(b);
+    if (l.startsWith('gamedata/weapons/') && !unitRefs.has(l)) used.add(l);
+  }
+  const offered = new Set<string>();
+  for (const w of used) for (const n of weaponBeltNames(inspector, w)) offered.add(n.toLowerCase());
+  const orphan = new Set<string>();
+  for (const w of replaced) {
+    if (used.has(w)) continue;
+    for (const n of weaponBeltNames(inspector, w)) if (!offered.has(n.toLowerCase())) orphan.add(n.toLowerCase());
+  }
+  return orphan;
 }
 
 /** Round names of a gun's default bullets (its own `bullet` blocks), in order. */
@@ -2097,6 +2150,21 @@ export function syncClientBlkPatches(
           existingWpMods.add(rawOp.path[1]!.toLowerCase());
         }
       }
+      // Belts of a gun the swap removes entirely stay in the host's wpcost; in battle the client takes the
+      // first ammo group of that list as the default-rounds slot, finds no weapon for it and draws an empty
+      // icon. They are removed, and the new gun's belts take their place in the list.
+      const stockModOrder: string[] = [];
+      if (stockWp.ok) {
+        for (const p of stockWp.params) {
+          if (p.path.length >= 2 && p.path[0]!.toLowerCase() === 'modifications' && !stockModOrder.includes(p.path[1]!)) stockModOrder.push(p.path[1]!);
+        }
+      }
+      const userRawMods = new Set(entry.wpcostRaw
+        .filter((o) => o.path.length >= 2 && o.path[0]!.toLowerCase() === 'modifications')
+        .map((o) => o.path[1]!.toLowerCase()));
+      const orphanBelts = primaryUnitHost ? beltsOfReplacedGuns(inspector, vehId, primaryUnitHost, entry.aces) : new Set<string>();
+      const removedBelts = stockModOrder.filter((m) => orphanBelts.has(m.toLowerCase()) && !userRawMods.has(m.toLowerCase()));
+      const beltAnchor = removedBelts[0];
       const injectedBelts = new Set<string>();
       const hostIconKeys = new Set<string>();
       if (stockWp.ok) {
@@ -2134,6 +2202,7 @@ export function syncClientBlkPatches(
           const listed = carrier?.mods.has(bLow) ?? false;
           if (carrier?.iconParam ? !listed : (!listed && sameBulletNames(defaultBulletNames(blk), rootBullets))) continue;
           injectedBelts.add(bName);
+          if (beltAnchor) wpcostOps.push({ op: 'addBlock', path: [vehId, 'modifications'], name: bName, before: beltAnchor });
           // Display fields only (icon badges, caliber, tracer flag), from the carrier or any stock vehicle that
           // lists this belt. Purchase counts are not copied: the belt stays free, needs no research and shows no
           // owned/max counter or low-ammo warning, like a native belt without maxCount.
@@ -2158,6 +2227,10 @@ export function syncClientBlkPatches(
             });
           }
         }
+      }
+      for (const name of removedBelts) {
+        if (injectedBelts.has(name)) continue;
+        wpcostOps.push({ op: 'removeBlock', path: [vehId, 'modifications', name] });
       }
     }
   }

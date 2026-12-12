@@ -126,4 +126,32 @@ check('a missile swapped into an aircraft slot takes the new missile icon', () =
   const { unit: kept } = plan(F, fBlk, [op, { path: op.path.slice(0, op.path.findIndex((s) => /^weaponpreset/i.test(s)) + 1), name: 'iconType', type: 'string', value: 'my_icon' }]);
   assert.equal(kept.ops.find((o) => o.name === 'iconType' && o.path.join('/') === presetPath)?.value.value, 'my_icon', 'a player-set icon is kept');
 });
+check('the replaced gun\'s belts leave the list and the new belts take their place', () => {
+  // The panel swaps every mount holding the same gun, including the smoke-mod copy of commonWeapons.
+  const same = unit.params.filter((p) => p.name === 'blk' && String(p.value).toLowerCase() === String(mount.value).toLowerCase());
+  assert.ok(same.length > 1, 'the mod copy references the same gun');
+  const { wp } = plan(HOST, unitBlk, same.map((p) => ({ path: p.path, name: 'blk', type: 'string', value: GUN })));
+  const stockWp = insp.inspectWpcostVehicle(HOST);
+  const order = [];
+  for (const p of stockWp.params) if (p.path[0] === 'modifications' && !order.includes(p.path[1])) order.push(p.path[1]);
+  const removed = wp.ops.filter((o) => o.op === 'removeBlock').map((o) => o.path[2]);
+  assert.ok(removed.length > 0, 'old main-gun belts removed');
+  const oldGun = String(mount.value).toLowerCase();
+  const oldTree = insp.readStockAcesBlkTree(oldGun);
+  const oldBelts = new Set(oldTree.blocks.filter((b) => b.blocks.some((c) => /^(bullet|rocket)$/i.test(c.name)) && b.name !== 'bullet').map((b) => b.name));
+  assert.ok(removed.every((n) => oldBelts.has(n)), 'only belts of the replaced gun are removed: ' + removed.join(','));
+  const anchor = order.find((m) => removed.includes(m));
+  const added = wp.ops.filter((o) => o.op === 'addBlock' && o.path.join('/') === HOST + '/modifications');
+  assert.ok(added.length > 0 && added.every((o) => o.before === anchor), 'new belts inserted where the old ones were');
+  const firstRemove = wp.ops.findIndex((o) => o.op === 'removeBlock');
+  assert.ok(wp.ops.findIndex((o) => o.op === 'addBlock') < firstRemove, 'insert before removing the anchor');
+});
+check('swapping only one of the mounts that share a gun removes nothing', () => {
+  const { wp } = plan(HOST, unitBlk, [{ path: mount.path, name: 'blk', type: 'string', value: GUN }]);
+  assert.equal(wp.ops.filter((o) => o.op === 'removeBlock').length, 0, 'the smoke-mod copy still uses the old gun');
+});
+check('editing a gun without swapping it removes nothing', () => {
+  const { wp } = plan(HOST, unitBlk, [{ path: mount.path, name: 'speedYaw', type: 'real', value: 50 }]);
+  assert.equal(wp.ops.filter((o) => o.op === 'removeBlock').length, 0);
+});
 console.log('swap-belt-check: ' + passed + ' passed');
