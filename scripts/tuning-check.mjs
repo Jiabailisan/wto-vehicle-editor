@@ -25,7 +25,7 @@ const stubs = {
   getOrCreateAcesFileMap: () => new Map(), selectedId: '', activeTab: 'tuning', draftWpcostRaw: new Map(),
 };
 const T = new Function('deps', 'var {' + Object.keys(stubs).join(',') + '} = deps;\n' + src
-  + '\nreturn { airThermalCard, ammoCards, shellCards, makeTuneCtx, makeWpcostCtx,'
+  + '\nreturn { airThermalCard, ammoCards, shellCards, ordnanceCards, makeTuneCtx, makeWpcostCtx, setOrd: (v) => { tuneSelectedOrdnance = v; },'
   + ' setDetail: (d) => { currentDetail = d; }, setDraft: (m) => { draftAcesByFile = m; }, setWpcost: (v) => { tuneWpcost = v; } };')(stubs);
 
 function load(id) {
@@ -74,5 +74,39 @@ check('a merged naval ammo card names every trigger it covers', () => {
     const n = String(c.sub).split(' + ').length;
     assert.ok(n < 2 || /…|,/.test(c.title) || !/gunner\d/.test(c.title), 'merged card title lists its triggers: ' + c.title);
   }
+});
+function ordCard(id, pick) {
+  const blks = insp.findVehicleAcesBlks(id);
+  T.setDetail({ id, unitClass: 'tank', availableAcesBlks: blks });
+  T.setDraft(new Map());
+  const map = new Map();
+  for (const b of blks) if (/\/(rocketguns|bombguns|torpedoes|navalmodels_weapons)\//i.test(b)) { const r = insp.inspectAcesBlk(b); if (r.ok) map.set(b.toLowerCase(), T.makeTuneCtx(r)); }
+  T.ordnanceCards(map);
+  const target = blks.find((b) => pick.test(b));
+  assert.ok(target, id + ' carries ' + pick);
+  T.setOrd(target);
+  const card = T.ordnanceCards(map)[0];
+  assert.equal(card.sub.toLowerCase(), target.split('/').pop().toLowerCase());
+  return card;
+}
+const edit = (card, key, value) => { const st = Object.fromEntries(card.fields.map((f) => [f.key, f.value])); st[key] = String(value); return card.compute(st).changes; };
+check('bombs are listed and their explosive mass is editable', () => {
+  const card = ordCard('f-4s', /\/bombguns\//i);
+  assert.ok(card.fields.some((f) => f.key === 'expl'));
+  const ch = edit(card, 'expl', 100);
+  assert.ok(ch.some((c) => c.pathStr === 'bomb' && c.name === 'explosiveMass' && c.value === 100));
+});
+check('a naval missile launcher edits every belt together', () => {
+  const card = ordCard('cn_destroyer_type052d', /rocket_hhq9_vls/i);
+  const ch = edit(card, 'dist', 200).filter((c) => c.name === 'maxDistance');
+  assert.ok(ch.length > 1, 'all belts written');
+  assert.ok(ch.every((c) => /bullet\/rocket$/i.test(c.pathStr) && c.value === 200000));
+});
+check('a torpedo exposes speed (km/h) and range', () => {
+  const card = ordCard('us_sub_tang', /\/torpedoes\//i);
+  const spd = card.fields.find((f) => f.key === 'tspd');
+  assert.ok(spd && card.fields.some((f) => f.key === 'trange'));
+  const ch = edit(card, 'tspd', 108);
+  assert.ok(ch.some((c) => c.pathStr === 'torpedo' && c.name === 'maxSpeedInWater' && Math.abs(c.value - 30) < 1e-6), '108 km/h = 30 m/s');
 });
 console.log('tuning-check: ' + passed + ' passed');

@@ -97,9 +97,9 @@ const TUNE_TEXT = {
     airCmTitle: '干扰物 · 热诱 / 箔条', airCmBullets: '单发器干扰物数量', airCmTotal: '单套预设总量', airCmSlots: '同步挂架槽位',
     airCmHint: '改动会同步写入本机所有挂载预设中的同款干扰物发射器，一键增配热诱/箔条备弹。',
     airGunTitle: '机载火炮 · ', airGunHint: '改动同步写入 WeaponSlots 中所有同款机炮槽位，射速与备弹仅对本机生效。',
-    ordTitle: '导弹 / 火箭 · 快速调校', ordSelect: '选择挂载导弹 / 火箭', ordMaxDist: '最大射程', ordMaxG: '最大过载', ordEndSpd: '末端极速', ordExpl: '装药当量', ordProx: '近炸引信半径', ordSeeker: '导引头锁定距离',
-    ordNoParams: '未能读取该导弹/火箭的可调校参数，请在上方下拉框切换其他挂载，或前往「完整载具参数修改」修改。',
-    ordHint: '下拉列表包含本机全部挂载导弹/火箭（含跨车新替换的武器）；开启「私有武器克隆」后保存时会自动克隆为本机专属武器，不污染其他载具与 AI。',
+    ordTitle: '导弹 / 火箭 / 炸弹 / 鱼雷 · 快速调校', ordSelect: '选择挂载弹药', ordMass: '弹体质量', ordTorpSpd: '水中航速', ordTorpRange: '航程', ordArm: '解除保险距离', ordMaxDist: '最大射程', ordMaxG: '最大过载', ordEndSpd: '末端极速', ordExpl: '装药当量', ordProx: '近炸引信半径', ordSeeker: '导引头锁定距离',
+    ordNoParams: '未能读取该弹药的可调校参数，请在上方下拉框切换其他挂载，或前往「完整载具参数修改」修改。',
+    ordHint: '下拉列表包含本车全部导弹、火箭、舰载导弹发射器、炸弹与鱼雷（含换装的武器）；舰载发射器的各弹种组同步修改；开启「私有武器克隆」后保存时会自动克隆为本机专属武器，不污染其他载具与 AI。',
     // Shell / Ammunition & Radar / Sensor
     shTitle: '炮弹 / 弹药 · 穿深、初速与装药', shSelectGun: '选择火炮 / 机炮', shSelectShell: '选择弹种 / 弹链', shDefaultBelt: '默认弹药 (bullet)',
     shSpeed: '炮口初速', shPenMul: '穿深倍率', shExpl: '装药当量', shMass: '弹丸质量', shFuseThres: '引信触发厚度', shFuseDelay: '引信延迟距离',
@@ -206,9 +206,9 @@ const TUNE_TEXT = {
     airCmTitle: 'Countermeasures · Flares / Chaff', airCmBullets: 'Rounds per dispenser', airCmTotal: 'Total per preset', airCmSlots: 'Synced slots',
     airCmHint: 'Edits are written to every matching countermeasure dispenser slot across all presets of this aircraft.',
     airGunTitle: 'Air Cannon · ', airGunHint: 'Edits are synced across all matching WeaponSlots cannon entries of this aircraft only.',
-    ordTitle: 'Missile / Rocket · Quick Tuning', ordSelect: 'Select missile / rocket', ordMaxDist: 'Max range', ordMaxG: 'Max G-load', ordEndSpd: 'Max speed', ordExpl: 'Explosive mass', ordProx: 'Proxy fuse radius', ordSeeker: 'Seeker lock range',
-    ordNoParams: 'Could not load tunable parameters for this missile/rocket. Switch to another ordnance above or use Full Vehicle BLK.',
-    ordHint: 'Dropdown lists ALL missiles/rockets on this vehicle (including newly swapped ones). With Private Weapon Cloning ON, edits are isolated to this vehicle without affecting AI.',
+    ordTitle: 'Missile / Rocket / Bomb / Torpedo · Quick Tuning', ordSelect: 'Select ordnance', ordMass: 'Weight', ordTorpSpd: 'Speed in water', ordTorpRange: 'Range', ordArm: 'Arming distance', ordMaxDist: 'Max range', ordMaxG: 'Max G-load', ordEndSpd: 'Max speed', ordExpl: 'Explosive mass', ordProx: 'Proxy fuse radius', ordSeeker: 'Seeker lock range',
+    ordNoParams: 'Could not load tunable parameters for this ordnance. Switch to another ordnance above or use Full Vehicle BLK.',
+    ordHint: 'Lists every missile, rocket, naval missile launcher, bomb and torpedo on this vehicle (including swapped ones); naval launcher belts are edited together. With Private Weapon Cloning ON, edits are isolated to this vehicle without affecting AI.',
     // Shell / Ammunition & Radar / Sensor
     shTitle: 'Shell / Ammo · Penetration, Velocity & Filler', shSelectGun: 'Select gun / cannon', shSelectShell: 'Select shell / belt', shDefaultBelt: 'Default (bullet)',
     shSpeed: 'Muzzle velocity', shPenMul: 'Penetration scale', shExpl: 'Explosive mass', shMass: 'Projectile mass', shFuseThres: 'Fuse sensitivity', shFuseDelay: 'Fuse delay dist',
@@ -1786,7 +1786,8 @@ function listVehicleOrdnanceBlks() {
   }
   for (const raw of allCandidates) {
     const low = String(raw || '').toLowerCase();
-    if (!low.includes('/rocketguns/') || !low.endsWith('.blk')) continue;
+    if (!low.endsWith('.blk')) continue;
+    if (!(low.includes('/rocketguns/') || low.includes('/bombguns/') || low.includes('/torpedoes/') || /\/navalmodels_weapons\/.*rocket_launcher/.test(low))) continue;
     if (/countermeasure|flare|chaff|dummy_weapon/.test(low)) continue;
     if (seen.has(low)) continue;
     seen.add(low);
@@ -1877,50 +1878,96 @@ function ordnanceCards(weaponCtxByBlk) {
     }];
   }
 
-  const maxDistM = tNum(tCur(wctx, 'rocket', 'maxDistance'));
-  const maxG = tNum(tCur(wctx, 'rocket', 'loadFactorMax'));
-  const endSpd = tNum(tCur(wctx, 'rocket', 'endSpeed'));
-  const explKg = tNum(tCur(wctx, 'rocket', 'explosiveMass'));
-  const proxM = tNum(tCur(wctx, 'rocket/proximityFuse', 'radius'));
-  const seekerParam = wctx.byKey.get(paramKey('rocket/guidance/radarSeeker/receiver', 'rangeMax'))
-    || wctx.byKey.get(paramKey('rocket/guidance/irSeeker', 'rangeBand0'))
-    || wctx.byKey.get(paramKey('rocket/guidance/laserSeeker', 'rangeMax'))
-    || wctx.byKey.get(paramKey('rocket/guidance/opticalSeeker', 'rangeBand0'))
-    || wctx.byKey.get(paramKey('rocket/guidance/opticalSeeker', 'rangeMax'));
+  // Where the payload's parameters live: a missile/rocket file has a root `rocket` block, a naval launcher a
+  // `bullet/rocket` block repeated in each belt, a bomb `bomb` and a torpedo `torpedo`. Every block of that
+  // kind is written together, so all belts of a launcher stay identical.
+  const kind = /\/bombguns\//.test(selLower) ? 'bomb' : /\/torpedoes\//.test(selLower) ? 'torpedo' : 'rocket';
+  const rootRe = kind === 'bomb' ? /^bomb$/i : kind === 'torpedo' ? /^torpedo$/i : /^(?:rocket|(?:[^/]+\/)?bullet\/rocket)$/i;
+  const roots = [];
+  for (const p of wctx.file.params) {
+    const ps = p.pathStr || '';
+    if (rootRe.test(ps) && !roots.includes(ps)) roots.push(ps);
+  }
+  const R = roots.includes('rocket') ? 'rocket' : roots.find((r) => /^bullet\/rocket$/i.test(r)) || roots[0] || kind;
+  const at = (sub) => (sub ? R + '/' + sub : R);
+  /** Every place a field lives (one per belt for a naval launcher). */
+  const placesOf = (sub, name) => roots.map((r) => (sub ? r + '/' + sub : r)).filter((ps) => wctx.byKey.has(paramKey(ps, name)));
+  const writeAll = (changes, sub, name, value, label) => {
+    placesOf(sub, name).forEach((ps, i) => {
+      const p = wctx.byKey.get(paramKey(ps, name));
+      const v = p && p.type === 'int' ? Math.round(value) : value;
+      changes.push({ ctx: wctx, pathStr: ps, name, type: p ? p.type : 'real', value: v, label, silent: i > 0 });
+    });
+  };
+  const keyAll = (keys, sub, name) => { for (const ps of placesOf(sub, name)) keys.push({ ctx: wctx, pathStr: ps, name }); };
+
+  const maxDistM = tNum(tCur(wctx, at(''), 'maxDistance'));
+  const maxG = tNum(tCur(wctx, at(''), 'loadFactorMax'));
+  const endSpd = tNum(tCur(wctx, at(''), 'endSpeed'));
+  const explKg = tNum(tCur(wctx, at(''), 'explosiveMass'));
+  const massKg = kind !== 'rocket' ? tNum(tCur(wctx, at(''), 'mass')) : NaN;
+  const torpSpd = kind === 'torpedo' ? tNum(tCur(wctx, at(''), 'maxSpeedInWater')) : NaN;
+  const torpRange = kind === 'torpedo' ? tNum(tCur(wctx, at(''), 'distToLive')) : NaN;
+  const armM = kind === 'torpedo' ? tNum(tCur(wctx, at(''), 'armDistance')) : NaN;
+  const proxM = tNum(tCur(wctx, at('proximityFuse'), 'radius'));
+  const seekerParam = ['guidance/radarSeeker/receiver|rangeMax', 'guidance/irSeeker|rangeBand0', 'guidance/laserSeeker|rangeMax', 'guidance/opticalSeeker|rangeBand0', 'guidance/opticalSeeker|rangeMax']
+    .map((s) => { const [sub, n] = s.split('|'); return wctx.byKey.get(paramKey(at(sub), n)); })
+    .find(Boolean);
 
   const fields = [{ key: 'ordBlk', label: tt('ordSelect'), type: 'select', value: selLower, options }];
   const keys = [];
   const stats = [];
+  const stockOf = (sub, n) => tNum(tStock(wctx, at(sub), n));
   if (maxDistM > 0) {
-    fields.push({ key: 'dist', label: tt('ordMaxDist'), unit: 'km', value: fmt(maxDistM / 1000, 1), stock: fmt(tNum(tStock(wctx, 'rocket', 'maxDistance')) / 1000, 1), step: 5, min: 0.5 });
-    keys.push({ ctx: wctx, pathStr: 'rocket', name: 'maxDistance' });
-    if (tStock(wctx, 'rocket', 'rangeMax') !== undefined) keys.push({ ctx: wctx, pathStr: 'rocket', name: 'rangeMax' });
+    fields.push({ key: 'dist', label: tt('ordMaxDist'), unit: 'km', value: fmt(maxDistM / 1000, 1), stock: fmt(stockOf('', 'maxDistance') / 1000, 1), step: 5, min: 0.5 });
+    keyAll(keys, '', 'maxDistance');
+    keyAll(keys, '', 'rangeMax');
     stats.push([tt('ordMaxDist'), fmt(maxDistM / 1000, 1) + ' km', '']);
   }
   if (maxG > 0) {
-    fields.push({ key: 'maxG', label: tt('ordMaxG'), unit: 'G', value: fmt(maxG, 1), stock: fmt(tNum(tStock(wctx, 'rocket', 'loadFactorMax')), 1), step: 5, min: 1 });
-    keys.push({ ctx: wctx, pathStr: 'rocket', name: 'loadFactorMax' });
+    fields.push({ key: 'maxG', label: tt('ordMaxG'), unit: 'G', value: fmt(maxG, 1), stock: fmt(stockOf('', 'loadFactorMax'), 1), step: 5, min: 1 });
+    keyAll(keys, '', 'loadFactorMax');
     stats.push([tt('ordMaxG'), fmt(maxG, 1) + ' G', '']);
   }
   if (endSpd > 0) {
-    fields.push({ key: 'spd', label: tt('ordEndSpd'), unit: 'm/s', value: fmt(endSpd, 0), stock: fmt(tNum(tStock(wctx, 'rocket', 'endSpeed')), 0), step: 100, min: 50 });
-    keys.push({ ctx: wctx, pathStr: 'rocket', name: 'endSpeed' });
+    fields.push({ key: 'spd', label: tt('ordEndSpd'), unit: 'm/s', value: fmt(endSpd, 0), stock: fmt(stockOf('', 'endSpeed'), 0), step: 100, min: 50 });
+    keyAll(keys, '', 'endSpeed');
+  }
+  if (torpSpd > 0) {
+    fields.push({ key: 'tspd', label: tt('ordTorpSpd'), unit: 'km/h', value: fmt(torpSpd * 3.6, 1), stock: fmt(stockOf('', 'maxSpeedInWater') * 3.6, 1), step: 5, min: 1 });
+    keyAll(keys, '', 'maxSpeedInWater');
+    stats.push([tt('ordTorpSpd'), fmt(torpSpd * 3.6, 1) + ' km/h', '']);
+  }
+  if (torpRange > 0) {
+    fields.push({ key: 'trange', label: tt('ordTorpRange'), unit: 'km', value: fmt(torpRange / 1000, 1), stock: fmt(stockOf('', 'distToLive') / 1000, 1), step: 1, min: 0.1 });
+    keyAll(keys, '', 'distToLive');
+    stats.push([tt('ordTorpRange'), fmt(torpRange / 1000, 1) + ' km', '']);
   }
   if (explKg > 0) {
-    fields.push({ key: 'expl', label: tt('ordExpl'), unit: 'kg', value: fmt(explKg, 2), stock: fmt(tNum(tStock(wctx, 'rocket', 'explosiveMass')), 2), step: 2, min: 0.1 });
-    keys.push({ ctx: wctx, pathStr: 'rocket', name: 'explosiveMass' });
+    fields.push({ key: 'expl', label: tt('ordExpl'), unit: 'kg', value: fmt(explKg, 2), stock: fmt(stockOf('', 'explosiveMass'), 2), step: 2, min: 0.1 });
+    keyAll(keys, '', 'explosiveMass');
     stats.push([tt('ordExpl'), fmt(explKg, 2) + ' kg', '']);
   }
-  if (proxM > 0) {
-    fields.push({ key: 'prox', label: tt('ordProx'), unit: 'm', value: fmt(proxM, 1), stock: fmt(tNum(tStock(wctx, 'rocket/proximityFuse', 'radius')), 1), step: 2, min: 0.5 });
-    keys.push({ ctx: wctx, pathStr: 'rocket/proximityFuse', name: 'radius' });
+  if (massKg > 0) {
+    fields.push({ key: 'mass', label: tt('ordMass'), unit: 'kg', value: fmt(massKg, 1), stock: fmt(stockOf('', 'mass'), 1), step: 10, min: 0.1 });
+    keyAll(keys, '', 'mass');
   }
+  if (armM > 0) {
+    fields.push({ key: 'arm', label: tt('ordArm'), unit: 'm', value: fmt(armM, 0), stock: fmt(stockOf('', 'armDistance'), 0), step: 10, min: 0 });
+    keyAll(keys, '', 'armDistance');
+  }
+  if (proxM > 0) {
+    fields.push({ key: 'prox', label: tt('ordProx'), unit: 'm', value: fmt(proxM, 1), stock: fmt(stockOf('proximityFuse', 'radius'), 1), step: 2, min: 0.5 });
+    keyAll(keys, 'proximityFuse', 'radius');
+  }
+  let seekerSub = '';
   if (seekerParam) {
+    seekerSub = seekerParam.pathStr.slice(R.length + 1);
     const skCur = tNum(tCur(wctx, seekerParam.pathStr, seekerParam.name));
     const skStk = tNum(seekerParam.value);
     if (skCur > 0) {
       fields.push({ key: 'seeker', label: tt('ordSeeker'), unit: 'km', value: fmt(skCur / 1000, 1), stock: fmt(skStk / 1000, 1), step: 5, min: 0.5 });
-      keys.push({ ctx: wctx, pathStr: seekerParam.pathStr, name: seekerParam.name });
+      keyAll(keys, seekerSub, seekerParam.name);
     }
   }
 
@@ -1943,20 +1990,23 @@ function ordnanceCards(weaponCtxByBlk) {
       const edited = editedFn(fields, st);
       if (maxDistM > 0 && edited('dist') && tNum(st.dist) > 0) {
         const mVal = Math.round(tNum(st.dist) * 1000);
-        changes.push({ ctx: wctx, pathStr: 'rocket', name: 'maxDistance', type: 'real', value: mVal, label: tt('ordMaxDist') + ' (' + fmt(tNum(st.dist), 1) + ' km)' });
-        if (tStock(wctx, 'rocket', 'rangeMax') !== undefined) {
-          changes.push({ ctx: wctx, pathStr: 'rocket', name: 'rangeMax', type: 'real', value: mVal, label: 'rocket/rangeMax', silent: true });
-        }
+        writeAll(changes, '', 'maxDistance', mVal, tt('ordMaxDist') + ' (' + fmt(tNum(st.dist), 1) + ' km)');
+        for (const ps of placesOf('', 'rangeMax')) changes.push({ ctx: wctx, pathStr: ps, name: 'rangeMax', type: 'real', value: mVal, label: 'rangeMax', silent: true });
       }
-      if (maxG > 0 && edited('maxG') && tNum(st.maxG) > 0) changes.push({ ctx: wctx, pathStr: 'rocket', name: 'loadFactorMax', type: 'real', value: roundTo(tNum(st.maxG), 1), label: 'loadFactorMax' });
-      if (endSpd > 0 && edited('spd') && tNum(st.spd) > 0) changes.push({ ctx: wctx, pathStr: 'rocket', name: 'endSpeed', type: 'real', value: roundTo(tNum(st.spd), 1), label: 'endSpeed' });
-      if (explKg > 0 && edited('expl') && tNum(st.expl) > 0) changes.push({ ctx: wctx, pathStr: 'rocket', name: 'explosiveMass', type: 'real', value: roundTo(tNum(st.expl), 3), label: 'explosiveMass' });
-      if (proxM > 0 && edited('prox') && tNum(st.prox) > 0) changes.push({ ctx: wctx, pathStr: 'rocket/proximityFuse', name: 'radius', type: 'real', value: roundTo(tNum(st.prox), 1), label: 'proximityFuse/radius' });
-      if (seekerParam && edited('seeker') && tNum(st.seeker) > 0) changes.push({ ctx: wctx, pathStr: seekerParam.pathStr, name: seekerParam.name, type: seekerParam.type, value: Math.round(tNum(st.seeker) * 1000), label: tt('ordSeeker') + ' (' + fmt(tNum(st.seeker), 1) + ' km)' });
+      if (maxG > 0 && edited('maxG') && tNum(st.maxG) > 0) writeAll(changes, '', 'loadFactorMax', roundTo(tNum(st.maxG), 1), 'loadFactorMax');
+      if (endSpd > 0 && edited('spd') && tNum(st.spd) > 0) writeAll(changes, '', 'endSpeed', roundTo(tNum(st.spd), 1), 'endSpeed');
+      if (torpSpd > 0 && edited('tspd') && tNum(st.tspd) > 0) writeAll(changes, '', 'maxSpeedInWater', roundTo(tNum(st.tspd) / 3.6, 3), tt('ordTorpSpd') + ' (' + fmt(tNum(st.tspd), 1) + ' km/h)');
+      if (torpRange > 0 && edited('trange') && tNum(st.trange) > 0) writeAll(changes, '', 'distToLive', Math.round(tNum(st.trange) * 1000), tt('ordTorpRange') + ' (' + fmt(tNum(st.trange), 1) + ' km)');
+      if (explKg > 0 && edited('expl') && tNum(st.expl) > 0) writeAll(changes, '', 'explosiveMass', roundTo(tNum(st.expl), 3), 'explosiveMass');
+      if (massKg > 0 && edited('mass') && tNum(st.mass) > 0) writeAll(changes, '', 'mass', roundTo(tNum(st.mass), 2), tt('ordMass'));
+      if (armM > 0 && edited('arm') && tNum(st.arm) >= 0) writeAll(changes, '', 'armDistance', roundTo(tNum(st.arm), 1), tt('ordArm'));
+      if (proxM > 0 && edited('prox') && tNum(st.prox) > 0) writeAll(changes, 'proximityFuse', 'radius', roundTo(tNum(st.prox), 1), 'proximityFuse/radius');
+      if (seekerParam && edited('seeker') && tNum(st.seeker) > 0) writeAll(changes, seekerSub, seekerParam.name, Math.round(tNum(st.seeker) * 1000), tt('ordSeeker') + ' (' + fmt(tNum(st.seeker), 1) + ' km)');
       return { changes };
     },
   }];
 }
+
 
 // --- Shell / Ammunition Quick Tuning (Ground / Naval / Air cannons) -------------
 const shellBlkCache = new Map();
