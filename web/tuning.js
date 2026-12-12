@@ -22,10 +22,10 @@ const TUNE_TEXT = {
     loading: '正在读取载具数据...',
     noData: '未能读取该载具的 BLK 数据，请到「完整载具参数修改」手动指定路径。',
     noCards: '当前载具没有可用的快速调校项目，请使用「常用载具参数修改」或「完整载具参数修改」。',
-    intro: '输入想要的结果，面板会反算底层参数并预览将要写入的改动。点「应用」后改动进入草稿，最后点底部的「保存并应用」。武器参数会同时写入改装件携带的武器副本（例如装上烟雾弹改件后游戏换用的那一份）。',
-    introInfantry: '输入想要的结果，面板会反算底层参数并预览将要写入的改动。点「应用」后改动进入草稿，最后点底部的「保存并应用」。步兵的枪械与弹药改动写入本单位专属副本，其他单位与 AI 步兵仍用原版数值。',
+    intro: '输入想要的结果，面板会反算底层参数；输入完成（回车或离开输入框）即写入草稿，最后点底部的「保存并应用」。快速调校与「常用载具参数修改」共用同一份草稿，两边改的是同一处数值。武器参数会同时写入改装件携带的武器副本（例如装上烟雾弹改件后游戏换用的那一份）。',
+    introInfantry: '输入想要的结果，面板会反算底层参数；输入完成（回车或离开输入框）即写入草稿，最后点底部的「保存并应用」。快速调校与「常用载具参数修改」共用同一份草稿。步兵的枪械与弹药改动写入本单位专属副本，其他单位与 AI 步兵仍用原版数值。',
     apply: '应用', applyAll: '全部应用到草稿', appliedAll: '已将 {n} 张卡片的改动写入草稿，记得点底部的「保存并应用」。',
-    revert: '还原本组', stock: '原版', willWrite: '将写入', noChange: '没有改动',
+    revert: '还原本组', pending: '输入中（回车或离开输入框后写入草稿）', draftFields: '{n} 个字段', revertTip: '把本组涉及的全部字段恢复为原版，包括在「常用载具参数修改」中对这些字段的修改（两页共用同一份草稿）。', stock: '原版', willWrite: '已写入草稿', noChange: '没有改动',
     synced: '同时写入 {n} 处改装件武器副本',
     twinSynced: '同时写入另外 {n} 门同款武器',
     applied: '已写入草稿，记得点底部的「保存并应用」。',
@@ -131,10 +131,10 @@ const TUNE_TEXT = {
     loading: 'Loading vehicle data...',
     noData: 'Could not read this vehicle\'s BLK data. Pick a path in "Full Vehicle BLK".',
     noCards: 'No quick-tuning items for this vehicle. Use "Common Vehicle Params" or "Full Vehicle BLK".',
-    intro: 'Type the result you want; the panel derives the underlying parameters and previews every write. "Apply" puts the changes into the draft, then use "Save & Apply" at the bottom. Weapon edits are also written into the weapon copies carried by modifications (e.g. the set the game switches to when the smoke-grenade modification is installed).',
-    introInfantry: 'Type the result you want; the panel derives the underlying parameters and previews every write. "Apply" puts the changes into the draft, then use "Save & Apply" at the bottom. Infantry gun and ammo edits go into this unit\'s own copy; other units and AI infantry keep the stock values.',
+    intro: 'Type the result you want; the panel derives the underlying parameters and writes it to the draft as soon as you finish a field (Enter or leaving it); then use "Save & Apply" at the bottom. Quick Tuning and Common Vehicle Params share one draft and edit the same values. Weapon edits are also written into the weapon copies carried by modifications (e.g. the set the game switches to when the smoke-grenade modification is installed).',
+    introInfantry: 'Type the result you want; the panel derives the underlying parameters and writes it to the draft as soon as you finish a field (Enter or leaving it); then use "Save & Apply" at the bottom. Quick Tuning and Common Vehicle Params share one draft. Infantry gun and ammo edits go into this unit\'s own copy; other units and AI infantry keep the stock values.',
     apply: 'Apply', applyAll: 'Apply All to Draft', appliedAll: 'Applied {n} cards to draft. Remember to click "Save & Apply".',
-    revert: 'Revert group', stock: 'Stock', willWrite: 'Will write', noChange: 'No changes',
+    revert: 'Revert group', pending: 'Typing (written to the draft on Enter or leaving the field)', draftFields: '{n} fields', revertTip: 'Restores every field this group covers to stock, including edits made to them in Common Vehicle Params (both tabs share one draft).', stock: 'Stock', willWrite: 'In the draft', noChange: 'No changes',
     synced: 'also written to {n} modification weapon copies',
     twinSynced: 'also written to {n} more identical weapons',
     applied: 'Added to the draft. Remember to click "Save & Apply".',
@@ -2659,6 +2659,21 @@ function hasPendingTuneChanges() {
   return tuneCards.some((c) => effectiveTuneChanges(c.compute(tuneStateFor(c)).changes).length > 0);
 }
 
+/** Write one card's pending result into the draft. Returns true when something changed. */
+function commitTuneCard(card) {
+  const eff = effectiveTuneChanges(card.compute(tuneStateFor(card)).changes);
+  if (eff.length === 0) return false;
+  for (const c of eff) {
+    if (c.unset) c.ctx.ov.delete(paramKey(c.pathStr, c.name));
+    else tSet(c.ctx, c.pathStr, c.name, c.type, c.value, c.repeated);
+  }
+  resetAppliedTuneStates(card.id);
+  setDirty(true);
+  updateModSummaryBadges();
+  renderTuningView();
+  return true;
+}
+
 function applyAllPendingTuneCards(silent) {
   let appliedCards = 0;
   for (const card of tuneCards) {
@@ -2718,9 +2733,10 @@ function tunePreviewHtml(card) {
     lines.push(c.label + ': ' + (c.fromText || fmtVal(tCur(c.ctx, c.pathStr, c.name))) + ' → ' + (c.unset && c.value === undefined ? tt('none') : fmtVal(c.value)));
   }
   const copies = eff.filter((c) => c.copy && !c.twin).length;
+  const inDraft = card.keys.filter((k) => k.ctx.ov.has(paramKey(k.pathStr, k.name))).length;
   let html = lines.length
-    ? '<div class="pv-title">' + esc(tt('willWrite')) + '</div>' + lines.map((l) => '<div>' + esc(l) + '</div>').join('')
-    : '<div class="pv-none">' + esc(tt('noChange')) + '</div>';
+    ? '<div class="pv-title">' + esc(tt('pending')) + '</div>' + lines.map((l) => '<div>' + esc(l) + '</div>').join('')
+    : (inDraft ? '<div class="pv-title">' + esc(tt('willWrite')) + ' · ' + esc(tt('draftFields', { n: inDraft })) + '</div>' : '<div class="pv-none">' + esc(tt('noChange')) + '</div>');
   if (card.twinCount && eff.some((c) => c.twin)) html += '<div class="pv-sync">' + esc(tt('twinSynced', { n: card.twinCount })) + '</div>';
   if (copies && lines.length) html += '<div class="pv-sync">' + esc(tt('synced', { n: copies })) + '</div>';
   for (const note of res.notes || []) html += '<div class="pv-note">' + esc(note) + '</div>';
@@ -2816,9 +2832,8 @@ function renderTuningView() {
   const initPending = countPendingCards();
   // Infantry has no modification-carried weapon copies; its own note says where the edits go.
   const introKey = isInfantryTuneUnit() ? 'introInfantry' : 'intro';
-  let html = '<div class="tune-topbar"><p class="tune-intro">' + esc(tt(introKey)) + '</p>'
-    + '<div class="tune-topbar-actions"><button class="primary" id="btnTuneApplyAll"' + (initPending ? '' : ' disabled') + '>'
-    + esc(tt('applyAll')) + (initPending ? ' (' + initPending + ')' : '') + '</button></div></div><div class="tune-grid">';
+  let html = '<div class="tune-topbar"><p class="tune-intro">' + esc(tt(introKey)) + '</p></div><div class="tune-grid">';
+  void initPending;
   tuneCards.forEach((card, ci) => {
     const st = tuneStateFor(card);
     const changed = card.keys.some((k) => k.ctx.ov.has(paramKey(k.pathStr, k.name)));
@@ -2829,28 +2844,13 @@ function renderTuningView() {
       + '<div class="tune-fields">' + card.fields.map((f) => renderTuneField(ci, f, st)).join('') + '</div>'
       + '<div class="tune-preview" data-tpv="' + ci + '">' + pv.html + '</div>'
       + '<div class="tune-actions">'
-      + '<button class="small danger" data-trevert="' + ci + '"' + (changed ? '' : ' disabled') + '>' + esc(tt('revert')) + '</button>'
-      + '<button class="small primary" data-tapply="' + ci + '"' + (pv.count ? '' : ' disabled') + '>' + esc(tt('apply')) + '</button>'
+      + '<button class="small danger" data-trevert="' + ci + '" title="' + esc(tt('revertTip')) + '"' + (changed ? '' : ' disabled') + '>' + esc(tt('revert')) + '</button>'
       + '</div>'
       + (card.hint ? '<p class="tune-hint">' + esc(card.hint) + '</p>' : '')
       + '</section>';
   });
   html += '</div>';
   container.innerHTML = html;
-
-  const updateApplyAllBtn = () => {
-    const btn = container.querySelector('#btnTuneApplyAll');
-    if (!btn) return;
-    const n = countPendingCards();
-    btn.disabled = n === 0;
-    btn.textContent = tt('applyAll') + (n ? ' (' + n + ')' : '');
-  };
-  const applyAllBtn = container.querySelector('#btnTuneApplyAll');
-  if (applyAllBtn) {
-    applyAllBtn.addEventListener('click', () => {
-      applyAllPendingTuneCards(false);
-    });
-  }
 
   for (const el of container.querySelectorAll('[data-tc]')) {
     const ci = Number(el.getAttribute('data-tc'));
@@ -2867,33 +2867,21 @@ function renderTuningView() {
       const pv = tunePreviewHtml(card);
       const pvEl = container.querySelector('[data-tpv="' + ci + '"]');
       if (pvEl) pvEl.innerHTML = pv.html;
-      const apEl = container.querySelector('[data-tapply="' + ci + '"]');
-      if (apEl) apEl.disabled = pv.count === 0;
-      updateApplyAllBtn();
       if (typeof syncDirtyPill === 'function') syncDirtyPill();
     };
+    // Finishing a field (Enter, leaving it, picking an option) writes the card straight into the draft, so
+    // Quick Tuning and Common Vehicle Params always show the same values; there is no separate Apply step.
+    const onCommit = () => {
+      onEdit();
+      if (key === 'link' || key === 'ordBlk' || key === 'shGun' || key === 'shGroup' || key === 'rdBlk') return;
+      if (commitTuneCard(tuneCards[ci]) && typeof renderCommonPhysView === 'function') renderCommonPhysView();
+    };
     if (el.tagName === 'SELECT' || el.type === 'checkbox') {
-      el.addEventListener('change', onEdit);
+      el.addEventListener('change', onCommit);
     } else {
       el.addEventListener('input', onEdit);
-      el.addEventListener('change', onEdit);
+      el.addEventListener('change', onCommit);
     }
-  }
-  for (const btn of container.querySelectorAll('[data-tapply]')) {
-    btn.addEventListener('click', () => {
-      const card = tuneCards[Number(btn.getAttribute('data-tapply'))];
-      const eff = effectiveTuneChanges(card.compute(tuneStateFor(card)).changes);
-      if (eff.length === 0) return;
-      for (const c of eff) {
-        if (c.unset) c.ctx.ov.delete(paramKey(c.pathStr, c.name));
-        else tSet(c.ctx, c.pathStr, c.name, c.type, c.value, c.repeated);
-      }
-      resetAppliedTuneStates(card.id);
-      setDirty(true);
-      updateModSummaryBadges();
-      renderTuningView();
-      showToast(tt('applied'), 'ok');
-    });
   }
   for (const btn of container.querySelectorAll('[data-trevert]')) {
     btn.addEventListener('click', () => {

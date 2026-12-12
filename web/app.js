@@ -2902,44 +2902,47 @@ const TRIGGER_ZH = {
   countermeasures: '干扰物(热诱/箔条)', torpedoes: '鱼雷', depth_charge: '深水炸弹',
 };
 
-function formatReadableHint(name, val) {
+function formatReadableHint(name, val, pathStr) {
   const nl = String(name || '').toLowerCase();
+  const pl = String(pathStr || '').toLowerCase();
+  const zh = typeof lang === 'undefined' || lang === 'zh';
+  const wrap = (s) => (zh ? '（' + s + '）' : ' (' + s + ')');
+  const n = Number(val);
   if (nl === 'shotfreq') {
-    const n = Number(val);
     if (!Number.isFinite(n) || n <= 0) return '';
-    if (n >= 2) return '（约 ' + Math.round(n * 60) + ' 发/分）';
+    if (n >= 2) return wrap((zh ? '约 ' : '≈ ') + Math.round(n * 60) + (zh ? ' 发/分' : ' rpm'));
     const sec = 1 / n;
-    return '（约 ' + (sec >= 10 ? sec.toFixed(1) : sec.toFixed(2)) + ' 秒/发）';
+    return wrap((zh ? '约 ' : '≈ ') + (sec >= 10 ? sec.toFixed(1) : sec.toFixed(2)) + (zh ? ' 秒/发' : ' s/round'));
   }
   if (nl === 'empty' || nl === 'emptymass' || nl === 'fuel' || nl === 'maxfuelmass0' || nl === 'takeoff' || nl === 'mass') {
-    const n = Number(val);
-    if (Number.isFinite(n) && n >= 1000) return '（' + (n / 1000).toFixed(n >= 100000 ? 0 : 2) + ' 吨）';
+    if (Number.isFinite(n) && n >= 1000) return wrap((n / 1000).toFixed(n >= 100000 ? 0 : 2) + (zh ? ' 吨' : ' t'));
   }
   if (nl === 'zoominfov' || nl === 'zoomoutfov' || nl === 'sightfov') {
-    const n = Number(val);
-    if (Number.isFinite(n) && n > 0.1) return '（约 ' + (73.74 / n).toFixed(1) + '× 倍率）';
+    if (Number.isFinite(n) && n > 0.1) return wrap((zh ? '约 ' : '≈ ') + (73.74 / n).toFixed(1) + (zh ? '× 倍率' : '× zoom'));
   }
   if (nl === 'thrustmax0' || nl === 'thrust') {
-    const n = Number(val);
-    if (Number.isFinite(n) && n >= 100) return '（约 ' + (n * 0.00980665).toFixed(1) + ' kN）';
+    if (Number.isFinite(n) && n >= 100) return wrap((zh ? '约 ' : '≈ ') + (n * 0.00980665).toFixed(1) + ' kN');
   }
   if (nl === 'altitude_6' || nl === 'maxaltitude' || nl === 'ceiling' || nl === 'serviceceiling') {
-    const n = Number(val);
-    if (Number.isFinite(n) && n >= 1000) return '（' + (n / 1000).toFixed(1) + ' km）';
+    if (Number.isFinite(n) && n >= 1000) return wrap((n / 1000).toFixed(1) + ' km');
   }
   if (nl === 'watertemperature' || nl === 'oiltemperature' || nl === 'waterboilingtemperature' || nl === 'oilboilingtemperature') {
-    const n = Number(val);
-    if (Number.isFinite(n)) return '（' + n + ' °C）';
+    if (Number.isFinite(n)) return wrap(n + ' °C');
   }
   if (nl === 'worktime' || nl === 'recovertime') {
-    const n = Number(val);
-    if (Number.isFinite(n) && n >= 60) return '（约 ' + (n / 60).toFixed(1) + ' 分钟）';
+    if (Number.isFinite(n) && n >= 60) return wrap((zh ? '约 ' : '≈ ') + (n / 60).toFixed(1) + (zh ? ' 分钟' : ' min'));
+  }
+  // Ship engine speeds are stored in m/s (verified: ShipPhys/engines maxSpeed 22.222 = 80 km/h).
+  if ((nl === 'maxspeed' || nl === 'maxreversespeed') && pl.startsWith('shipphys/engines')) {
+    if (Number.isFinite(n) && n > 0) return wrap((n * 3.6).toFixed(1) + ' km/h');
   }
   if (nl === 'pitch' && Array.isArray(val) && val.length === 2) {
-    return '（俯角 ' + val[0] + '° / 仰角 ' + (val[1] >= 0 ? '+' : '') + val[1] + '°）';
+    return zh ? '（俯角 ' + val[0] + '° / 仰角 ' + (val[1] >= 0 ? '+' : '') + val[1] + '°）'
+      : ' (depression ' + val[0] + '° / elevation ' + (val[1] >= 0 ? '+' : '') + val[1] + '°)';
   }
   if ((nl === 'flapsdestructionindspeedp0' || nl === 'flapsdestructionindspeedp1') && Array.isArray(val) && val.length === 2) {
-    return '（襟翼 ' + Math.round(val[0] * 100) + '% 限速 ' + val[1] + ' km/h）';
+    return zh ? '（襟翼 ' + Math.round(val[0] * 100) + '% 限速 ' + val[1] + ' km/h）'
+      : ' (flaps ' + Math.round(val[0] * 100) + '% limit ' + val[1] + ' km/h)';
   }
   return '';
 }
@@ -3743,8 +3746,9 @@ function renderCommonPhysView() {
       const changed = mState ? mState.changed : Boolean(ov);
       const curVal = mState ? mState.cur : (ov ? ov.value : p.value);
       const stockBase = mState ? mState.stock : p.value;
-      const stockStr = p.isCustom ? (lang === 'zh' ? '(新增字段)' : '(Custom)') : (formatBlkVal(stockBase, p.type, p.repeated) + formatReadableHint(p.name, stockBase));
-      const curHint = changed ? formatReadableHint(p.name, curVal) : '';
+      const stockStr = p.isCustom ? (lang === 'zh' ? '(新增字段)' : '(Custom)') : (formatBlkVal(stockBase, p.type, p.repeated) + formatReadableHint(p.name, stockBase, p.pathStr));
+      const curHint = changed ? formatReadableHint(p.name, curVal, p.pathStr) : '';
+      const liveHint = formatReadableHint(p.name, curVal, p.pathStr);
       const desc = describeParam(p, entryDomain);
       const mountNote = mountLink ? (lang === 'zh'
         ? '写入本车武器挂载块（' + mountLink.mains.length + ' 处），与快速调校同步；武器文件默认值 ' + formatBlkVal(mState.fileCur, p.type, false) + '。'
@@ -3778,9 +3782,9 @@ function renderCommonPhysView() {
             + (valLower.endsWith('.blk') ? '<button class="small" style="white-space:nowrap;padding:3px 6px" data-ceditwep="' + esc(displayVal) + '" title="' + (lang === 'zh' ? '直接打开此传感器 BLK 进行参数微调' : 'Open this sensor BLK directly') + '">✎</button>' : '')
             + '</div>';
         } else {
-          inputHtml = '<input class="mono" type="text" data-ci="' + rowIdx + '" value="' + esc(displayVal) + '"'
+          inputHtml = '<div style="display:flex;gap:6px;align-items:center"><input class="mono" style="flex:1;min-width:0" type="text" data-ci="' + rowIdx + '" value="' + esc(displayVal) + '"'
             + ((!p.repeated && (p.type === 'int' || p.type === 'real')) ? ' title="' + (lang === 'zh' ? '支持直接输入数值或相对运算（如 *2、/1.5、+100、-=10）' : 'Enter a number or relative math (*2, /1.5, +100, -=10)') + '"' : '')
-            + '>';
+            + '><span class="stock-val mono" style="white-space:nowrap" data-chint="' + rowIdx + '">' + esc(liveHint.replace(/^[（ (]+|[）)]$/g, '')) + '</span></div>';
         }
       }
 
@@ -3804,7 +3808,7 @@ function renderCommonPhysView() {
         + '<td><div class="param-effect">' + esc(desc.effect) + '</div></td>'
         + '<td>' + inputHtml + '<div class="stock-val mono">' + esc(t('stockValPrefix')) + esc(stockStr) + (curHint ? ' → ' + esc(curHint) : '') + '</div>'
         + (mountNote ? '<div class="stock-val" style="color:var(--muted)">' + esc(mountNote) + '</div>' : '') + '</td>'
-        + '<td>' + (changed ? '<button class="small danger" data-crevert="' + rowIdx + '">' + esc(t('revert')) + '</button>' : '<span style="color:var(--muted);font-size:11px">' + esc(t('stock')) + '</span>') + '</td>'
+        + '<td>' + (changed ? '<button class="small danger" data-crevert="' + rowIdx + '" title="' + esc(lang === 'zh' ? '恢复为原版；快速调校与此页共用同一份草稿，快速调校中对应数值也会一起恢复。' : 'Restore stock; Quick Tuning shares this draft, so its matching value is restored too.') + '">' + esc(t('revert')) + '</button>' : '<span style="color:var(--muted);font-size:11px">' + esc(t('stock')) + '</span>') + '</td>'
         + '</tr>';
     }
     // A soldier takes no sensors: the "+ add sensor" row would write into the unit BLK's sensors block.
@@ -3853,6 +3857,14 @@ function renderCommonPhysView() {
   for (const el of container.querySelectorAll('[data-ci]')) {
     const idx = Number(el.getAttribute('data-ci'));
     const { p, mirrors } = renderedRows[idx];
+    // The converted value (rpm, km/h, t, kN...) follows what is typed, before the edit is committed.
+    const hintEl = container.querySelector('[data-chint="' + idx + '"]');
+    if (hintEl && el.tagName === 'INPUT') {
+      el.addEventListener('input', () => {
+        const v = Number(el.value);
+        hintEl.textContent = Number.isFinite(v) ? formatReadableHint(p.name, v, p.pathStr).replace(/^[（ (]+|[）)]$/g, '') : '';
+      });
+    }
     el.addEventListener('change', () => {
       const ovMap = renderedRows[idx].ov;
       const link = renderedRows[idx].mountLink;
