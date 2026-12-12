@@ -214,6 +214,7 @@ export class VehicleBlkInspector {
   #wpcostByName: Map<string, BlkBlock> | undefined;
   #unittagsNames: Set<string> | null | undefined;
   #unittagsRoot: BlkBlock | null | undefined;
+  #ammoModCache: Map<string, Readonly<Record<string, number>> | undefined> | undefined;
   #weaponCatalogCache: ReadonlyArray<{ readonly path: string; readonly name: string; readonly category: string }> | undefined;
   #sensorCatalogCache: ReadonlyArray<{ readonly path: string; readonly name: string; readonly category: string }> | undefined;
   readonly #vehicleBlksCache = new Map<string, readonly string[]>();
@@ -294,6 +295,38 @@ export class VehicleBlkInspector {
       }
     }
     return this.#wpcostByName;
+  }
+
+  /**
+   * Integer fields of the first stock vehicle whose wpcost `modifications/<modName>` block sets
+   * `bulletsIconParam` (an ammo belt's icon badges, purchase limit). Swapped guns borrow these so
+   * their belts look and count like on the vehicle that carries the gun natively. `undefined`
+   * when no stock vehicle defines that belt or `char.vromfs.bin` cannot be read.
+   */
+  findStockAmmoModification(modName: string): Readonly<Record<string, number>> | undefined {
+    const pack = this.#getPack('char.vromfs.bin');
+    if (!pack) return undefined;
+    try {
+      this.#ensureWpcostIndex(pack);
+      const lower = modName.toLowerCase();
+      if (this.#ammoModCache?.has(lower)) return this.#ammoModCache.get(lower);
+      this.#ammoModCache ??= new Map();
+      let found: Record<string, number> | undefined;
+      for (const veh of this.#wpcostRoot?.blocks ?? []) {
+        const mods = veh.blocks.find((b) => b.name === 'modifications');
+        const mod = mods?.blocks.find((b) => b.name.toLowerCase() === lower);
+        if (!mod || !mod.params.some((p) => p.name === 'bulletsIconParam')) continue;
+        found = {};
+        for (const p of mod.params) {
+          if (p.value.type === 'int' && typeof p.value.value === 'number') found[p.name] = p.value.value;
+        }
+        break;
+      }
+      this.#ammoModCache.set(lower, found);
+      return found;
+    } catch {
+      return undefined;
+    }
   }
 
   /**

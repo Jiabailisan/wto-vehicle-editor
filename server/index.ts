@@ -2069,13 +2069,26 @@ export function syncClientBlkPatches(
           const hasBullet = blk.blocks.some((c) => c.name.toLowerCase() === 'bullet');
           if (!hasBullet || injectedBelts.has(bName) || existingWpMods.has(bLow)) continue;
           injectedBelts.add(bName);
+          // Borrow the icon badges (bulletsIconParam) and purchase limit (maxCount) from a vehicle that
+          // carries this gun natively; without them the client drew plain icons and capped the belt at 40.
+          const native = typeof inspector.findStockAmmoModification === 'function' ? inspector.findStockAmmoModification(bName) : undefined;
+          const nativeMax = native?.maxCount;
           wpcostOps.push(
             { op: 'setParam', path: [vehId, 'modifications', bName], name: 'tier', value: { type: 'int', value: 0 }, createBlocks: true },
             { op: 'setParam', path: [vehId, 'modifications', bName], name: 'value', value: { type: 'int', value: 0 }, createBlocks: true },
             { op: 'setParam', path: [vehId, 'modifications', bName], name: 'costGold', value: { type: 'int', value: 0 }, createBlocks: true },
-            { op: 'setParam', path: [vehId, 'modifications', bName], name: 'maxCount', value: { type: 'int', value: 40 }, createBlocks: true },
             { op: 'setParam', path: [vehId, 'modifications', bName], name: 'validIfBought', value: { type: 'bool', value: false }, createBlocks: true },
           );
+          // The default belt has no purchase cap natively; a belt with no native donor keeps the old cap of 40.
+          if (!native || nativeMax !== undefined) {
+            wpcostOps.push({ op: 'setParam', path: [vehId, 'modifications', bName], name: 'maxCount', value: { type: 'int', value: nativeMax ?? 40 }, createBlocks: true });
+          }
+          if (native?.bulletsIconParam !== undefined) {
+            wpcostOps.push({ op: 'setParam', path: [vehId, 'modifications', bName], name: 'bulletsIconParam', value: { type: 'int', value: native.bulletsIconParam }, createBlocks: true });
+          }
+          if (native?.ammoCount !== undefined) {
+            wpcostOps.push({ op: 'setParam', path: [vehId, 'modifications', bName], name: 'ammoCount', value: { type: 'int', value: native.ammoCount }, createBlocks: true });
+          }
           if (primaryUnitHost) {
             pushOp(primaryUnitHost, {
               path: ['modifications', bName],
