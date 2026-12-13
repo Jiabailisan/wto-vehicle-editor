@@ -275,9 +275,32 @@ export class VehicleBlkInspector {
     if (this.#getPack(packName) !== undefined) return true;
     const lastAttempt = this.#packRetryAt.get(packName) ?? 0;
     if (Date.now() - lastAttempt < VehicleBlkInspector.#PACK_RETRY_INTERVAL_MS) return false;
-    if (packName === 'aces.vromfs.bin') this.#acesPack = undefined;
-    else this.#charPack = undefined;
-    return this.#getPack(packName) !== undefined;
+    if (packName === 'aces.vromfs.bin') {
+      this.#acesPack = undefined;
+      if (this.#getPack(packName) !== undefined) {
+        this.#templateCandidatePaths = undefined;
+        this.#templateTrees.clear();
+        this.#templateFiles.clear();
+        this.#effectiveTemplates.clear();
+        this.#weaponCatalogCache = undefined;
+        this.#sensorCatalogCache = undefined;
+        this.#vehicleBlksCache.clear();
+        this.#acesInspectCache.clear();
+        return true;
+      }
+      return false;
+    }
+    this.#charPack = undefined;
+    if (this.#getPack(packName) !== undefined) {
+      this.#wpcostRoot = undefined;
+      this.#wpcostByName = undefined;
+      this.#unittagsNames = undefined;
+      this.#unittagsRoot = undefined;
+      this.#ammoModCache = undefined;
+      this.#carrierCache = undefined;
+      return true;
+    }
+    return false;
   }
 
   #readBlkFromPack(pack: OpenedPack, blkPath: string): BlkBlock | undefined {
@@ -888,6 +911,18 @@ export class VehicleBlkInspector {
    * Read stock numeric root fields for a vehicle directly from `wtoffline/stock/char.vromfs.bin -> config/wpcost.blk`.
    * Returns `undefined` if stock `char.vromfs.bin` is unavailable (only active pack exists) or the vehicle block is absent.
    */
+  /** Return a stock vehicle's block from config/wpcost.blk (uncloned; callers must clone before mutating). */
+  readStockWpcostVehicleBlock(vehicleId: string): BlkBlock | undefined {
+    const pack = this.#getPack('char.vromfs.bin');
+    if (!pack) return undefined;
+    try {
+      const byName = this.#ensureWpcostIndex(pack);
+      return byName?.get(vehicleId.trim().toLowerCase());
+    } catch {
+      return undefined;
+    }
+  }
+
   readStockWpcostSummary(vehicleId: string, fieldNames: ReadonlySet<string>): Record<string, number> | undefined {
     const pack = this.#getPack('char.vromfs.bin');
     if (!pack || pack.source !== 'stock') return undefined;
@@ -1202,10 +1237,11 @@ export class VehicleBlkInspector {
     this.#unresolvedTemplates.clear();
     const file = templateFile.trim().replaceAll('\\', '/').replace(/^\/+/, '').toLowerCase();
     const name = templateName.trim();
+    const pack = this.#getPack('aces.vromfs.bin');
     const base = {
       pack: 'aces.vromfs.bin' as const,
       blkPath: file + '#' + name,
-      source: 'stock' as const,
+      source: (pack?.source ?? 'stock') as 'stock' | 'active',
       templateName: name,
       templateFile: file,
       blockPaths: [] as readonly string[],

@@ -767,10 +767,13 @@ function sanitizeGlobalPack(raw: unknown): GlobalPackName | undefined {
 function sanitizeGlobalBlkPath(raw: unknown): string | undefined {
   if (typeof raw !== 'string') return undefined;
   const cleaned = raw.trim().replaceAll('\\', '/').replace(/^\/+/, '').toLowerCase();
-  if (!cleaned || cleaned.includes('..') || !cleaned.endsWith('.blk')) return undefined;
+  if (!cleaned || !cleaned.endsWith('.blk')) return undefined;
   if (!/^[a-z0-9_./-]+$/.test(cleaned)) return undefined;
-  if (cleaned === 'config/wpcost.blk' || cleaned === 'config/unittags.blk' || cleaned === 'config/shop.blk') return undefined;
-  return cleaned;
+  const segments = cleaned.split('/');
+  if (segments.some((s) => !s || s === '.' || s === '..')) return undefined;
+  const normalized = segments.join('/');
+  if (normalized === 'config/wpcost.blk' || normalized === 'config/unittags.blk' || normalized === 'config/shop.blk') return undefined;
+  return normalized;
 }
 
 function sanitizeGlobalsRecord(raw: unknown): Record<string, StoredGlobalOverride> {
@@ -980,6 +983,8 @@ const SAFE_TEMPLATE_NAME_RE = /^[A-Za-z0-9_]{1,96}$/;
  */
 export const INFANTRY_GUN_ROOT_ONLY_OPS = true;
 
+const FORBIDDEN_INFANTRY_GUN_KEYS = new Set(['_use', 'item__template']);
+
 export function sanitizeInfantryGunEdit(raw: unknown): StoredInfantryGunEdit | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
   const rec = raw as Record<string, unknown>;
@@ -988,8 +993,10 @@ export function sanitizeInfantryGunEdit(raw: unknown): StoredInfantryGunEdit | u
   if (!SAFE_TEMPLATE_NAME_RE.test(unitTemplate) || !SAFE_TEMPLATE_NAME_RE.test(gunTemplate)) return undefined;
 
   // The gun template is the `_use` parent of our private clone, so only its own root parameters
-  // may be overridden (see INFANTRY_GUN_ROOT_ONLY_OPS).
-  const gunOps = sanitizeGenericBlkOps(rec.gunOps).filter((op) => op.path.length === 0);
+  // may be overridden (excluding reserved ECS inheritance keys like `_use` / `item__template`).
+  const gunOps = sanitizeGenericBlkOps(rec.gunOps).filter(
+    (op) => op.path.length === 0 && !FORBIDDEN_INFANTRY_GUN_KEYS.has(op.name),
+  );
   const bulletOps = sanitizeGenericBlkOps(rec.bulletOps);
   const rawBullet = typeof rec.bulletBlk === 'string' ? rec.bulletBlk.trim() : '';
   const bulletBlk = rawBullet.length > 0 ? sanitizeTargetBlkPath(rawBullet) : undefined;
@@ -1776,8 +1783,23 @@ export function syncClientBlkPatches(
         value: { type: spec.blkType, value: val },
       });
     }
-    for (const rawOp of entry.wpcostRaw) {
-      wpcostOps.push(...expandGenericOp(rawOp, [vehId]));
+    if (entry.wpcostRaw.length > 0) {
+      const stockBlock = inspector.readStockWpcostVehicleBlock(vehId);
+      if (stockBlock) {
+        const prepared = preparePatchOpsForBlkTree(
+          stockBlock,
+          entry.wpcostRaw,
+          `wpcost/${vehId}`,
+          skippedTargets,
+        );
+        for (const op of prepared) {
+          wpcostOps.push({ ...op, path: [vehId, ...op.path] });
+        }
+      } else {
+        for (const rawOp of entry.wpcostRaw) {
+          wpcostOps.push(...expandGenericOp(rawOp, [vehId]));
+        }
+      }
     }
   }
 
@@ -1813,6 +1835,7 @@ export function syncClientBlkPatches(
   };
 
   for (const vehId of sortedIds) {
+    if (validVehicleIds.size > 0 && !validVehicleIds.has(vehId)) continue;
     const entry = store.vehicles[vehId];
     if (!entry) continue;
 
@@ -2130,7 +2153,7 @@ export function syncClientBlkPatches(
         }
       }
     }
-    if (swappedGunPaths.size > 0 && validVehicleIds.has(vehId)) {
+    if (swappedGunPaths.size > 0 && (validVehicleIds.size === 0 || validVehicleIds.has(vehId))) {
       if (!primaryUnitHost) {
         const vehBlks = inspector.findVehicleAcesBlks(vehId);
         const foundUnit = findPrimaryUnitBlk(vehBlks);
@@ -2376,23 +2399,15 @@ export function syncClientBlkPatches(
       continue;
     }
 
-    const safeInfantryId = vehId.toLowerCase().replace(/[^a-z0-9_-]/g, '_');
-    // The client info card reads a soldier's gun in two steps that both have to be satisfied:
-    //   scripts/airinfo.nut:192  cutPostfix(primary, "_gun", "")   -- "" means "give up"
-    //   scripts/airinfo.nut:193  if (unitTemplateName == "" || cut == "") return   -- the card bails
-    // and then queries the *cut* name in the ECS template DB (globalscripts/templates.nut:7-13).
-    // A private gun called "<stockGun>__ve_<unit>" fails that cut, so every row of the card (squad
-    // size included) stayed empty. Keep the stock shape instead:
-    //   primary = "<gun>__ve_<unit>_gun"  ->  cut  ->  "<gun>__ve_<unit>"  (generated below with the edits)
-    // so the card reads the edited values out of the private base while the game equips the private
-    // gun, whose `_use` chain still starts at the stock gun template.
+    const safeInfantryId = vehId.toLowerCase().replace(/[^a-z0-9_]/g, '_');
     const stockGunBase = resolved.gunBaseTemplate
       ?? (resolved.gunTemplate.endsWith('_gun') ? resolved.gunTemplate.slice(0, -'_gun'.length) : '');
     const privateGunBase = (stockGunBase || resolved.gunTemplate) + '__ve_' + safeInfantryId;
     const privateGunTemplate = privateGunBase + '_gun';
-    const privateUnitTemplate = vehId.toLowerCase() + '_ve_unit';
+    const privateUnitTemplate = safeInfantryId + '_ve_unit';
     if (!SAFE_TEMPLATE_NAME_RE.test(privateGunBase)
       || !SAFE_TEMPLATE_NAME_RE.test(privateGunTemplate)
+      || !SAFE_TEMPLATE_NAME_RE.test(privateGunTemplate + '_item')
       || !SAFE_TEMPLATE_NAME_RE.test(privateUnitTemplate)) {
       skippedTargets.add('infantry-gun:' + vehId + ':BAD_NAME');
       continue;
@@ -3176,14 +3191,15 @@ export default {
     };
 
     const persistAndSync = (): PatchSyncStats => {
-      if (!store.profiles[store.activeProfile]) {
+      if (!Object.hasOwn(store.profiles, store.activeProfile)) {
         store.profiles[store.activeProfile] = { name: store.activeProfile, updatedAt: new Date().toISOString(), vehicles: {}, globals: {} };
       }
       store.profiles[store.activeProfile]!.vehicles = cloneVehiclesRecord(store.vehicles);
       store.profiles[store.activeProfile]!.globals = cloneGlobalsRecord(store.globals);
       store.profiles[store.activeProfile]!.updatedAt = new Date().toISOString();
+      const stats = syncAndReport();
       ctx.storage.shared().write(store);
-      return syncAndReport();
+      return stats;
     };
 
     const reapplyAllLiveOverrides = (): void => {
@@ -3285,7 +3301,7 @@ export default {
                 let stockMrank: number | undefined;
                 if (diff === 'arcade') {
                   stockMrank = base.economicRankArcade ?? base.economicRank;
-                } else if (diff === 'simulator') {
+                } else if (diff === 'simulator' || diff === 'hardcore') {
                   stockMrank = (isTankMode && base.economicRankTankSimulation !== undefined)
                     ? base.economicRankTankSimulation
                     : (base.economicRankSimulation ?? base.economicRank);
@@ -4028,6 +4044,7 @@ export default {
           aces: nextAces,
           ...(nextWpcostRawText ? { wpcostRawText: nextWpcostRawText } : {}),
           ...(nextAcesRawTexts && Object.keys(nextAcesRawTexts).length > 0 ? { acesRawTexts: nextAcesRawTexts } : {}),
+          ...(existingDest.infantryGun !== undefined ? { infantryGun: existingDest.infantryGun } : {}),
         };
         if (hasAnyVehicleOverride(copiedEntry)) {
           store.vehicles[toId] = copiedEntry;
@@ -4080,8 +4097,8 @@ export default {
       if (req.method === 'POST' && apiPath === '/profiles/switch') {
         const payload = parseJsonBody(req.body);
         const targetId = typeof payload?.profileId === 'string' ? payload.profileId.trim() : '';
-        if (!targetId || !store.profiles[targetId]) return jsonResponse({ ok: false, error: 'PROFILE_NOT_FOUND' }, 404);
-        if (store.profiles[store.activeProfile]) {
+        if (!targetId || !Object.hasOwn(store.profiles, targetId)) return jsonResponse({ ok: false, error: 'PROFILE_NOT_FOUND' }, 404);
+        if (Object.hasOwn(store.profiles, store.activeProfile)) {
           store.profiles[store.activeProfile]!.vehicles = cloneVehiclesRecord(store.vehicles);
           store.profiles[store.activeProfile]!.globals = cloneGlobalsRecord(store.globals);
           store.profiles[store.activeProfile]!.updatedAt = new Date().toISOString();
@@ -4100,7 +4117,7 @@ export default {
         const payload = parseJsonBody(req.body);
         const targetId = typeof payload?.profileId === 'string' ? payload.profileId.trim() : '';
         const rawName = typeof payload?.name === 'string' ? payload.name.trim() : '';
-        if (!targetId || !store.profiles[targetId]) return jsonResponse({ ok: false, error: 'PROFILE_NOT_FOUND' }, 404);
+        if (!targetId || !Object.hasOwn(store.profiles, targetId)) return jsonResponse({ ok: false, error: 'PROFILE_NOT_FOUND' }, 404);
         if (!rawName) return jsonResponse({ ok: false, error: 'MISSING_PROFILE_NAME' }, 400);
         store.profiles[targetId]!.name = rawName.slice(0, 60);
         store.profiles[targetId]!.updatedAt = new Date().toISOString();
@@ -4112,7 +4129,7 @@ export default {
       if (req.method === 'POST' && apiPath === '/profiles/delete') {
         const payload = parseJsonBody(req.body);
         const targetId = typeof payload?.profileId === 'string' ? payload.profileId.trim() : '';
-        if (!targetId || !store.profiles[targetId]) return jsonResponse({ ok: false, error: 'PROFILE_NOT_FOUND' }, 404);
+        if (!targetId || !Object.hasOwn(store.profiles, targetId)) return jsonResponse({ ok: false, error: 'PROFILE_NOT_FOUND' }, 404);
         if (Object.keys(store.profiles).length <= 1) return jsonResponse({ ok: false, error: 'CANNOT_DELETE_LAST_PROFILE' }, 400);
         if (targetId === store.activeProfile) return jsonResponse({ ok: false, error: 'CANNOT_DELETE_ACTIVE_PROFILE' }, 400);
         delete store.profiles[targetId];
@@ -4212,7 +4229,16 @@ export default {
           // A per-unit gun edit is only valid against this unit's own stock template chain; if the
           // imported data was produced on a different game version it is dropped rather than applied
           // to the wrong gun.
-          const importedInfantryGun = sanitizeInfantryGunEdit(rec.infantryGun);
+          let importedInfantryGun = sanitizeInfantryGunEdit(rec.infantryGun);
+          if (importedInfantryGun) {
+            const resolved = inspector.resolveInfantryWeapon(vehId);
+            if (!resolved.ok
+              || resolved.unitTemplate !== importedInfantryGun.unitTemplate
+              || resolved.gunTemplate !== importedInfantryGun.gunTemplate
+              || (importedInfantryGun.bulletBlk && resolved.bulletBlk !== importedInfantryGun.bulletBlk)) {
+              importedInfantryGun = undefined;
+            }
+          }
           const importedEntry: StoredVehicleOverrides = {
             wpcost,
             wpcostRaw,
@@ -4636,8 +4662,12 @@ export default {
         const pack = sanitizeGlobalPack(payload.pack);
         const path = sanitizeGlobalBlkPath(payload.path);
         if (!pack || !path) return jsonResponse({ ok: false, error: 'INVALID_GLOBAL_TARGET' }, 400);
-        if (inspector.hasPackBlk(pack, path) === false) {
+        const hasBlk = inspector.hasPackBlk(pack, path);
+        if (hasBlk === false) {
           return jsonResponse({ ok: false, error: 'TARGET_BLK_NOT_FOUND', targetBlk: path }, 400);
+        }
+        if (hasBlk === undefined) {
+          return jsonResponse({ ok: false, error: 'PACK_UNREADABLE', pack }, 503);
         }
         const cleanedOps = sanitizeGenericBlkOps(payload.ops);
         const rawText = typeof payload.rawText === 'string' && payload.rawText.length > 0 ? payload.rawText : undefined;
@@ -4708,14 +4738,20 @@ export default {
 
     const READ_ONLY_POST_PATHS = new Set(['/blk/validate', '/blk/parse-preview']);
     ctx.routes.http.register('/api/*', async (req) => {
-      const apiPath = req.path.replace(/^\/mods\/[^/]+\/api/, '');
-      if (req.method === 'POST' && !isAllowedWriteRequest(req.headers, ctx.port)) {
-        return jsonResponse({ ok: false, error: 'FORBIDDEN_CROSS_ORIGIN' }, 403);
+      try {
+        const apiPath = req.path.replace(/^\/mods\/[^/]+\/api/, '');
+        if (req.method === 'POST' && !isAllowedWriteRequest(req.headers, ctx.port)) {
+          return jsonResponse({ ok: false, error: 'FORBIDDEN_CROSS_ORIGIN' }, 403);
+        }
+        if (req.method === 'POST' && !READ_ONLY_POST_PATHS.has(apiPath)) {
+          return await withWriteLock(() => handleApiRequest(req, apiPath));
+        }
+        return await handleApiRequest(req, apiPath);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        ctx.logger.error(`API error on ${req.method} ${req.path}: ${msg}`);
+        return jsonResponse({ ok: false, error: msg }, 500);
       }
-      if (req.method === 'POST' && !READ_ONLY_POST_PATHS.has(apiPath)) {
-        return withWriteLock(() => handleApiRequest(req, apiPath));
-      }
-      return handleApiRequest(req, apiPath);
     });
   },
 };

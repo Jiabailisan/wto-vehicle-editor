@@ -3231,7 +3231,10 @@ async function selectVehicle(id, skipDirtyCheck) {
   // Infantry units have no vehicle gun BLK: opening the full editor on their own ECS gun template
   // (the field set the per-unit isolation actually writes) is what a player expects to see.
   const isInfantry = isInfantryUnitClass(currentDetail.unitClass);
-  if (isInfantry) await loadInfantryGun();
+  if (isInfantry) {
+    await loadInfantryGun();
+    if (reqSeq !== selectVehSeq || selectedId !== id) return;
+  }
   // A vehicle opens on its own unit BLK (gamedata/units/tankmodels/<id>.blk), so a soldier opens on
   // gamedata/units/humans/<id>.blk; the gun template and the ammo file follow in the same dropdown.
   acesCurrentBlkPath = (isInfantry && infantryGunReady())
@@ -6124,12 +6127,18 @@ async function loadProfilesList() {
   }).join('');
   for (const btn of listEl.querySelectorAll('[data-pswitch]')) {
     btn.addEventListener('click', async () => {
-      if (hasPendingWork()) {
+      if (hasPendingWork() || globalDirty) {
         const choice = await openUnsavedGuardModal();
         if (choice === 'cancel') return;
         if (choice === 'save') {
-          const saved = await saveCurrentVehicle();
-          if (!saved) return;
+          if (hasPendingWork()) {
+            const saved = await saveCurrentVehicle();
+            if (!saved) return;
+          }
+          if (globalDirty) {
+            const gSaved = await saveCurrentGlobal();
+            if (!gSaved) return;
+          }
         }
       }
       const pid = btn.getAttribute('data-pswitch');
@@ -6137,8 +6146,13 @@ async function loadProfilesList() {
       if (r.ok) {
         profilesModal.classList.remove('open');
         setDirty(false);
+        setGlobalDirty(false);
         await loadList(false);
         if (selectedId) await selectVehicle(selectedId, true);
+        if (globalPageOpen) {
+          await loadGlobalCatalog();
+          if (globalSelectedItem) await selectGlobalFile(globalSelectedItem, true);
+        }
         showToast((lang === 'zh' ? '已切换到方案：' : 'Switched to profile: ') + r.name, 'ok');
       } else {
         showToast((lang === 'zh' ? '切换方案失败: ' : 'Failed to switch profile: ') + (r.error || 'error'), 'err');
@@ -6169,12 +6183,18 @@ document.getElementById('btnProfilesClose').addEventListener('click', () => prof
 document.getElementById('btnCreateProfile').addEventListener('click', async () => {
   const name = document.getElementById('newProfileName').value.trim();
   if (!name) { showToast(lang === 'zh' ? '请输入新方案名称' : 'Please enter a profile name', 'err'); return; }
-  if (hasPendingWork()) {
+  if (hasPendingWork() || globalDirty) {
     const choice = await openUnsavedGuardModal();
     if (choice === 'cancel') return;
     if (choice === 'save') {
-      const saved = await saveCurrentVehicle();
-      if (!saved) return;
+      if (hasPendingWork()) {
+        const saved = await saveCurrentVehicle();
+        if (!saved) return;
+      }
+      if (globalDirty) {
+        const gSaved = await saveCurrentGlobal();
+        if (!gSaved) return;
+      }
     }
   }
   const cloneCurrent = document.getElementById('newProfileClone').checked;
@@ -6182,8 +6202,13 @@ document.getElementById('btnCreateProfile').addEventListener('click', async () =
   if (r.ok) {
     profilesModal.classList.remove('open');
     setDirty(false);
+    setGlobalDirty(false);
     await loadList(false);
     if (selectedId) await selectVehicle(selectedId, true);
+    if (globalPageOpen) {
+      await loadGlobalCatalog();
+      if (globalSelectedItem) await selectGlobalFile(globalSelectedItem, true);
+    }
     showToast((lang === 'zh' ? '已新建并切换到方案：' : 'Created & switched to profile: ') + r.name, 'ok');
   } else {
     showToast((lang === 'zh' ? '创建方案失败: ' : 'Failed to create profile: ') + (r.error || 'error'), 'err');
