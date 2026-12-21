@@ -198,25 +198,11 @@ check('New UI feature controls & relative math parser (parseSingleVal) work safe
   assert.ok(appJs.includes('hasPendingWork() || globalDirty'), 'beforeunload must also guard globalDirty!');
 });
 
-check('GUI patch for gamemodeselect.nut is load-order-independent with official.map-selector', () => {
-  const findImp = fs.readFileSync(path.join(rootDir, 'client/gui-patches/mode-select-vehicle-editor-button/script/find-imports.nut'), 'utf8').replace(/\r\n/g, '\n');
-  const repImp = fs.readFileSync(path.join(rootDir, 'client/gui-patches/mode-select-vehicle-editor-button/script/replace-imports.nut'), 'utf8').replace(/\r\n/g, '\n');
-  const mapFind = 'from "dagor.workcycle" import defer\nimport "%scripts/missions/mapPreferencesModal.nut" as mapPreferencesModal\nimport "%scripts/missions/mapPreferencesParams.nut" as mapPreferencesParams';
-  const mapRep = `${mapFind}\nimport "%scripts/missions/wtomapselectormodal.nut" as wtoMapSelectorModal`;
-
-  const stock = `// header\n${mapFind}\n// footer`;
-  // Order A: vehicle-editor first, then official.map-selector
-  assert.equal(stock.split(findImp).length - 1, 1);
-  const afterA1 = stock.replace(findImp, repImp);
-  assert.equal(afterA1.split(mapFind).length - 1, 1, 'official.map-selector failed to match after vehicle-editor!');
-  const afterA2 = afterA1.replace(mapFind, mapRep);
-  assert.ok(afterA2.includes('wtoVehicleEditorUrl') && afterA2.includes('wtoMapSelectorModal'));
-
-  // Order B: official.map-selector first, then vehicle-editor
-  const afterB1 = stock.replace(mapFind, mapRep);
-  assert.equal(afterB1.split(findImp).length - 1, 1, 'vehicle-editor failed to match after official.map-selector!');
-  const afterB2 = afterB1.replace(findImp, repImp);
-  assert.ok(afterB2.includes('wtoVehicleEditorUrl') && afterB2.includes('wtoMapSelectorModal'));
+check('GUI patch for unitContextMenu.nut keeps stock imports contiguous and mode-select is removed', () => {
+  const findImp = fs.readFileSync(path.join(rootDir, 'client/gui-patches/unit-context-menu-vehicle-editor-button/find-imports.nut'), 'utf8').replace(/\r\n/g, '\n');
+  const repImp = fs.readFileSync(path.join(rootDir, 'client/gui-patches/unit-context-menu-vehicle-editor-button/replace-imports.nut'), 'utf8').replace(/\r\n/g, '\n');
+  assert.ok(repImp.trimEnd().endsWith(findImp.trim()), 'replace-imports.nut must keep stock imports contiguous at the end');
+  assert.ok(!fs.existsSync(path.join(rootDir, 'client/gui-patches/mode-select-vehicle-editor-button')), 'deprecated mode-select patch must be removed');
 });
 
 check('Server helpers: createBlocks, int64 bounds, color uint32 packing, and CSRF write guard', () => {
@@ -2362,6 +2348,12 @@ await checkAsync('HTTP routes: CSP/nosniff/cache headers, CSRF, profile prototyp
     const profList = JSON.parse(listRes.body);
     assert.ok(profList.profiles.some((p) => p.name === 'alpha'), 'earlier profile must persist');
     assert.ok(!profList.profiles.some((p) => p.name === 'should_rollback'), 'failed write must roll back in-memory store');
+
+    // 6. POST /api/open-external rejects non-localhost or non-http URLs
+    const badExt1 = await callApi('POST', 'open-external', { url: 'https://evil.example/' });
+    assert.equal(badExt1.status, 400);
+    const badExt2 = await callApi('POST', 'open-external', { url: 'file:///C:/Windows/System32/calc.exe' });
+    assert.equal(badExt2.status, 400);
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
@@ -2478,17 +2470,11 @@ check('Quick Tuning regressions: tNum blank guard, infantryAmmoCard no compoundi
   assert.ok(fixRes.changes.some((c) => c.name === 'lim1'), 'applyFix=true must emit limitsTable sync');
 });
 
-check('GUI patches: embedded browser modal fallback & unit name URL encoding', () => {
-  const modeImp = fs.readFileSync(path.join(rootDir, 'client/gui-patches/mode-select-vehicle-editor-button/script/replace-imports.nut'), 'utf8');
-  const modeBtn = fs.readFileSync(path.join(rootDir, 'client/gui-patches/mode-select-vehicle-editor-button/script/replace-buttons.nut'), 'utf8');
+check('GUI patches: unit-context-menu embedded browser modal fallback & unit name URL encoding', () => {
   const ctxImp = fs.readFileSync(path.join(rootDir, 'client/gui-patches/unit-context-menu-vehicle-editor-button/replace-imports.nut'), 'utf8');
   const ctxAct = fs.readFileSync(path.join(rootDir, 'client/gui-patches/unit-context-menu-vehicle-editor-button/replace-actions.nut'), 'utf8');
-  assert.ok(modeImp.includes('browserWndActions.nut') && modeBtn.includes('open_browser_modal') && modeBtn.includes('wtoVeUseEmbeddedBrowser'));
   assert.ok(ctxImp.includes('browserWndActions.nut') && ctxAct.includes('open_browser_modal') && ctxAct.includes('wtoVeUseEmbeddedBrowser'));
   assert.ok(ctxAct.includes('.replace("%", "%25")') && ctxAct.includes('.replace("&", "%26")'), 'unit.name must be URL-encoded');
-  // Imports placed before stock lines so adjacent stock imports remain contiguous
-  const modeFind = fs.readFileSync(path.join(rootDir, 'client/gui-patches/mode-select-vehicle-editor-button/script/find-imports.nut'), 'utf8').trim();
-  assert.ok(modeImp.trimEnd().endsWith(modeFind), 'mode-select stock imports must stay contiguous at end of replacement');
   const ctxFind = fs.readFileSync(path.join(rootDir, 'client/gui-patches/unit-context-menu-vehicle-editor-button/find-imports.nut'), 'utf8').trim();
   assert.ok(ctxImp.trimEnd().endsWith(ctxFind), 'unit-context-menu stock imports must stay contiguous at end of replacement');
 });
@@ -2502,8 +2488,6 @@ if (rgIdx >= 0 && process.argv[rgIdx + 1]) {
     assert.ok(fs.existsSync(guiPath), 'gui.vromfs.bin not found');
     const archive = vromfsMod.readArchive(fs.readFileSync(guiPath));
     for (const patchJson of [
-      'client/gui-patches/mode-select-vehicle-editor-button/script/patch.jsonc',
-      'client/gui-patches/mode-select-vehicle-editor-button/tpl/patch.jsonc',
       'client/gui-patches/unit-context-menu-vehicle-editor-button/patch.jsonc',
     ]) {
       const fullJson = path.join(rootDir, patchJson);
@@ -2516,6 +2500,220 @@ if (rgIdx >= 0 && process.argv[rgIdx + 1]) {
           assert.ok(text.includes(findText), `${patchJson}: anchor ${edit.find} not found in ${variant.file}`);
         }
       }
+    }
+  });
+}
+
+check('External 3D Armor API: buildArmorSchemaFromTree resolves group inheritance & volumetric flags', () => {
+  const tree = blkLibMod.parseBlkText(`
+    model:t="t_72b"
+    DamageParts {
+      era_hull {
+        armorClass:t="ERA_K_I"
+        armorThickness:r=70.0
+        hidableInViewer:b=yes
+        ex_era_hull_01_dm {}
+      }
+      turret {
+        armorClass:t="CHA_tank"
+        turret_02_side_dm {
+          armorThickness:r=250.0
+          variableThickness:b=yes
+        }
+      }
+    }
+  `);
+  const schema = indexMod.buildArmorSchemaFromTree(tree, [
+    { path: ['DamageParts', 'era_hull'], name: 'armorThickness', type: 'real', value: 120 },
+  ]);
+  assert.equal(schema.model, 't_72b');
+  assert.equal(schema.groups.length, 2);
+  const era = schema.parts.find((p) => p.name === 'ex_era_hull_01_dm');
+  assert.ok(era && era.effectiveParams.armorThickness === 120 && era.inheritedKeys.includes('armorThickness'));
+  assert.equal(era.category, 'era');
+  assert.equal(era.modified, true);
+  const tur = schema.parts.find((p) => p.name === 'turret_02_side_dm');
+  assert.ok(tur && tur.isVolumetric === true && tur.effectiveParams.armorThickness === 250);
+});
+
+check('Share Code codec: WTO1 encode/decode, chat-card extraction, and invalid input rejection', () => {
+  const ops = Array.from({ length: 12 }, (_, i) => ({
+    path: ['DamageParts', 'hull', `composite_armor_hull_0${i + 1}_dm`],
+    name: 'armorThickness',
+    type: 'real',
+    value: 500 + i * 25,
+  }));
+  const sample = {
+    v: 1,
+    scope: 'single-vehicle',
+    vehicleId: 'jp_tkx_prot',
+    note: '首上强化娱乐版',
+    data: { wpcost: { value: 1 }, wpcostRaw: [], aces: [{ targetBlk: 'gamedata/units/tankmodels/jp_tkx_prototype.blk', ops }] },
+  };
+  const { code, rawBytes, codeLength } = indexMod.encodeShareCode(sample);
+  assert.ok(code.startsWith('WTO1:') && codeLength < rawBytes * 0.5, `expected compact WTO1 code: ${codeLength} vs ${rawBytes}`);
+  // Extract directly from a full chat message with surrounding Chinese text
+  const chatMsg = `兄弟们快试试我改的 TKX：\n【WTO改装码 · TKX】「首上强化娱乐版」\n${code}\n复制整段就能导入！`;
+  const dec = indexMod.decodeShareCodeOrJson(chatMsg);
+  assert.equal(dec.format, 'code');
+  assert.equal(dec.payload.vehicleId, 'jp_tkx_prot');
+  assert.equal(dec.payload.note, '首上强化娱乐版');
+  // Raw JSON also works
+  const decJson = indexMod.decodeShareCodeOrJson(JSON.stringify(sample));
+  assert.equal(decJson.format, 'json');
+  assert.equal(decJson.payload.vehicleId, 'jp_tkx_prot');
+  // Garbage rejects cleanly
+  assert.throws(() => indexMod.decodeShareCodeOrJson('WTO1:not_valid_deflate_data_at_all'));
+  assert.throws(() => indexMod.decodeShareCodeOrJson('just random chat'));
+});
+
+if (rgIdx >= 0 && process.argv[rgIdx + 1]) {
+  const gameDir = process.argv[rgIdx + 1];
+  await checkAsync(`External 3D Armor HTTP API round-trip (GET schema + POST apply/revert) on ${gameDir}`, async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'wto-ve-armor-api-'));
+    try {
+      const modDir = path.join(tmpRoot, 'mod');
+      fs.mkdirSync(path.join(modDir, 'client/packs'), { recursive: true });
+      const routes = new Map();
+      const hooks = {};
+      let stored;
+      const ctx = {
+        modDir,
+        gameFolder: gameDir,
+        dataFolder: path.join(tmpRoot, 'data'),
+        port: 27015,
+        logger: { info() {}, warn() {}, error() {} },
+        storage: {
+          shared: () => ({
+            read: () => stored,
+            write: (v) => { stored = JSON.parse(JSON.stringify(v)); },
+          }),
+        },
+        hooks: {
+          onDatasetsLoaded: (fn) => { hooks.datasets = fn; },
+          onCataloguesReady: (fn) => { hooks.catalogues = fn; },
+          onServerListening: () => {},
+        },
+        routes: {
+          http: { register: (p, fn) => { routes.set(p, fn); } },
+          matching: { register: () => {} },
+        },
+      };
+      indexMod.default.setup(ctx);
+      hooks.datasets({
+        vehicles: [
+          { name: 'ussr_t_72b', unitClass: 'exp_tank', country: 'country_ussr', rank: 7, value: 100000 },
+        ],
+        battleEconomy: {},
+        unitNames: { ussr_t_72b: { zh: 'T-72B', en: 'T-72B' } },
+      });
+      hooks.catalogues({ repair: {}, battleMatchmaker: undefined });
+
+      const api = routes.get('/api/*');
+      const callArmor = (method, subPath, query = {}, body = undefined) => api({
+        method,
+        path: '/mods/jiabailisan.vehicle-editor/api/' + subPath,
+        query,
+        headers: { host: '127.0.0.1:27015', 'content-type': 'application/json' },
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      });
+
+      // 0. GET /api/armor/vehicles returns full list with localized name
+      const vListRes = await callArmor('GET', 'armor/vehicles');
+      assert.equal(vListRes.status, 200);
+      const vList = JSON.parse(vListRes.body);
+      assert.equal(vList.ok, true);
+      assert.equal(vList.vehicles[0].id, 'ussr_t_72b');
+      assert.equal(vList.vehicles[0].name, 'T-72B');
+
+      // 1. GET /api/armor/schema returns full T-72B schema & armorClasses
+      const s1 = await callArmor('GET', 'armor/schema', { id: 'ussr_t_72b' });
+      assert.equal(s1.status, 200, `GET armor/schema failed: ${s1.body}`);
+      const j1 = JSON.parse(s1.body);
+      assert.equal(j1.ok, true);
+      assert.equal(j1.model, 't_72b');
+      assert.ok(j1.parts.length > 100 && Object.keys(j1.armorClasses).length > 50);
+
+      // 2. Seed a non-armor aces override via POST /api/vehicle to verify /api/armor/apply never clobbers unrelated vehicle ops
+      const saveVeh = await callArmor('POST', 'vehicle', {}, {
+        id: 'ussr_t_72b',
+        overrides: {},
+        acesPatches: [{
+          targetBlk: j1.unitBlkPath,
+          ops: [{ path: ['VehiclePhys', 'engine'], name: 'horsePowers', type: 'real', value: 1500 }],
+        }],
+      });
+      assert.equal(saveVeh.status, 200, `POST vehicle failed: ${saveVeh.body}`);
+
+      // 3. Reject non-DamageParts ops
+      const badApply = await callArmor('POST', 'armor/apply', {}, {
+        id: 'ussr_t_72b',
+        ops: [{ path: ['VehiclePhys', 'engine'], name: 'horsePowers', type: 'real', value: 9999 }],
+      });
+      assert.equal(badApply.status, 400);
+
+      // 4. Apply a real armor thickness edit via server-to-server POST (no Origin header)
+      const targetPart = j1.parts.find((p) => p.path.length >= 2 && p.effectiveParams.armorThickness > 0);
+      assert.ok(targetPart, 'expected an armored part in T-72B');
+      const applyRes = await callArmor('POST', 'armor/apply', {}, {
+        id: 'ussr_t_72b',
+        ops: [{ path: targetPart.path, name: 'armorThickness', type: 'real', value: 777 }],
+      });
+      assert.equal(applyRes.status, 200, `POST armor/apply failed: ${applyRes.body}`);
+      const applied = JSON.parse(applyRes.body);
+      assert.equal(applied.ok, true);
+      assert.equal(applied.appliedOps, 1);
+      const updatedPart = applied.parts.find((p) => p.name === targetPart.name);
+      assert.equal(updatedPart.effectiveParams.armorThickness, 777);
+      assert.equal(updatedPart.modified, true);
+
+      // Unrelated engine horsePowers op must remain untouched in store
+      const savedOps = stored.vehicles.ussr_t_72b.aces[0].ops;
+      assert.ok(savedOps.some((o) => o.name === 'horsePowers' && o.value === 1500), 'unrelated aces op was clobbered');
+      assert.ok(savedOps.some((o) => o.name === 'armorThickness' && o.value === 777));
+
+      // 5. Revert the armor op via unsetKeys
+      const revRes = await callArmor('POST', 'armor/apply', {}, {
+        id: 'ussr_t_72b',
+        ops: [],
+        unsetKeys: [{ path: targetPart.path, name: 'armorThickness' }],
+      });
+      assert.equal(revRes.status, 200, `POST armor/apply revert failed: ${revRes.body}`);
+      const revData = JSON.parse(revRes.body);
+      assert.equal(revData.revertedOps, 1);
+      const revertedOps = stored.vehicles.ussr_t_72b.aces[0].ops;
+      assert.ok(revertedOps.some((o) => o.name === 'horsePowers' && o.value === 1500), 'unrelated op lost on revert');
+      assert.ok(!revertedOps.some((o) => o.name === 'armorThickness' && o.value === 777), 'armor op not reverted');
+
+      // 6. Share-code encode -> decode preview -> import (both single-vehicle & full merge/replace)
+      const encRes = await callArmor('POST', 'share-code/encode', {}, { scope: 'single', vehicleId: 'ussr_t_72b', note: '测试改装码' });
+      assert.equal(encRes.status, 200);
+      const enc = JSON.parse(encRes.body);
+      assert.ok(enc.ok && enc.code.startsWith('WTO1:') && enc.shareCardZh.includes('测试改装码'));
+
+      const decRes = await callArmor('POST', 'share-code/decode', {}, { text: enc.shareCardZh });
+      assert.equal(decRes.status, 200);
+      const dec = JSON.parse(decRes.body);
+      assert.equal(dec.ok, true);
+      assert.equal(dec.format, 'code');
+      assert.equal(dec.scope, 'single-vehicle');
+      assert.equal(dec.note, '测试改装码');
+      assert.equal(dec.vehicles[0].id, 'ussr_t_72b');
+      assert.equal(dec.vehicles[0].willOverwrite, true);
+
+      // Clear store and re-import strictly from the chat share card!
+      const clearRes = await callArmor('POST', 'import', {}, { vehicles: {}, mode: 'replace' });
+      assert.equal(clearRes.status, 200);
+      assert.equal(Object.keys(stored.vehicles).length, 0);
+
+      const impRes = await callArmor('POST', 'import', {}, { text: enc.shareCardZh, mode: 'merge' });
+      assert.equal(impRes.status, 200);
+      const imp = JSON.parse(impRes.body);
+      assert.equal(imp.ok, true);
+      assert.equal(imp.singleVehicleId, 'ussr_t_72b');
+      assert.ok(stored.vehicles.ussr_t_72b.aces[0].ops.some((o) => o.name === 'horsePowers' && o.value === 1500));
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
 }

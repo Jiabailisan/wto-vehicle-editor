@@ -14,9 +14,11 @@
  *   `*.blk.patch.jsonc` files inside `<modDir>/client/packs/` so the launcher rebuilds the client
  *   data packs automatically on next game launch.
  */
+import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { flattenBlkBlock, VehicleBlkInspector, type InspectedBlkParam } from './blk-inspector.ts';
 import { encodeBlk, parseBlkText, setParam, type BlkBlock, type BlkValue } from './lib/blk/index.ts';
 import { getFile, readArchive } from './lib/vromfs/index.ts';
@@ -25,6 +27,46 @@ import {
   renderPanelAssets,
   renderPanelHtml,
 } from './panel-html.ts';
+
+export const SHARE_CODE_PREFIX = 'WTO1:';
+const SHARE_CODE_MAX_INFLATE_BYTES = 4 * 1024 * 1024;
+
+export function encodeShareCode(payload: Record<string, unknown>): { code: string; rawBytes: number; codeLength: number } {
+  const jsonText = JSON.stringify(payload);
+  const rawBuf = Buffer.from(jsonText, 'utf8');
+  const deflated = deflateRawSync(rawBuf, { level: 9 });
+  const b64url = deflated.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const code = SHARE_CODE_PREFIX + b64url;
+  return { code, rawBytes: rawBuf.byteLength, codeLength: code.length };
+}
+
+export function decodeShareCodeOrJson(rawInput: string): { format: 'code' | 'json'; payload: Record<string, unknown> } {
+  const text = String(rawInput ?? '').trim();
+  if (!text) throw new Error('EMPTY_INPUT');
+
+  // Support pasting an entire chat message containing a WTO1:<base64url> share code
+  const codeMatch = /WTO1:([A-Za-z0-9_-]{8,})/.exec(text);
+  if (codeMatch) {
+    const b64 = codeMatch[1]!.replace(/-/g, '+').replace(/_/g, '/');
+    const pad = b64.length % 4 === 0 ? '' : '='.repeat(4 - (b64.length % 4));
+    const compressed = Buffer.from(b64 + pad, 'base64');
+    if (compressed.byteLength === 0 || compressed.byteLength > SHARE_CODE_MAX_INFLATE_BYTES) {
+      throw new Error('INVALID_SHARE_CODE');
+    }
+    const inflated = inflateRawSync(compressed, { maxOutputLength: SHARE_CODE_MAX_INFLATE_BYTES });
+    const parsed = JSON.parse(inflated.toString('utf8'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('INVALID_SHARE_PAYLOAD');
+    }
+    return { format: 'code', payload: parsed as Record<string, unknown> };
+  }
+
+  const parsed = JSON.parse(text);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('INVALID_JSON_PAYLOAD');
+  }
+  return { format: 'json', payload: parsed as Record<string, unknown> };
+}
 
 // ---------------------------------------------------------------------------
 // Minimal local type views matching WTOffline server-api.ts (zero external imports)
@@ -2927,6 +2969,165 @@ function parseJsonBody(body: Buffer): Record<string, unknown> | undefined {
   return undefined;
 }
 
+export interface ArmorClassSummary {
+  readonly armorQuality?: number;
+  readonly armorThickness?: number;
+  readonly armorThrough?: number;
+  readonly ricochetAngle?: number;
+  readonly kineticProtectionEquivalent?: number;
+  readonly cumulativeProtectionEquivalent?: number;
+}
+
+export interface ArmorGroupSchema {
+  readonly groupName: string;
+  readonly path: readonly string[];
+  readonly stockParams: Record<string, unknown>;
+  readonly currentParams: Record<string, unknown>;
+  readonly modifiedKeys: readonly string[];
+  readonly partNames: readonly string[];
+}
+
+export interface ArmorPartSchema {
+  readonly name: string;
+  readonly groupName: string;
+  readonly path: readonly string[];
+  readonly pathStr: string;
+  readonly ownStockParams: Record<string, unknown>;
+  readonly ownCurrentParams: Record<string, unknown>;
+  readonly effectiveParams: Record<string, unknown>;
+  readonly inheritedKeys: readonly string[];
+  readonly ownModifiedKeys: readonly string[];
+  readonly modified: boolean;
+  readonly isVolumetric: boolean;
+  readonly hidableExternal: boolean;
+  readonly category: 'armor' | 'era' | 'composite' | 'external' | 'internal';
+}
+
+function classifyArmorPart(groupName: string, partName: string, eff: Record<string, unknown>): ArmorPartSchema['category'] {
+  const gl = groupName.toLowerCase();
+  const pl = partName.toLowerCase();
+  const cls = String(eff.armorClass ?? '').toLowerCase();
+  if (/era/.test(gl) || /era/.test(pl) || cls.includes('era')) return 'era';
+  if (/composite/.test(gl) || /composite|ner[a]?/.test(pl) || cls.includes('composite') || cls.includes('nera') || cls.includes('textolite')) return 'composite';
+  if (/(?:^|_)(?:ammo|engine|fuel|radiator|transmission|driver|gunner|commander|loader|machine_gunner|pilot|crew|breech|cannon_breech|autoloader|drive_turret|fire_control|optic|radar|track|wheel|battery|oil|water_tank|elevator|aileron|wing|spar|gear)/.test(pl)
+    || /^(?:crew|ammo|engine|optics|chassis|tracks|wheels|fuel|internal)/.test(gl)) {
+    return 'internal';
+  }
+  if (eff.hidableInViewer === true || eff.hidableInXrayViewer === true || /screen|shield|skirt|decor|fender|mudguard/.test(gl + '_' + pl)) {
+    return 'external';
+  }
+  return 'armor';
+}
+
+function extractSimpleBlkParams(block: BlkBlock): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const p of block.params) {
+    out[p.name] = p.value.value;
+  }
+  return out;
+}
+
+export function buildArmorSchemaFromTree(
+  unitTree: BlkBlock,
+  savedOps: readonly GenericBlkOp[],
+): {
+  readonly model: string;
+  readonly groups: readonly ArmorGroupSchema[];
+  readonly parts: readonly ArmorPartSchema[];
+} {
+  const modelParam = unitTree.params.find((p) => p.name.toLowerCase() === 'model' && p.value.type === 'string');
+  const model = modelParam && typeof modelParam.value.value === 'string' ? modelParam.value.value : '';
+
+  const opsByPath = new Map<string, Map<string, GenericBlkOp>>();
+  for (const op of savedOps) {
+    const pKey = op.path.map((s) => s.toLowerCase()).join('/');
+    let m = opsByPath.get(pKey);
+    if (!m) {
+      m = new Map();
+      opsByPath.set(pKey, m);
+    }
+    m.set(op.name, op);
+  }
+
+  const dpBlock = unitTree.blocks.find((b) => b.name.toLowerCase() === 'damageparts');
+  const groups: ArmorGroupSchema[] = [];
+  const parts: ArmorPartSchema[] = [];
+
+  if (!dpBlock) {
+    return { model, groups, parts };
+  }
+
+  for (const g of dpBlock.blocks) {
+    const gPath = ['DamageParts', g.name];
+    const gPathLow = gPath.map((s) => s.toLowerCase()).join('/');
+    const gStock = extractSimpleBlkParams(g);
+    const gCur: Record<string, unknown> = { ...gStock };
+    const gModKeys: string[] = [];
+    const gOps = opsByPath.get(gPathLow);
+    if (gOps) {
+      for (const [k, op] of gOps.entries()) {
+        gCur[k] = op.value;
+        gModKeys.push(k);
+      }
+    }
+
+    const partNames: string[] = [];
+    for (const p of g.blocks) {
+      partNames.push(p.name);
+      const pPath = ['DamageParts', g.name, p.name];
+      const pPathStr = pPath.join('/');
+      const pPathLow = pPath.map((s) => s.toLowerCase()).join('/');
+      const ownStock = extractSimpleBlkParams(p);
+      const ownCur: Record<string, unknown> = { ...ownStock };
+      const ownModKeys: string[] = [];
+      const pOps = opsByPath.get(pPathLow);
+      if (pOps) {
+        for (const [k, op] of pOps.entries()) {
+          ownCur[k] = op.value;
+          ownModKeys.push(k);
+        }
+      }
+
+      const effectiveParams: Record<string, unknown> = { ...gCur, ...ownCur };
+      const inheritedKeys: string[] = [];
+      for (const k of Object.keys(gCur)) {
+        if (!Object.hasOwn(ownCur, k)) inheritedKeys.push(k);
+      }
+      const isVolumetric = effectiveParams.variableThickness === true;
+      const category = classifyArmorPart(g.name, p.name, effectiveParams);
+      const hidableExternal = category === 'era' || category === 'external'
+        || effectiveParams.hidableInViewer === true || effectiveParams.hidableInXrayViewer === true;
+
+      parts.push({
+        name: p.name,
+        groupName: g.name,
+        path: pPath,
+        pathStr: pPathStr,
+        ownStockParams: ownStock,
+        ownCurrentParams: ownCur,
+        effectiveParams,
+        inheritedKeys,
+        ownModifiedKeys: ownModKeys,
+        modified: ownModKeys.length > 0 || gModKeys.length > 0,
+        isVolumetric,
+        hidableExternal,
+        category,
+      });
+    }
+
+    groups.push({
+      groupName: g.name,
+      path: gPath,
+      stockParams: gStock,
+      currentParams: gCur,
+      modifiedKeys: gModKeys,
+      partNames,
+    });
+  }
+
+  return { model, groups, parts };
+}
+
 export function isAllowedWriteRequest(
   headers: Readonly<Record<string, string | undefined>>,
   port: number,
@@ -4305,11 +4506,157 @@ export default {
         return jsonResponse({ ok: true, filePath: absPath, fileName, vehicleCount: Object.keys(store.vehicles).length });
       }
 
-      // POST /api/import (supports BOTH full backup `{ vehicles: { ... } }` and single-vehicle share `{ scope: 'single-vehicle', vehicleId, data }`)
+      // POST /api/share-code/encode — generate a compact WTO1:... share code + chat-friendly summary card
+      if (req.method === 'POST' && apiPath === '/share-code/encode') {
+        const reqBody = parseJsonBody(req.body);
+        const scope = reqBody?.scope === 'single' ? 'single' : 'all';
+        const note = typeof reqBody?.note === 'string' ? reqBody.note.trim().slice(0, 120) : '';
+        let payload: Record<string, unknown>;
+        let labelZh = '';
+        let labelEn = '';
+        let statsZh = '';
+        let statsEn = '';
+
+        if (scope === 'single') {
+          const id = typeof reqBody?.vehicleId === 'string' ? reqBody.vehicleId.trim() : '';
+          const item = indexedById.get(id);
+          if (!item) return jsonResponse({ ok: false, error: 'VEHICLE_NOT_FOUND' }, 404);
+          const saved = store.vehicles[id] ?? { wpcost: {}, wpcostRaw: [], aces: [] };
+          const wpCnt = Object.keys(saved.wpcost ?? {}).length + (saved.wpcostRaw?.length ?? 0) + (saved.wpcostRawText ? 1 : 0);
+          const acesCnt = (saved.aces ?? []).reduce((a, p) => a + p.ops.length, 0)
+            + Object.keys(saved.acesRawTexts ?? {}).length
+            + (saved.infantryGun ? saved.infantryGun.gunOps.length + saved.infantryGun.bulletOps.length : 0);
+          payload = {
+            v: 1,
+            scope: 'single-vehicle',
+            vehicleId: id,
+            nameZh: item.nameZh,
+            nameEn: item.nameEn,
+            ...(note ? { note } : {}),
+            exportedAt: new Date().toISOString(),
+            data: saved,
+          };
+          labelZh = `${item.nameZh || item.nameEn} (${id})`;
+          labelEn = `${item.nameEn} (${id})`;
+          statsZh = `经济 ${wpCnt} 项 · 物理/装甲/武器 ${acesCnt} 项`;
+          statsEn = `${wpCnt} economy · ${acesCnt} physics/armor/weapon ops`;
+        } else {
+          const vehCount = Object.keys(store.vehicles).length;
+          const globCount = Object.keys(store.globals ?? {}).length;
+          payload = {
+            v: 1,
+            scope: 'full-backup',
+            modId: 'jiabailisan.vehicle-editor',
+            ...(note ? { note } : {}),
+            exportedAt: new Date().toISOString(),
+            settings: store.settings,
+            vehicles: store.vehicles,
+            globals: store.globals,
+          };
+          labelZh = `全量方案 (${store.activeProfile})`;
+          labelEn = `Full Backup (${store.activeProfile})`;
+          statsZh = `${vehCount} 辆载具` + (globCount > 0 ? ` · ${globCount} 个全局文件` : '');
+          statsEn = `${vehCount} vehicles` + (globCount > 0 ? ` · ${globCount} global files` : '');
+        }
+
+        const encoded = encodeShareCode(payload);
+        const noteTag = note ? `「${note}」 ` : '';
+        const shareCardZh = `【WTO改装码 · ${labelZh}】${noteTag}${statsZh}\n${encoded.code}`;
+        const shareCardEn = `[WTO Tune Code · ${labelEn}] ${note ? `(${note}) ` : ''}${statsEn}\n${encoded.code}`;
+        return jsonResponse({
+          ok: true,
+          code: encoded.code,
+          rawBytes: encoded.rawBytes,
+          codeLength: encoded.codeLength,
+          shareCardZh,
+          shareCardEn,
+          summaryZh: `${labelZh} · ${statsZh}`,
+          summaryEn: `${labelEn} · ${statsEn}`,
+          payload,
+        });
+      }
+
+      // POST /api/share-code/decode — inspect a WTO1:... share code, chat message, or JSON without modifying store
+      if (req.method === 'POST' && apiPath === '/share-code/decode') {
+        const reqBody = parseJsonBody(req.body);
+        const rawText = typeof reqBody?.text === 'string' ? reqBody.text : '';
+        if (!rawText.trim()) return jsonResponse({ ok: false, error: 'EMPTY_INPUT' }, 400);
+        let decoded: { format: 'code' | 'json'; payload: Record<string, unknown> };
+        try {
+          decoded = decodeShareCodeOrJson(rawText);
+        } catch (err) {
+          return jsonResponse({ ok: false, error: err instanceof Error ? err.message : 'DECODE_FAILED' }, 400);
+        }
+        const p = decoded.payload;
+        let scope: 'single-vehicle' | 'full-backup';
+        let vehiclesMap: Record<string, unknown>;
+        if (p.scope === 'single-vehicle' && typeof p.vehicleId === 'string' && p.data && typeof p.data === 'object' && !Array.isArray(p.data)) {
+          scope = 'single-vehicle';
+          vehiclesMap = Object.create(null) as Record<string, unknown>;
+          vehiclesMap[p.vehicleId.trim()] = p.data;
+        } else if (p.vehicles && typeof p.vehicles === 'object' && !Array.isArray(p.vehicles)) {
+          scope = 'full-backup';
+          vehiclesMap = p.vehicles as Record<string, unknown>;
+        } else {
+          return jsonResponse({ ok: false, error: 'UNRECOGNIZED_CONFIG_FORMAT' }, 400);
+        }
+
+        const vehicles: Array<Record<string, unknown>> = [];
+        for (const [vehId, entry] of Object.entries(vehiclesMap)) {
+          if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+          const rec = entry as Record<string, unknown>;
+          const item = indexedById.get(vehId);
+          const wpCnt = Object.keys(sanitizeWpcostOverrides(rec.wpcost)).length + sanitizeGenericBlkOps(rec.wpcostRaw).length;
+          const acesPatches = sanitizeAcesPatches(rec.aces);
+          const acesCnt = acesPatches.reduce((a, patch) => a + patch.ops.length, 0);
+          const hasRawText = (typeof rec.wpcostRawText === 'string' && rec.wpcostRawText.length > 0)
+            || Boolean(sanitizeAcesRawTexts(rec.acesRawTexts));
+          const hasInfantryGun = Boolean(sanitizeInfantryGunEdit(rec.infantryGun));
+          vehicles.push({
+            id: vehId,
+            nameZh: item?.nameZh || (typeof p.nameZh === 'string' ? p.nameZh : vehId),
+            nameEn: item?.nameEn || (typeof p.nameEn === 'string' ? p.nameEn : vehId),
+            exists: Boolean(item),
+            willOverwrite: Object.hasOwn(store.vehicles, vehId),
+            wpcostCount: wpCnt,
+            acesCount: acesCnt,
+            hasRawText,
+            hasInfantryGun,
+          });
+        }
+        const globalCount = p.globals && typeof p.globals === 'object' && !Array.isArray(p.globals)
+          ? Object.keys(sanitizeGlobalsRecord(p.globals)).length
+          : 0;
+
+        return jsonResponse({
+          ok: true,
+          format: decoded.format,
+          scope,
+          note: typeof p.note === 'string' ? p.note : '',
+          exportedAt: typeof p.exportedAt === 'string' ? p.exportedAt : '',
+          vehicles,
+          globalCount,
+        });
+      }
+
+      // POST /api/import (supports full backup JSON, single-vehicle JSON, AND WTO1:... share codes + merge/replace mode)
       if (req.method === 'POST' && apiPath === '/import') {
-        const payload = parseJsonBody(req.body);
-        if (!payload) {
+        const rawPayload = parseJsonBody(req.body);
+        if (!rawPayload) {
           return jsonResponse({ ok: false, error: 'INVALID_IMPORT_PAYLOAD' }, 400);
+        }
+
+        const importMode = rawPayload.mode === 'replace' ? 'replace' : 'merge';
+        let payload: Record<string, unknown> = rawPayload;
+        const textField = typeof rawPayload.code === 'string'
+          ? rawPayload.code
+          : (typeof rawPayload.text === 'string' ? rawPayload.text : '');
+        if (textField.trim()) {
+          try {
+            payload = decodeShareCodeOrJson(textField).payload;
+          } catch (err) {
+            return jsonResponse({ ok: false, error: err instanceof Error ? err.message : 'INVALID_SHARE_CODE' }, 400);
+          }
         }
 
         // Normalize single-vehicle share payload into a vehicles map
@@ -4325,6 +4672,20 @@ export default {
         }
         if (!vehiclesMap) {
           return jsonResponse({ ok: false, error: 'INVALID_IMPORT_PAYLOAD' }, 400);
+        }
+
+        // In replace mode (full backups only), restore existing overrides to stock before applying imported records
+        if (importMode === 'replace' && !singleVehicleId) {
+          for (const prevId of Object.keys(store.vehicles)) {
+            const prevItem = indexedById.get(prevId);
+            const prevBase = store.baselines[prevId];
+            if (prevItem && prevBase) {
+              applyOverridesToCatalogueEntry(prevItem.catalogueRef, prevBase);
+              applyOverridesToLiveEconomy(economyVehicles, prevId, prevBase);
+            }
+          }
+          store.vehicles = {};
+          store.globals = {};
         }
 
         if (payload.settings && typeof payload.settings === 'object' && !Array.isArray(payload.settings)) {
@@ -4846,6 +5207,393 @@ export default {
         return jsonResponse({ ok: true, modifiedGlobals: Object.keys(store.globals).length, patchStats: stats });
       }
 
+      // GET /api/armor/attacker-shells?id=<vehId> — extract real cannon shells for Protection Analysis
+      if (req.method === 'GET' && apiPath === '/armor/attacker-shells') {
+        const id = (req.query.id ?? '').trim();
+        if (!id) return jsonResponse({ ok: false, error: 'MISSING_ID' }, 400);
+        const blks = inspector.findVehicleAcesBlks(id);
+        const gunBlks = blks.filter((b) => {
+          const l = b.toLowerCase();
+          return l.includes('/weapons/') && (l.includes('cannon') || l.includes('gun') || l.includes('launcher') || l.includes('atgm'));
+        });
+        const shells: Array<Record<string, unknown>> = [];
+        const seen = new Set<string>();
+        for (const gBlk of gunBlks.slice(0, 6)) {
+          const tree = inspector.readStockAcesBlkTree(gBlk);
+          if (!tree) continue;
+          const collectFromBullet = (shellName: string, bul: BlkBlock) => {
+            if (!shellName || seen.has(shellName.toLowerCase())) return;
+            const getNum = (k: string) => {
+              const p = bul.params.find((x) => x.name === k);
+              return (p && (p.value.type === 'real' || p.value.type === 'int') && typeof p.value.value === 'number') ? p.value.value : undefined;
+            };
+            const getStr = (k: string) => {
+              const p = bul.params.find((x) => x.name === k);
+              return (p && p.value.type === 'string' && typeof p.value.value === 'string') ? p.value.value : '';
+            };
+            const bType = getStr('bulletType');
+            if (!bType || /smoke|flare|chaff/.test(bType)) return;
+            const caliberM = getNum('caliber') ?? 0.075;
+            const speed = getNum('speed') ?? 800;
+            const mass = getNum('mass') ?? 4;
+            const isChemical = /heat|atgm|hesh|he_/.test(bType);
+            const isTandem = /tandem/.test(bType);
+            const isApfsds = /apds_fs/.test(bType);
+            const apBlk = bul.blocks.find((b) => b.name.toLowerCase() === 'armorpower');
+            const cumBlk = bul.blocks.find((b) => b.name.toLowerCase() === 'cumulativedamage');
+            const penTable: Array<[number, number]> = [];
+            if (apBlk) {
+              for (const p of apBlk.params) {
+                if (p.value.type === 'point2' && Array.isArray(p.value.value) && p.value.value.length === 2) {
+                  penTable.push([Number(p.value.value[1]), Number(p.value.value[0])]);
+                }
+              }
+              penTable.sort((a, b) => a[0] - b[0]);
+            }
+            let pen0 = 0;
+            let pen500 = 0;
+            let pen1000 = 0;
+            let pen2000 = 0;
+            if (isChemical && cumBlk) {
+              const cp = cumBlk.params.find((p) => p.name === 'armorPower');
+              const val = (cp && (cp.value.type === 'real' || cp.value.type === 'int')) ? Number(cp.value.value) : 0;
+              pen0 = pen500 = pen1000 = pen2000 = val;
+            } else if (penTable.length > 0) {
+              const interp = (d: number) => {
+                if (d <= penTable[0]![0]) return penTable[0]![1];
+                for (let i = 0; i < penTable.length - 1; i++) {
+                  const [d0, p0] = penTable[i]!;
+                  const [d1, p1] = penTable[i + 1]!;
+                  if (d <= d1 && d1 > d0) return p0 + (p1 - p0) * ((d - d0) / (d1 - d0));
+                }
+                return penTable[penTable.length - 1]![1];
+              };
+              pen0 = Math.round(interp(10));
+              pen500 = Math.round(interp(500));
+              pen1000 = Math.round(interp(1000));
+              pen2000 = Math.round(interp(2000));
+            } else if (isApfsds) {
+              // Lanz-Odermatt style estimate for WT APFSDS when armorpower block is omitted (computed by engine from dart params)
+              const rodCal = getNum('damageCaliber') ?? (caliberM * 0.21);
+              const lOverD = /l30/.test(bType) ? 26 : 20;
+              const rawPen = Math.round(Math.min(720, Math.max(220, (rodCal * 1000) * lOverD * (speed / 1650) * 0.92)));
+              pen0 = rawPen;
+              pen500 = Math.round(rawPen * 0.96);
+              pen1000 = Math.round(rawPen * 0.92);
+              pen2000 = Math.round(rawPen * 0.84);
+            } else {
+              // De Marre estimate fallback
+              const est = Math.round(Math.min(450, Math.max(20, 0.00045 * Math.pow(speed, 1.4) * Math.pow(mass, 0.65) / Math.pow(Math.max(0.02, caliberM), 1.07))));
+              pen0 = est;
+              pen500 = Math.round(est * 0.88);
+              pen1000 = Math.round(est * 0.76);
+              pen2000 = Math.round(est * 0.56);
+            }
+            if (pen0 <= 5) return;
+            seen.add(shellName.toLowerCase());
+            shells.push({
+              id: shellName,
+              name: shellName,
+              gunBlk: gBlk.split('/').pop() ?? gBlk,
+              bulletType: bType,
+              kind: isChemical ? (isTandem ? 'ATGM_TANDEM' : 'CE') : (isApfsds ? 'APFSDS' : 'KE'),
+              caliberMm: Math.round(caliberM * 1000 * 10) / 10,
+              speed: Math.round(speed),
+              pen0,
+              pen500,
+              pen1000,
+              pen2000,
+              ricochet0: isApfsds ? 78 : (isChemical ? 73 : 60),
+              ricochet100: isApfsds ? 81 : (isChemical ? 77 : 65),
+            });
+          };
+          const rootBul = tree.blocks.find((b) => b.name === 'bullet');
+          if (rootBul) collectFromBullet(gBlk.split('/').pop()?.replace(/\.blk$/i, '') ?? 'default', rootBul);
+          for (const sub of tree.blocks) {
+            const bul = sub.blocks.find((b) => b.name === 'bullet');
+            if (bul) collectFromBullet(sub.name, bul);
+          }
+        }
+        return jsonResponse({ ok: true, id, shells });
+      }
+
+      // POST /api/armor/launch — auto-start local wto-armor-editor if not running, then open OS external browser
+      if (req.method === 'POST' && apiPath === '/armor/launch') {
+        const payload = parseJsonBody(req.body);
+        const vehicleId = typeof payload?.vehicleId === 'string' ? payload.vehicleId.trim() : '';
+        const rawPort = Number(payload?.port ?? 27088);
+        const armorPort = Number.isInteger(rawPort) && rawPort >= 1024 && rawPort <= 65535 ? rawPort : 27088;
+        const statusUrl = `http://127.0.0.1:${armorPort}/api/status`;
+        const targetUrl = `http://127.0.0.1:${armorPort}/?modPort=${encodeURIComponent(String(ctx.port))}`
+          + (vehicleId ? `&vehicle=${encodeURIComponent(vehicleId)}` : '');
+
+        const checkAlive = async (timeoutMs = 500): Promise<boolean> => {
+          try {
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+            const r = await fetch(statusUrl, { signal: ctrl.signal });
+            clearTimeout(timer);
+            return r.ok;
+          } catch {
+            return false;
+          }
+        };
+
+        let alive = await checkAlive(450);
+        let launchedServer = false;
+        let binPathUsed = '';
+
+        if (!alive) {
+          const exeName = process.platform === 'win32' ? 'wto-armor-editor.exe' : 'wto-armor-editor';
+          const candidates = [
+            process.env.WTO_ARMOR_EDITOR_BIN || '',
+            join(ctx.modDir, 'tools', exeName),
+            join(ctx.modDir, exeName),
+            join(dirname(ctx.modDir), 'wto-armor-editor', 'target', 'release', exeName),
+            join(dirname(ctx.modDir), 'wto-armor-editor', 'target', 'x86_64-pc-windows-msvc', 'release', exeName),
+          ].filter(Boolean);
+          const foundBin = candidates.find((p) => existsSync(p));
+          if (foundBin) {
+            binPathUsed = foundBin;
+            try {
+              const child = spawn(
+                foundBin,
+                ['--game', ctx.gameFolder, '--port', String(armorPort), '--mod-url', `http://127.0.0.1:${ctx.port}`],
+                { cwd: dirname(foundBin), detached: true, stdio: 'ignore', windowsHide: true },
+              );
+              child.on('error', (err) => ctx.logger.warn(`failed to start wto-armor-editor: ${err.message}`));
+              child.unref();
+              launchedServer = true;
+              for (let attempt = 0; attempt < 25; attempt++) {
+                await new Promise((r) => setTimeout(r, 140));
+                if (await checkAlive(350)) {
+                  alive = true;
+                  break;
+                }
+              }
+            } catch (err) {
+              ctx.logger.warn(`auto-launch wto-armor-editor failed: ${err instanceof Error ? err.message : String(err)}`);
+            }
+          }
+        }
+
+        // Open system browser
+        let openedBrowser = false;
+        try {
+          let bChild;
+          if (process.platform === 'win32') {
+            bChild = spawn('rundll32.exe', ['url.dll,FileProtocolHandler', targetUrl], { detached: true, stdio: 'ignore' });
+          } else if (process.platform === 'darwin') {
+            bChild = spawn('open', [targetUrl], { detached: true, stdio: 'ignore' });
+          } else {
+            bChild = spawn('xdg-open', [targetUrl], { detached: true, stdio: 'ignore' });
+          }
+          bChild.on('error', () => {});
+          bChild.unref();
+          openedBrowser = true;
+        } catch {
+          openedBrowser = false;
+        }
+
+        return jsonResponse({
+          ok: true,
+          url: targetUrl,
+          serverAlive: alive,
+          launchedServer,
+          openedBrowser,
+          ...(binPathUsed ? { binPath: binPathUsed } : {}),
+        });
+      }
+
+      // GET /api/armor/vehicles — lightweight full vehicle index for External 3D Armor Editor
+      if (req.method === 'GET' && apiPath === '/armor/vehicles') {
+        const vehicles = indexedList.map((item) => ({
+          id: item.id,
+          name: item.nameZh || item.nameEn || item.id,
+          nameZh: item.nameZh,
+          nameEn: item.nameEn,
+          country: item.country,
+          unitClass: item.unitClass,
+          modified: Object.hasOwn(store.vehicles, item.id),
+        }));
+        return jsonResponse({ ok: true, vehicles });
+      }
+
+      // GET /api/armor/schema?id=<vehId> — External 3D Armor Editor schema endpoint
+      if (req.method === 'GET' && apiPath === '/armor/schema') {
+        const id = (req.query.id ?? '').trim();
+        if (!id) return jsonResponse({ ok: false, error: 'MISSING_ID' }, 400);
+        const blks = inspector.findVehicleAcesBlks(id);
+        const unitBlkPath = blks.find((b) => {
+          const l = b.toLowerCase();
+          return !l.includes('/weapons/') && !l.includes('/flightmodels/fm/') && !l.includes('/sensors/') && !l.includes('/weaponpresets/');
+        }) ?? blks[0];
+        if (!unitBlkPath) return jsonResponse({ ok: false, error: 'UNIT_BLK_NOT_FOUND', id }, 404);
+        const unitTree = inspector.readStockAcesBlkTree(unitBlkPath);
+        if (!unitTree) return jsonResponse({ ok: false, error: 'UNIT_BLK_UNREADABLE', id, unitBlkPath }, 503);
+
+        const savedVeh = Object.hasOwn(store.vehicles, id) ? store.vehicles[id] : undefined;
+        const savedPatch = savedVeh?.aces?.find((p) => p.targetBlk.toLowerCase() === unitBlkPath.toLowerCase());
+        const schema = buildArmorSchemaFromTree(unitTree, savedPatch?.ops ?? []);
+
+        const armorClasses: Record<string, ArmorClassSummary> = {};
+        const acTree = inspector.readStockAcesBlkTree('gamedata/damage_model/armor_classes.blk');
+        if (acTree) {
+          for (const b of acTree.blocks) {
+            const entry: Record<string, number> = {};
+            for (const p of b.params) {
+              if ((p.value.type === 'real' || p.value.type === 'int') && typeof p.value.value === 'number') {
+                if (
+                  p.name === 'armorQuality' || p.name === 'armorThickness' || p.name === 'armorThrough'
+                  || p.name === 'ricochetAngle' || p.name === 'kineticProtectionEquivalent' || p.name === 'cumulativeProtectionEquivalent'
+                ) {
+                  entry[p.name] = p.value.value;
+                }
+              }
+            }
+            armorClasses[b.name] = entry as ArmorClassSummary;
+          }
+        }
+
+        const item = indexedById.get(id);
+        return jsonResponse({
+          ok: true,
+          id,
+          name: item?.nameZh || item?.nameEn || id,
+          unitClass: item?.unitClass ?? '',
+          model: schema.model || id,
+          unitBlkPath,
+          gameFolder: ctx.gameFolder,
+          activeProfile: store.activeProfile,
+          armorClasses,
+          groups: schema.groups,
+          parts: schema.parts,
+        });
+      }
+
+      // POST /api/armor/apply — External 3D Armor Editor write endpoint (DamageParts-scoped)
+      if (req.method === 'POST' && apiPath === '/armor/apply') {
+        const payload = parseJsonBody(req.body);
+        if (!payload) return jsonResponse({ ok: false, error: 'INVALID_JSON' }, 400);
+        const id = typeof payload.id === 'string' ? payload.id.trim() : '';
+        if (!id) return jsonResponse({ ok: false, error: 'MISSING_ID' }, 400);
+        const blks = inspector.findVehicleAcesBlks(id);
+        const unitBlkPath = blks.find((b) => {
+          const l = b.toLowerCase();
+          return !l.includes('/weapons/') && !l.includes('/flightmodels/fm/') && !l.includes('/sensors/') && !l.includes('/weaponpresets/');
+        }) ?? blks[0];
+        if (!unitBlkPath) return jsonResponse({ ok: false, error: 'UNIT_BLK_NOT_FOUND', id }, 404);
+        const unitTree = inspector.readStockAcesBlkTree(unitBlkPath);
+        if (!unitTree) return jsonResponse({ ok: false, error: 'UNIT_BLK_UNREADABLE', id, unitBlkPath }, 503);
+
+        const rawOps = sanitizeGenericBlkOps(payload.ops);
+        const armorOps = rawOps.filter((op) => op.path.length >= 2 && op.path[0]!.toLowerCase() === 'damageparts');
+        if (rawOps.length !== armorOps.length) {
+          return jsonResponse({ ok: false, error: 'NON_DAMAGEPARTS_OP_NOT_ALLOWED' }, 400);
+        }
+        const rawUnsets = Array.isArray(payload.unsetKeys)
+          ? payload.unsetKeys.filter((u): u is { path: string[]; name: string } =>
+            Boolean(u && typeof u === 'object' && Array.isArray((u as Record<string, unknown>).path) && typeof (u as Record<string, unknown>).name === 'string'))
+          : [];
+        const unsetKeys = rawUnsets.filter((u) => u.path.length >= 2 && String(u.path[0]).toLowerCase() === 'damageparts');
+        if (rawUnsets.length !== unsetKeys.length) {
+          return jsonResponse({ ok: false, error: 'NON_DAMAGEPARTS_UNSET_NOT_ALLOWED' }, 400);
+        }
+
+        const existingVeh: VehicleEditRecord = Object.hasOwn(store.vehicles, id)
+          ? {
+            wpcost: { ...store.vehicles[id]!.wpcost },
+            wpcostRaw: [...(store.vehicles[id]!.wpcostRaw ?? [])],
+            ...(store.vehicles[id]!.wpcostRawText ? { wpcostRawText: store.vehicles[id]!.wpcostRawText } : {}),
+            aces: (store.vehicles[id]!.aces ?? []).map((p) => ({ targetBlk: p.targetBlk, ops: [...p.ops] })),
+            ...(store.vehicles[id]!.acesRawTexts ? { acesRawTexts: { ...store.vehicles[id]!.acesRawTexts } } : {}),
+            ...(store.vehicles[id]!.infantryGun ? { infantryGun: store.vehicles[id]!.infantryGun } : {}),
+          }
+          : { wpcost: {}, wpcostRaw: [], aces: [] };
+
+        const unitKey = unitBlkPath.toLowerCase();
+        const otherAces = (existingVeh.aces ?? []).filter((p) => p.targetBlk.toLowerCase() !== unitKey);
+        const curUnitPatch = (existingVeh.aces ?? []).find((p) => p.targetBlk.toLowerCase() === unitKey);
+        const opMap = new Map<string, GenericBlkOp>();
+        const keyOf = (path: readonly string[], name: string) => path.map((s) => s.toLowerCase()).join('/') + '::' + name.toLowerCase();
+        for (const op of curUnitPatch?.ops ?? []) {
+          opMap.set(keyOf(op.path, op.name), op);
+        }
+        for (const u of unsetKeys) {
+          opMap.delete(keyOf(u.path, u.name));
+        }
+        for (const op of armorOps) {
+          opMap.set(keyOf(op.path, op.name), op);
+        }
+        const mergedUnitOps = [...opMap.values()];
+        const nextAces = mergedUnitOps.length > 0
+          ? [{ targetBlk: unitBlkPath, ops: mergedUnitOps }, ...otherAces]
+          : otherAces;
+
+        const nextRecord: VehicleEditRecord = { ...existingVeh, aces: nextAces };
+        const hasAnyEdit = Object.keys(nextRecord.wpcost).length > 0
+          || (nextRecord.wpcostRaw?.length ?? 0) > 0
+          || Boolean(nextRecord.wpcostRawText)
+          || nextAces.length > 0
+          || Object.keys(nextRecord.acesRawTexts ?? {}).length > 0
+          || Boolean(nextRecord.infantryGun);
+        if (hasAnyEdit) {
+          store.vehicles[id] = nextRecord;
+        } else {
+          delete store.vehicles[id];
+        }
+        reapplyAllLiveOverrides();
+        const stats = persistAndSync();
+        const updatedSchema = buildArmorSchemaFromTree(unitTree, mergedUnitOps);
+        ctx.logger.info(`applied 3D armor edit for ${id}: +${armorOps.length} ops, -${unsetKeys.length} reverted`);
+        return jsonResponse({
+          ok: true,
+          id,
+          unitBlkPath,
+          appliedOps: armorOps.length,
+          revertedOps: unsetKeys.length,
+          patchStats: stats,
+          groups: updatedSchema.groups,
+          parts: updatedSchema.parts,
+        });
+      }
+
+      // POST /api/open-external — launch a strictly validated localhost URL in the OS default browser
+      if (req.method === 'POST' && apiPath === '/open-external') {
+        const payload = parseJsonBody(req.body);
+        const rawUrl = typeof payload?.url === 'string' ? payload.url.trim() : '';
+        if (!rawUrl) return jsonResponse({ ok: false, error: 'MISSING_URL' }, 400);
+        let parsed: URL;
+        try {
+          parsed = new URL(rawUrl);
+        } catch {
+          return jsonResponse({ ok: false, error: 'INVALID_URL' }, 400);
+        }
+        const hostLow = parsed.hostname.toLowerCase();
+        if (parsed.protocol !== 'http:' || (hostLow !== '127.0.0.1' && hostLow !== 'localhost')) {
+          return jsonResponse({ ok: false, error: 'ONLY_LOCALHOST_HTTP_ALLOWED' }, 400);
+        }
+        const safeUrl = parsed.toString();
+        try {
+          let child;
+          if (process.platform === 'win32') {
+            child = spawn('rundll32.exe', ['url.dll,FileProtocolHandler', safeUrl], { detached: true, stdio: 'ignore' });
+          } else if (process.platform === 'darwin') {
+            child = spawn('open', [safeUrl], { detached: true, stdio: 'ignore' });
+          } else {
+            child = spawn('xdg-open', [safeUrl], { detached: true, stdio: 'ignore' });
+          }
+          child.on('error', (err) => {
+            ctx.logger.warn(`open-external failed for ${safeUrl}: ${err.message}`);
+          });
+          child.unref();
+          return jsonResponse({ ok: true, url: safeUrl });
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          return jsonResponse({ ok: false, error: msg }, 500);
+        }
+      }
+
       // GET /api/settings
       if (req.method === 'GET' && apiPath === '/settings') {
         return jsonResponse({ ok: true, settings: store.settings, patchStats: lastPatchStats });
@@ -4869,7 +5617,7 @@ export default {
       return jsonResponse({ ok: false, error: 'NOT_FOUND' }, 404);
     };
 
-    const READ_ONLY_POST_PATHS = new Set(['/blk/validate', '/blk/parse-preview']);
+    const READ_ONLY_POST_PATHS = new Set(['/blk/validate', '/blk/parse-preview', '/open-external', '/armor/launch', '/share-code/encode', '/share-code/decode']);
     ctx.routes.http.register('/api/*', async (req) => {
       try {
         const apiPath = req.path.replace(/^\/mods\/[^/]+\/api/, '');

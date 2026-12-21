@@ -1,7 +1,7 @@
 # WT-Offline 载具参数修改器 / Vehicle Parameter Editor
 
 - Mod ID: `jiabailisan.vehicle-editor`
-- Version: `1.6.16`
+- Version: `1.7.0`
 - Author: `Jiabailisan`
 - Target: `WT-Offline` (`format: 1`, `api_version: "0.1-experimental"`, `2.61.*` / `2.63.*`)
 - License: [AGPL-3.0](LICENSE)（`server/lib/blk`、`server/lib/vromfs` 源自 [WT-Offline](https://git.wto-project.net/Sh3ll_in_Sh3ll/WT-Offline) 的 `packages/blk/src` 与 `packages/vromfs/src`，以 AGPL-3.0-or-later 发布，并包含本地边界校验与解压上限加固）
@@ -10,11 +10,17 @@
 
 ## 功能列表
 
-### 入口、筛选与多方案管理
-- **双游戏内入口 + 外部浏览器直达**：在「模式选择」底栏点击 **「载具参数修改器」**（与 `official.map-selector` 任意加载顺序兼容），或在车库槽位/科技树中 **右键任意载具 ›「载具参数修改」** 直达并自动选中；顶栏提供 **「通过外部浏览器打开」**，点击自动复制直达链接到剪贴板（兼容游戏内置 CEF 浏览器与 Chrome/Edge）。
+### 入口、3D 装甲编辑器、改装码与多方案管理
+- **游戏内右键入口 + 一键拉起系统外部浏览器**：在车库槽位/科技树中 **右键任意载具 ›「载具参数修改」** 在游戏内置浏览器打开并自动选中该载具；顶栏点击 **「通过外部浏览器打开」** 或 **「🛡 3D 装甲」** 将直接拉起系统默认外部浏览器（Chrome/Edge）并直达当前载具页面。
+- **内置原生 3D 装甲与防护分析编辑器（`🛡 3D 装甲`）**：随 Mod 附带 Windows 原生单文件 `tools/wto-armor-editor.exe` 与 Linux 原生 `tools/wto-armor-editor`（零外部依赖），点击面板顶栏 **「🛡 3D 装甲」** 自动静默拉起并在外部浏览器打开当前载具：
+  - 直接解析游戏原生 `.grp` 资产，完整支持陆战/海战/空战/直升机的**装甲透视、防护分析、X 光内构、外观高模（含 3D 履带）与混合叠加**五大视图；
+  - 支持点击 3D 装甲板持续脉冲高亮并实时修改厚度/材质/KE·CE 等效系数/体积装甲/ERA 参数，一键保存到 Mod 同步补丁；
+  - 支持 **💥 中心扩散（爆炸视图，`E`）**、**三轴剖面裁剪**、**⇄ 对称装甲同选 (`M`)**、**名义/等效热力图切换**、**100 步撤销重做 (`Ctrl+Z`/`Ctrl+Y`)** 与右上角 **⏻ 退出后台服务**；
+  - **游戏同款防护分析**：内置陆/海/空 15 款代表弹种 + 自定义穿深/口径 + 读取任意敌方载具真实主炮炮弹，支持 0~3000m 距离衰减、跳弹/碾压/串联破 ERA 判定、3D 弹道与车内破片锥、乘员阵亡统计、弹药架殉爆提示与 3D 红/橙内构高亮，修改装甲后实时重算弹道。
+- **紧凑分享改装码 (`WTO1:...`) 与智能导入导出**：单车或全量方案均支持一键生成高压缩率 `WTO1:...` 改装码及群聊友好摘要卡片（支持自定义备注）；导入时支持粘贴纯改装码、整段带标题的群聊消息、原始 JSON 或拖放文件，自动解析预览受影响载具与覆盖提醒，并支持 **合并导入 / 覆盖导入** 切换。
 - **多维筛选与排序**：支持按关键词（ID/中英文名）、国家、兵种、科技树等级（Rank I–X）、**BR 权重区间（最小/最大）** 与修改状态筛选，支持默认 / 权重升序 / 权重降序 / 已修改置顶排序；完整 `EN / 中文` 双语切换。
 - **多配置方案管理（`🗂 方案`）与全局参数页（`🌐 全局参数`）**：支持新建、克隆、切换、重命名与删除多套独立调参方案；顶栏独立提供 **「🌐 全局参数」** 工作区，收录 `aces.vromfs.bin` / `char.vromfs.bin` 共 **211 个全游全局文件**（5 大分类：`explosive.blk`、`armor_classes.blk`、`secondary_shatter_presets.blk`、`ricochet*.blk`、`slope_effect.blk`、`gameparams.blk`、`crew_skills.blk`、`warpoints.blk`、`modifications.blk`、`rank.blk`、2 个 `templates/inf` 步兵 ECS 模板与全部 179 个 `projectile_types/*.blk` 弹种预设，并支持打开任意自定义全局路径）。
-- **同型载具一键复制（`📋 复制给其他载具`）与单车分享（`📤 分享本车`）**：可将当前载具的 `wpcost` 与 `aces` 修改一键复制到另一辆载具（自动智能重映射车体与气动 `fm/` BLK 路径），也支持单车精简 JSON 分享码导出与自动识别导入。
+- **同型载具一键复制（`📋 复制给其他载具`）与单车分享（`📤 分享本车`）**：可将当前载具的 `wpcost` 与 `aces` 修改一键复制到另一辆载具（自动智能重映射车体与气动 `fm/` BLK 路径），也支持单车 `WTO1:...` 改装码与 JSON 导出导入。
 
 ### 五大编辑视图（由浅入深；步兵单位的枪械与弹药并入前三项）
 1. **快速调校**（默认页）：覆盖**陆战、固定翼、直升机、海战与步兵**的调校卡片，支持「全部应用到草稿」与多卡片并发编辑：
@@ -50,17 +56,22 @@
 1. 下载发布包 `wto-vehicle-editor.zip` 并解压，得到 `wto-vehicle-editor/` 文件夹。
 2. 在 WT-Offline 启动器中打开 **「模组 › 打开模组目录」**（默认 `%APPDATA%\WTOffline Launcher\mods`），将 `wto-vehicle-editor/` 复制进去（确保路径为 `mods/wto-vehicle-editor/mod.jsonc`）。
 3. 在启动器「模组」页刷新并勾选本模组，点击 **「启动游戏」**。
-4. 进入游戏后可右键任意载具点击 **「载具参数修改」**（自动选中该载具），或在 **「模式选择」** 右下角点击 **「载具参数修改器」**；修改并保存后，服务端收益立即生效，客户端 BLK 与 AI 原版副本改动需退出游戏并通过启动器重新启动游戏生效。
+4. 进入游戏后在车库槽位或科技树中右键任意载具点击 **「载具参数修改」**（自动选中该载具）；在面板顶部可点击 **「通过外部浏览器打开」** 或 **「🛡 3D 装甲」** 直接拉起系统默认浏览器与 3D 装甲编辑器。修改并保存后，服务端收益立即生效，客户端 BLK 与 AI 原版副本改动需退出游戏并通过启动器重新启动游戏生效。
 
 ---
 
 ## Features
 
-### Entry Points, Filtering & Multi-Profile Management
-- **Dual In-Game Entry + External Browser**: click **Vehicle Editor** in Mode Selection (load-order-independent with `official.map-selector`), or right-click any vehicle in slotbar/tech tree › **Vehicle Parameter Editor**; header button **Open in External Browser** copies the direct URL to clipboard automatically (with CEF fallback).
+### Entry Points, 3D Armor Editor, Tune Codes & Multi-Profile Management
+- **In-Game Context Menu Entry + Direct External Browser Launch**: right-click any vehicle in slotbar/tech tree › **Vehicle Parameter Editor** to open in the in-game browser with that vehicle pre-selected; clicking **Open in External Browser** or **🛡 3D Armor** launches your OS default browser directly onto the current vehicle.
+- **Bundled Native 3D Armor & Protection Analysis Editor (`🛡 3D Armor`)**: ships both Windows (`tools/wto-armor-editor.exe`) and Linux (`tools/wto-armor-editor`) standalone binaries with embedded offline Three.js assets, auto-launched silently when clicking **🛡 3D Armor**:
+  - Reads native `.grp` assets directly across ground, naval, aircraft, and helicopters with **Armor, Protection Analysis, X-Ray, Exterior High-Poly (with 3D tracks), and Hybrid** views;
+  - Persistent pulsing selection highlight, radial **Exploded View (`E`)**, 3-axis cutaway clipping, **Symmetric Selection (`M`)**, **Nominal/Effective** heatmap toggle, 100-step **Undo/Redo (`Ctrl+Z`/`Ctrl+Y`)**, and graceful **⏻ Shutdown** button;
+  - **In-Game-Style Protection Analysis**: 15 built-in ground/naval/air shells + custom shell + real attacker vehicle cannon loader, 0–3000m range falloff, ricochet/overmatch/tandem ERA modeling, 3D trajectory & spall cone, crew casualty & ammo detonation report, glowing damaged internal modules, and live re-simulation as you edit armor.
+- **Compact Share Tune Codes (`WTO1:...`) & Smart Import**: compressed single-vehicle or full-profile share codes with optional notes and chat-friendly summary cards; import automatically extracts `WTO1:...` codes from full chat messages or accepts JSON/drag-drop files with live preview and **Merge / Replace** modes.
 - **Multi-Dimensional Filtering & Sorting**: filter by keyword, country, class, rank (Rank I–X), **BR range (min/max)**, and modified status; sort by default, BR ascending/descending, or modified first; full `EN / 中文` bilingual UI.
 - **Multi-Profile Presets (`🗂 Profile`) & Global Parameters (`🌐 Global BLKs`)**: create, clone, switch, rename, and delete independent profiles; top-bar **Global BLKs** workspace exposes **211 game-wide BLK files** across `aces.vromfs.bin` and `char.vromfs.bin` (5 categories: `explosive.blk`, `armor_classes.blk`, `secondary_shatter_presets.blk`, `ricochet*.blk`, `slope_effect.blk`, `gameparams.blk`, `crew_skills.blk`, `warpoints.blk`, `modifications.blk`, `rank.blk`, 2 infantry ECS templates under `templates/inf`, plus all 179 `projectile_types/*.blk` presets and custom paths).
-- **Copy Vehicle Config & Single-Vehicle Share**: copy `wpcost` + `aces` edits to another vehicle with automatic unit/FM BLK path remapping, or export/import compact single-vehicle share JSON.
+- **Copy Vehicle Config & Single-Vehicle Share**: copy `wpcost` + `aces` edits to another vehicle with automatic unit/FM BLK path remapping, or export/import compact `WTO1:...` tune codes and JSON.
 
 ### Five Editor Tabs (From Simple to Raw; a soldier's gun and ammo live in the first three)
 1. **Quick Tuning** (default): 13 target-value tuning cards across **Ground, Fixed-Wing, Helicopter, Naval**, plus **Shell/Ammo** and **Radar/Sensor** cards, with Apply-All and multi-card editing.
@@ -92,4 +103,4 @@
 1. Download and extract `wto-vehicle-editor.zip` to obtain the `wto-vehicle-editor/` folder.
 2. In WT-Offline Launcher, open **Mods › Open Mods Folder** (default `%APPDATA%\WTOffline Launcher\mods`) and copy `wto-vehicle-editor/` into it (`mods/wto-vehicle-editor/mod.jsonc`).
 3. Refresh the Mods page, enable the mod, and launch the game.
-4. In-game, right-click any vehicle and choose **Vehicle Parameter Editor**, or click **Vehicle Editor** in **Mode Selection**. After clicking **Save & Apply**, server rewards update live; restart the game via the launcher for client BLK patches and AI stock clones to take effect.
+4. In-game, right-click any vehicle and choose **Vehicle Parameter Editor**; click **Open in External Browser** or **🛡 3D Armor** in the panel header to launch your external browser / 3D Armor Editor directly onto that vehicle. After clicking **Save & Apply**, server rewards update live; restart the game via the launcher for client BLK patches and AI stock clones to take effect.

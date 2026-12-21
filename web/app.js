@@ -2430,7 +2430,7 @@ const UI_TEXT = {
     modalCancel: '取消', modalOk: '确认执行',
     unsavedTitle: '存在未保存修改',
     unsavedMsg: '当前载具存在未保存的参数修改，切换载具将丢弃这些未保存内容。确定继续切换吗？',
-    copyUrlBtn: '通过外部浏览器打开', batchBtn: '批量操作',
+    copyUrlBtn: '通过外部浏览器打开', armor3dBtn: '🛡 3D 装甲', batchBtn: '批量操作',
     onlyModBlk: '仅看已修改', pinModBlk: '已修改置顶', allSections: '全部分区', swapWep: '🔄 换武器', swapSensor: '📡 换传感器', addSensorBtn: '+ 加装新传感器', addCmSysBtn: '+ 添加干扰物对抗系统',
     syncSkipped: '补丁同步已跳过：无法读取原版数据包，客户端补丁保持上次结果',
     modDegraded: '模组功能降级：启动钩子执行失败，补丁保持上次结果',
@@ -2506,7 +2506,7 @@ const UI_TEXT = {
     modalCancel: 'Cancel', modalOk: 'Confirm',
     unsavedTitle: 'Unsaved Changes',
     unsavedMsg: 'The current vehicle has unsaved edits. Switching vehicles will discard them. Continue?',
-    copyUrlBtn: 'Open in External Browser', batchBtn: 'Batch Ops',
+    copyUrlBtn: 'Open in External Browser', armor3dBtn: '🛡 3D Armor', batchBtn: 'Batch Ops',
     onlyModBlk: 'Modified Only', pinModBlk: 'Pin Modified', allSections: 'All Sections', swapWep: '🔄 Swap', swapSensor: '📡 Swap Sensor', addSensorBtn: '+ Add Sensor', addCmSysBtn: '+ Add Countermeasure System',
     syncSkipped: 'Patch sync skipped: stock pack unreadable, client patches keep the last result',
     modDegraded: 'Mod degraded: a startup hook failed, patches keep the last result',
@@ -2615,6 +2615,7 @@ function applyUiLanguage() {
   document.getElementById('classSelect').options[0].textContent = t('allClasses');
   document.getElementById('rankSelect').options[0].textContent = t('allRanks');
   document.getElementById('btnCopyUrl').textContent = t('copyUrlBtn');
+  document.getElementById('btnArmor3d').textContent = t('armor3dBtn');
   document.getElementById('btnBatchModal').textContent = t('batchBtn');
   document.getElementById('t_acesOnlyMod').textContent = t('onlyModBlk');
   document.getElementById('t_acesPinMod').textContent = t('pinModBlk');
@@ -2659,17 +2660,28 @@ function applyUiLanguage() {
   setTxt('btnBatchPowerMul', '发动机马力/推力 ×N', 'Engine Power / Thrust ×N');
   setTxt('btnBatchResetFiltered', '还原当前筛选范围内的全部已修改载具', 'Reset All Filtered Modified Vehicles');
   setTxt('btnBatchClose', '关闭', 'Close');
-  setTxt('exportTitle', '导出 / 备份配置', 'Export / Backup Config');
-  setTxt('exportDesc', '游戏内置浏览器会拦截传统网页下载；可直接保存到模组目录 backups/ 或复制 JSON 文本：', 'In-game browser blocks file downloads; save directly to backups/ or copy JSON:');
+  setTxt('exportTitle', '分享改装码 / 导出备份', 'Share Tune Code / Export Backup');
+  setTxt('exportDesc', '生成紧凑「WTO1 改装码」可直接发到群聊/私信给他人一键导入；也可保存到本地 backups/ 或导出原始 JSON：', 'Generate a compact WTO1 share code to send to others, or save a local JSON backup:');
+  setTxt('exportCodeTitle', '🎫 一键分享改装码（推荐发给他人）', '🎫 Compact Share Code (Recommended)');
+  setPh('exportNoteInput', '可选填写分享备注（如：极速娱乐版 / 炮塔首上强化）...', 'Optional note (e.g. Fast Fun Build / Heavy Armor)...');
+  setTxt('btnExportCopyCard', '📋 复制分享卡片（带摘要，推荐发群）', '📋 Copy Share Card (with Summary)');
+  setTxt('btnExportCopyCode', '🔑 仅复制改装码', '🔑 Copy Code Only');
+  setTxt('exportJsonSummary', '💾 本地备份文件与原始 JSON', '💾 Local Backup & Raw JSON');
   setTxt('btnExportSaveDisk', '保存到本地文件 (backups/)', 'Save to Disk (backups/)');
   setTxt('btnExportCopyJson', '复制 JSON 文本', 'Copy JSON');
   setTxt('btnExportDownload', '浏览器下载 (.json)', 'Download (.json)');
   setTxt('btnExportClose', '关闭', 'Close');
-  setTxt('importTitle', '导入配置（支持全量备份 / 单车分享）', 'Import Config (Full Backup / Single Vehicle)');
-  setTxt('importDesc', '支持全量备份或「单车分享配置」JSON：可选择本地 .json 文件，或直接粘贴到下方输入框：', 'Supports both full backups and single-vehicle share JSON. Pick a .json file or paste below:');
-  setTxt('btnImportPickFile', '选择 .json 文件', 'Pick .json File');
-  setTxt('btnImportApplyText', '从下方 JSON 文本导入', 'Import from Text');
-  setTxt('btnImportClose', '关闭', 'Close');
+  setTxt('importTitle', '导入改装码 / 配置备份', 'Import Tune Code / Config Backup');
+  setTxt('importDesc', '支持直接粘贴他人发来的「WTO1:...」改装码（整段聊天消息也可自动识别）、单车/全量 JSON，或拖入 .json 备份文件：', 'Paste a WTO1:... tune code (even an entire chat message), raw JSON, or drop a .json file below:');
+  setTxt('btnImportPickFile', '📂 选择 .json / .txt 文件', '📂 Pick .json / .txt File');
+  setTxt('btnImportPasteClip', '📋 从剪贴板粘贴', '📋 Paste Clipboard');
+  setTxt('importDropHint', '也可直接将文件拖放到下方文本框', 'Or drag & drop a file onto the box below');
+  setPh('importJsonArea', '在此粘贴 WTO1:... 改装码（含【WTO改装码】标题的整段聊天消息亦可）或原始 JSON...', 'Paste a WTO1:... tune code, chat message, or raw JSON here...');
+  setTxt('importModeLabel', '导入方式：', 'Import mode:');
+  setTxt('t_importMerge', '合并导入（保留已改其他载具，推荐）', 'Merge (keep other edited vehicles, recommended)');
+  setTxt('t_importReplace', '覆盖导入（清空当前方案后导入）', 'Replace (clear current profile first)');
+  setTxt('btnImportApplyText', '确认导入并应用', 'Confirm & Apply Import');
+  setTxt('btnImportClose', '取消', 'Cancel');
   setTxt('wpkTitle', '跨车武器 / 导弹替换选择器', 'Universal Weapon / Missile Swapper');
   setPh('wpkSearch', '搜索全游任意武器中英文名或路径（如 霹雳-12、阿姆拉姆、aim_120、rvv_sd、FAB-5000、125mm）...', 'Search any weapon by name or path (e.g. aim_120, rvv_sd, fab_5000, 125mm)...');
   setTxt('btnWpkClose', '取消', 'Cancel');
@@ -5445,10 +5457,52 @@ document.getElementById('presetSyncBr').addEventListener('click', () => {
 });
 
 let lastExportJsonText = '';
+let lastExportCode = '';
+let lastExportShareCard = '';
 let exportMode = 'all'; // 'all' | 'single'
 let exportVehicleId = '';
+let exportEncodeSeq = 0;
+let exportNoteTimer = null;
 const exportModal = document.getElementById('exportModal');
 const importModal = document.getElementById('importModal');
+
+async function copyTextSafe(text, okMsgZh, okMsgEn) {
+  let ok = false;
+  if (window.isSecureContext && navigator.clipboard && navigator.clipboard.writeText) {
+    try { await navigator.clipboard.writeText(text); ok = true; } catch { ok = false; }
+  }
+  if (!ok) ok = copyTextFallback(text);
+  showToast(
+    ok ? (lang === 'zh' ? okMsgZh : okMsgEn) : (lang === 'zh' ? '复制失败，请手动选中复制。' : 'Copy failed; please copy manually.'),
+    ok ? 'ok' : 'err',
+  );
+  return ok;
+}
+
+async function refreshExportShareCode() {
+  const reqSeq = ++exportEncodeSeq;
+  const note = (document.getElementById('exportNoteInput')?.value || '').trim();
+  const res = await apiPost('/share-code/encode', {
+    scope: exportMode === 'single' ? 'single' : 'all',
+    vehicleId: exportMode === 'single' ? exportVehicleId : undefined,
+    note,
+  });
+  if (reqSeq !== exportEncodeSeq) return false;
+  if (!res || !res.ok) {
+    showToast((lang === 'zh' ? '生成改装码失败: ' : 'Failed to encode share code: ') + (res?.error || 'error'), 'err');
+    return false;
+  }
+  lastExportCode = res.code || '';
+  lastExportShareCard = lang === 'zh' ? (res.shareCardZh || lastExportCode) : (res.shareCardEn || lastExportCode);
+  lastExportJsonText = JSON.stringify(res.payload || {}, null, 2);
+  document.getElementById('exportCodeArea').value = lastExportCode;
+  document.getElementById('exportJsonArea').value = lastExportJsonText;
+  const pct = res.rawBytes > 0 ? Math.max(0, Math.round((1 - res.codeLength / res.rawBytes) * 100)) : 0;
+  document.getElementById('exportCodeStats').textContent = lang === 'zh'
+    ? (`${res.rawBytes} B → ${res.codeLength} 字符 (压缩 ${pct}%)`)
+    : (`${res.rawBytes} B -> ${res.codeLength} chars (-${pct}%)`);
+  return true;
+}
 
 async function openSingleVehicleExportModal() {
   if (!currentDetail) return;
@@ -5460,39 +5514,43 @@ async function openSingleVehicleExportModal() {
       'ok'
     );
   }
-  try {
-    const data = await apiGet('/vehicle/export?id=' + encodeURIComponent(currentDetail.id));
-    if (!data.ok) { showToast((lang === 'zh' ? '读取单车导出数据失败: ' : 'Failed to export vehicle: ') + (data.error || 'error'), 'err'); return; }
-    exportMode = 'single';
-    exportVehicleId = currentDetail.id;
-    lastExportJsonText = JSON.stringify(data, null, 2);
-    document.getElementById('exportTitle').textContent = (lang === 'zh' ? '分享 / 导出单车配置 · ' : 'Share / Export Vehicle · ') + (lang === 'zh' ? currentDetail.nameZh : currentDetail.nameEn);
-    document.getElementById('exportJsonArea').value = lastExportJsonText;
-    const savedEl = document.getElementById('exportSavedPath');
-    savedEl.style.display = 'none';
-    savedEl.textContent = '';
-    exportModal.classList.add('open');
-  } catch (err) {
-    showToast((lang === 'zh' ? '读取导出数据失败: ' : 'Export failed: ') + (err && err.message ? err.message : err), 'err');
-  }
+  exportMode = 'single';
+  exportVehicleId = currentDetail.id;
+  document.getElementById('exportNoteInput').value = '';
+  document.getElementById('exportTitle').textContent = (lang === 'zh' ? '分享单车改装码 · ' : 'Share Vehicle Tune Code · ') + (lang === 'zh' ? currentDetail.nameZh : currentDetail.nameEn);
+  const savedEl = document.getElementById('exportSavedPath');
+  savedEl.style.display = 'none';
+  savedEl.textContent = '';
+  const det = document.getElementById('exportJsonDetails');
+  if (det) det.open = false;
+  const ok = await refreshExportShareCode();
+  if (ok) exportModal.classList.add('open');
 }
 
 document.getElementById('btnExport').addEventListener('click', async () => {
-  try {
-    const data = await apiGet('/export');
-    if (!data.ok) { showToast((lang === 'zh' ? '读取导出数据失败: ' : 'Export failed: ') + (data.error || 'error'), 'err'); return; }
-    exportMode = 'all';
-    exportVehicleId = '';
-    lastExportJsonText = JSON.stringify(data, null, 2);
-    document.getElementById('exportTitle').textContent = lang === 'zh' ? '导出 / 备份配置' : 'Export / Backup Config';
-    document.getElementById('exportJsonArea').value = lastExportJsonText;
-    const savedEl = document.getElementById('exportSavedPath');
-    savedEl.style.display = 'none';
-    savedEl.textContent = '';
-    exportModal.classList.add('open');
-  } catch (err) {
-    showToast((lang === 'zh' ? '读取导出数据失败: ' : 'Export failed: ') + (err && err.message ? err.message : err), 'err');
-  }
+  exportMode = 'all';
+  exportVehicleId = '';
+  document.getElementById('exportNoteInput').value = '';
+  document.getElementById('exportTitle').textContent = lang === 'zh' ? '分享全量改装码 / 导出备份' : 'Share Full Tune Code / Export Backup';
+  const savedEl = document.getElementById('exportSavedPath');
+  savedEl.style.display = 'none';
+  savedEl.textContent = '';
+  const det = document.getElementById('exportJsonDetails');
+  if (det) det.open = false;
+  const ok = await refreshExportShareCode();
+  if (ok) exportModal.classList.add('open');
+});
+document.getElementById('exportNoteInput').addEventListener('input', () => {
+  clearTimeout(exportNoteTimer);
+  exportNoteTimer = setTimeout(() => { refreshExportShareCode(); }, 180);
+});
+document.getElementById('btnExportCopyCard').addEventListener('click', () => {
+  if (!lastExportShareCard) return;
+  copyTextSafe(lastExportShareCard, '已复制分享卡片（含摘要与改装码），可直接发给群友！', 'Copied share card (summary + tune code)!');
+});
+document.getElementById('btnExportCopyCode').addEventListener('click', () => {
+  if (!lastExportCode) return;
+  copyTextSafe(lastExportCode, '已复制 WTO1 改装码到剪贴板！', 'Copied WTO1 tune code to clipboard!');
 });
 document.getElementById('btnExportClose').addEventListener('click', () => exportModal.classList.remove('open'));
 let isExportingDisk = false;
@@ -5515,25 +5573,8 @@ document.getElementById('btnExportSaveDisk').addEventListener('click', async () 
     isExportingDisk = false;
   }
 });
-document.getElementById('btnExportCopyJson').addEventListener('click', async () => {
-  const area = document.getElementById('exportJsonArea');
-  try {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      await navigator.clipboard.writeText(lastExportJsonText);
-      showToast(lang === 'zh' ? '已复制 JSON 配置到剪贴板！' : 'Copied JSON config to clipboard!', 'ok');
-      return;
-    }
-  } catch {
-    // Fallback to execCommand copy
-  }
-  area.focus();
-  area.select();
-  try {
-    document.execCommand('copy');
-    showToast(lang === 'zh' ? '已复制 JSON 配置到剪贴板！' : 'Copied JSON config to clipboard!', 'ok');
-  } catch {
-    showToast(lang === 'zh' ? '请按 Ctrl+C 手动复制文本框中的 JSON 内容。' : 'Press Ctrl+C to copy the JSON text manually.', 'ok');
-  }
+document.getElementById('btnExportCopyJson').addEventListener('click', () => {
+  copyTextSafe(lastExportJsonText, '已复制 JSON 配置到剪贴板！', 'Copied JSON config to clipboard!');
 });
 document.getElementById('btnExportDownload').addEventListener('click', () => {
   const blob = new Blob([lastExportJsonText], { type: 'application/json' });
@@ -5547,7 +5588,79 @@ document.getElementById('btnExportDownload').addEventListener('click', () => {
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 });
 
+let importPreviewSeq = 0;
+let importPreviewTimer = null;
+let lastImportPreview = null;
+
+async function updateImportPreview(rawText) {
+  const reqSeq = ++importPreviewSeq;
+  const box = document.getElementById('importPreviewBox');
+  const modeRow = document.getElementById('importModeRow');
+  const trimmed = String(rawText || '').trim();
+  if (!trimmed) {
+    lastImportPreview = null;
+    box.style.display = 'none';
+    modeRow.style.display = 'none';
+    return null;
+  }
+  const res = await apiPost('/share-code/decode', { text: trimmed });
+  if (reqSeq !== importPreviewSeq) return null;
+  if (!res || !res.ok) {
+    lastImportPreview = null;
+    modeRow.style.display = 'none';
+    box.style.display = 'block';
+    box.innerHTML = '<div style="color:#ffb4ae">⚠ ' + esc((lang === 'zh' ? '无法识别内容（请确认是完整的 WTO1:... 改装码或 JSON）：' : 'Unrecognized input: ') + (res?.error || 'invalid')) + '</div>';
+    return null;
+  }
+  lastImportPreview = res;
+  const isSingle = res.scope === 'single-vehicle';
+  modeRow.style.display = isSingle ? 'none' : 'flex';
+  const fmtBadge = res.format === 'code'
+    ? (lang === 'zh' ? '🎫 WTO1 改装码' : '🎫 WTO1 Tune Code')
+    : (lang === 'zh' ? '📄 JSON 配置' : '📄 JSON Config');
+  const scopeBadge = isSingle
+    ? (lang === 'zh' ? '单车分享' : 'Single Vehicle')
+    : (lang === 'zh' ? ('全量备份 · ' + res.vehicles.length + ' 辆载具') : ('Full Backup · ' + res.vehicles.length + ' vehicles'));
+  let html = '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px">'
+    + '<span class="badge accent">' + esc(fmtBadge) + '</span>'
+    + '<span class="badge info">' + esc(scopeBadge) + '</span>'
+    + (res.globalCount > 0 ? ('<span class="badge info">' + (lang === 'zh' ? '全局 BLK ' : 'Global BLKs ') + res.globalCount + '</span>') : '')
+    + (res.note ? ('<span style="color:var(--text);font-weight:600">「' + esc(res.note) + '」</span>') : '')
+    + '</div>';
+  if (res.vehicles.length > 0) {
+    const shown = res.vehicles.slice(0, 12);
+    html += '<div style="max-height:130px;overflow:auto;display:flex;flex-direction:column;gap:4px">';
+    for (const v of shown) {
+      const dispName = lang === 'zh' ? (v.nameZh || v.id) : (v.nameEn || v.id);
+      const flags = [];
+      if (v.wpcostCount > 0) flags.push((lang === 'zh' ? '经济 ' : 'Eco ') + v.wpcostCount);
+      if (v.acesCount > 0) flags.push((lang === 'zh' ? '物理/装甲/武器 ' : 'BLK ') + v.acesCount);
+      if (v.hasRawText) flags.push('RAW');
+      if (v.hasInfantryGun) flags.push(lang === 'zh' ? '步兵枪械' : 'Infantry Gun');
+      const warnTag = !v.exists
+        ? ('<span class="badge" style="background:rgba(255,95,86,0.2);color:#ffb4ae">' + (lang === 'zh' ? '当前客户端未找到' : 'Not in client') + '</span>')
+        : (v.willOverwrite ? ('<span class="badge" style="background:rgba(240,180,41,0.2);color:#ffd27d">' + (lang === 'zh' ? '将覆盖本地修改' : 'Overwrites local') + '</span>') : '');
+      html += '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:4px 6px;border-radius:4px;background:#131c27">'
+        + '<span><b>' + esc(dispName) + '</b> <span class="mono" style="color:var(--muted);font-size:11px">' + esc(v.id) + '</span></span>'
+        + '<span style="display:flex;gap:5px;align-items:center;font-size:11px;color:var(--muted)">' + esc(flags.join(' · ') || '-') + ' ' + warnTag + '</span>'
+        + '</div>';
+    }
+    if (res.vehicles.length > shown.length) {
+      html += '<div style="color:var(--muted);font-size:11px;text-align:center">... ' + (lang === 'zh' ? ('其余 ' + (res.vehicles.length - shown.length) + ' 辆载具') : ('and ' + (res.vehicles.length - shown.length) + ' more')) + '</div>';
+    }
+    html += '</div>';
+  }
+  box.style.display = 'block';
+  box.innerHTML = html;
+  return res;
+}
+
 async function applyImportedJsonText(rawText) {
+  const trimmed = String(rawText || '').trim();
+  if (!trimmed) {
+    showToast(lang === 'zh' ? '请先粘贴改装码或 JSON 配置内容。' : 'Please paste a tune code or JSON first.', 'err');
+    return;
+  }
   if (hasPendingWork() || globalDirty) {
     const choice = await openUnsavedGuardModal();
     if (choice === 'cancel') return;
@@ -5562,20 +5675,21 @@ async function applyImportedJsonText(rawText) {
       }
     }
   }
-  let parsedJson;
-  try {
-    parsedJson = JSON.parse(rawText);
-  } catch {
-    showToast(lang === 'zh' ? 'JSON 文件或文本解析失败，请检查格式。' : 'Failed to parse JSON file or text.', 'err');
-    return;
+  const isReplace = Boolean(document.getElementById('importModeReplace')?.checked);
+  if (isReplace && lastImportPreview && lastImportPreview.scope !== 'single-vehicle') {
+    const confirmed = await openConfirmModal(
+      lang === 'zh' ? '确认覆盖导入' : 'Confirm Replace Import',
+      lang === 'zh' ? '覆盖导入将清空当前方案中已有的全部载具与全局修改后再导入，确定继续吗？' : 'Replace mode clears all existing overrides in the current profile before importing. Continue?',
+    );
+    if (!confirmed) return;
   }
-  const res = await apiPost('/import', parsedJson);
+  const res = await apiPost('/import', { text: trimmed, mode: isReplace ? 'replace' : 'merge' });
   if (res.ok) {
     importModal.classList.remove('open');
     setDirty(false);
     setGlobalDirty(false);
     await loadList(false);
-    const targetToSelect = res.singleVehicleId || selectedId;
+    const targetToSelect = res.singleVehicleId || (Array.isArray(res.importedIds) && res.importedIds.length === 1 ? res.importedIds[0] : selectedId);
     if (targetToSelect) await selectVehicle(targetToSelect, true);
     if (globalPageOpen) {
       await loadGlobalCatalog();
@@ -5585,7 +5699,7 @@ async function applyImportedJsonText(rawText) {
     }
     showToast(
       lang === 'zh'
-        ? (res.singleVehicleId ? ('已导入单车配置：' + res.singleVehicleId + '！') : ('已导入 ' + res.importedCount + ' 辆载具配置！'))
+        ? (res.singleVehicleId ? ('已导入单车改装配置：' + res.singleVehicleId + '！') : ('已导入 ' + res.importedCount + ' 辆载具配置！'))
         : (res.singleVehicleId ? ('Imported single-vehicle config: ' + res.singleVehicleId) : ('Imported config for ' + res.importedCount + ' vehicles!')),
       'ok'
     );
@@ -5596,18 +5710,54 @@ async function applyImportedJsonText(rawText) {
 
 document.getElementById('btnImport').addEventListener('click', () => {
   document.getElementById('importJsonArea').value = '';
+  document.getElementById('importPreviewBox').style.display = 'none';
+  document.getElementById('importModeRow').style.display = 'none';
+  const mergeRadio = document.getElementById('importModeMerge');
+  if (mergeRadio) mergeRadio.checked = true;
+  lastImportPreview = null;
   importModal.classList.add('open');
+  setTimeout(() => document.getElementById('importJsonArea').focus(), 40);
 });
 document.getElementById('btnImportClose').addEventListener('click', () => importModal.classList.remove('open'));
 document.getElementById('btnImportPickFile').addEventListener('click', () => document.getElementById('importFile').click());
+document.getElementById('btnImportPasteClip').addEventListener('click', async () => {
+  try {
+    if (navigator.clipboard && navigator.clipboard.readText) {
+      const txt = await navigator.clipboard.readText();
+      if (txt && txt.trim()) {
+        document.getElementById('importJsonArea').value = txt;
+        await updateImportPreview(txt);
+        return;
+      }
+    }
+  } catch {}
+  showToast(lang === 'zh' ? '请直接在下方文本框按 Ctrl+V 粘贴。' : 'Press Ctrl+V inside the box below to paste.', 'ok');
+  document.getElementById('importJsonArea').focus();
+});
+const importAreaEl = document.getElementById('importJsonArea');
+importAreaEl.addEventListener('input', () => {
+  clearTimeout(importPreviewTimer);
+  importPreviewTimer = setTimeout(() => { updateImportPreview(importAreaEl.value); }, 180);
+});
+importAreaEl.addEventListener('dragover', (ev) => { ev.preventDefault(); importAreaEl.style.borderColor = 'var(--accent)'; });
+importAreaEl.addEventListener('dragleave', () => { importAreaEl.style.borderColor = ''; });
+importAreaEl.addEventListener('drop', async (ev) => {
+  ev.preventDefault();
+  importAreaEl.style.borderColor = '';
+  const f = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
+  if (!f) return;
+  const txt = await f.text();
+  importAreaEl.value = txt;
+  await updateImportPreview(txt);
+});
 document.getElementById('btnImportApplyText').addEventListener('click', async () => {
-  const txt = document.getElementById('importJsonArea').value.trim();
-  if (!txt) { showToast(lang === 'zh' ? '请先粘贴 JSON 配置内容。' : 'Please paste JSON config first.', 'err'); return; }
-  await applyImportedJsonText(txt);
+  await applyImportedJsonText(document.getElementById('importJsonArea').value);
 });
 document.getElementById('importFile').addEventListener('change', async (ev) => {
   const file = ev.target.files[0]; if (!file) return;
-  await applyImportedJsonText(await file.text());
+  const txt = await file.text();
+  document.getElementById('importJsonArea').value = txt;
+  await updateImportPreview(txt);
   ev.target.value = '';
 });
 
@@ -6264,25 +6414,66 @@ function copyTextFallback(text) {
   }
 }
 
-document.getElementById('btnCopyUrl').addEventListener('click', async () => {
-  const fullUrl = window.location.origin + '/mods/jiabailisan.vehicle-editor/panel' + (selectedId ? ('?vehicle=' + encodeURIComponent(selectedId)) : '');
+async function openUrlInSystemBrowser(url, okZh, okEn, fallbackHintZh, fallbackHintEn) {
+  try {
+    const res = await apiPost('/open-external', { url });
+    if (res && res.ok) {
+      showToast((lang === 'zh' ? okZh : okEn) + url, 'ok');
+      return;
+    }
+  } catch {}
   let copied = false;
   if (window.isSecureContext && navigator.clipboard && navigator.clipboard.writeText) {
-    try {
-      await navigator.clipboard.writeText(fullUrl);
-      copied = true;
-    } catch {
-      copied = false;
+    try { await navigator.clipboard.writeText(url); copied = true; } catch {}
+  }
+  if (!copied) copied = copyTextFallback(url);
+  showToast(
+    lang === 'zh'
+      ? (copied ? fallbackHintZh + url : '拉起外部浏览器失败，请手动打开：' + url)
+      : (copied ? fallbackHintEn + url : 'Failed to launch browser; open manually: ' + url),
+    copied ? 'ok' : 'err',
+  );
+}
+
+document.getElementById('btnArmor3d').addEventListener('click', async () => {
+  const modPort = window.location.port || '27015';
+  const fallbackUrl = 'http://127.0.0.1:27088/?modPort=' + encodeURIComponent(modPort)
+    + (selectedId ? ('&vehicle=' + encodeURIComponent(selectedId)) : '');
+  try {
+    const res = await apiPost('/armor/launch', { vehicleId: selectedId || '', port: 27088 });
+    if (res && res.ok && res.openedBrowser) {
+      const msgZh = res.launchedServer
+        ? ('已自动启动 3D 装甲编辑器并在外部浏览器打开：' + res.url)
+        : (res.serverAlive
+          ? ('已在外部浏览器打开 3D 装甲编辑器：' + res.url)
+          : ('已拉起浏览器（请确保 wto-armor-editor 已放置于 tools/ 目录或手动启动）：' + res.url));
+      const msgEn = res.launchedServer
+        ? ('Auto-started 3D Armor Editor in external browser: ' + res.url)
+        : (res.serverAlive
+          ? ('Opened 3D Armor Editor in external browser: ' + res.url)
+          : ('Opened browser (ensure wto-armor-editor is in tools/ or running): ' + res.url));
+      showToast(lang === 'zh' ? msgZh : msgEn, res.serverAlive ? 'ok' : 'err');
+      return;
     }
-  }
-  if (!copied) {
-    copied = copyTextFallback(fullUrl);
-  }
-  if (copied) {
-    showToast((lang === 'zh' ? '已复制到剪切板：' : 'Copied to clipboard: ') + fullUrl, 'ok');
-  } else {
-    showToast((lang === 'zh' ? '复制失败，请手动在外部浏览器打开：' : 'Copy failed, open manually: ') + fullUrl, 'err');
-  }
+  } catch {}
+  openUrlInSystemBrowser(
+    fallbackUrl,
+    '已在系统外部浏览器打开 3D 装甲编辑器：',
+    'Opened 3D Armor Editor in external browser: ',
+    '已复制 3D 装甲编辑器地址（请确保 wto-armor-editor 已启动）：',
+    'Copied 3D Armor Editor URL (start wto-armor-editor first): ',
+  );
+});
+
+document.getElementById('btnCopyUrl').addEventListener('click', () => {
+  const fullUrl = window.location.origin + '/mods/jiabailisan.vehicle-editor/panel' + (selectedId ? ('?vehicle=' + encodeURIComponent(selectedId)) : '');
+  openUrlInSystemBrowser(
+    fullUrl,
+    '已在系统外部浏览器打开：',
+    'Opened in external browser: ',
+    '已复制到剪切板：',
+    'Copied to clipboard: ',
+  );
 });
 
 // Batch operations modal wiring

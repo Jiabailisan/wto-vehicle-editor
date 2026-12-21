@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WTO 3D 装甲可视化编辑器 / 3D Armor Editor</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="shell">
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">🛡</span>
+      <h1>WTO 3D 装甲编辑器</h1>
+      <span class="pill" id="connPill">连接检测中...</span>
+      <span class="pill accent" id="unsavedPill" style="display:none">0 项未保存</span>
+    </div>
+
+    <div class="view-modes" id="viewModes">
+      <button class="seg active" data-mode="armor">🛡 装甲透视</button>
+      <button class="seg" data-mode="protection">🎯 防护分析</button>
+      <button class="seg" data-mode="xray">🩻 X光内构</button>
+      <button class="seg" data-mode="exterior">🎖 外观高模</button>
+      <button class="seg" data-mode="hybrid">🧩 混合叠加</button>
+    </div>
+
+    <div class="toolbar-right">
+      <label class="toggle-chip" title="隐藏反应装甲、裙板、挡泥板等外置装甲层，直接查看主装甲与复合层">
+        <input type="checkbox" id="chkHideExternal"> 隐藏外层
+      </label>
+      <label class="toggle-chip" title="加强装甲板边线显示">
+        <input type="checkbox" id="chkWireframe"> 边线
+      </label>
+      <label class="toggle-chip" title="开启 X/Y/Z 3D 剖面裁剪平面">
+        <input type="checkbox" id="chkClip"> 剖面
+      </label>
+      <label class="slider-chip" title="外观高模半透明鬼影壳不透明度">
+        外壳 <input type="range" id="rngGhost" min="0" max="1" step="0.02" value="0.22">
+      </label>
+      <label class="slider-chip" id="explodeChip" title="从载具中心向外扩散展开各层装甲板与内构，方便点选复合装甲夹层（快捷键 E 切换，双击归零）">
+        💥 扩散 <input type="range" id="rngExplode" min="0" max="1" step="0.01" value="0">
+        <span id="explodeVal" class="mono" style="min-width:30px;text-align:right;font-size:11px;color:var(--accent)">0%</span>
+      </label>
+      <button class="btn" id="btnUndo" disabled title="撤销上一步装甲修改 (Ctrl+Z)">↩</button>
+      <button class="btn" id="btnRedo" disabled title="重做装甲修改 (Ctrl+Y)">↪</button>
+      <button class="btn" id="btnResetCam" title="重置视角 (R)">重置视角</button>
+      <button class="btn" id="btnExportJson" title="导出当前装甲修改为 JSON">导出 JSON</button>
+      <button class="btn primary" id="btnSaveMod" disabled>保存到 Mod</button>
+      <button class="btn" id="btnShutdown" title="退出本地 3D 装甲后台服务进程" style="color:#ff9e9e;padding:4px 7px">⏻</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <!-- Left: Vehicle picker -->
+    <aside class="sidebar-left">
+      <div class="panel-head">
+        <input id="vehSearch" type="text" placeholder="搜索载具 ID / 名称 (如 t_72b, leopard)...">
+        <div class="class-tabs" id="classTabs">
+          <button class="chip active" data-cls="ground">陆战</button>
+          <button class="chip" data-cls="naval">海战</button>
+          <button class="chip" data-cls="air">空战</button>
+          <button class="chip" data-cls="all">全部</button>
+        </div>
+      </div>
+      <div class="veh-count" id="vehCount">加载载具列表中...</div>
+      <div class="veh-list" id="vehList"></div>
+    </aside>
+
+    <!-- Center: WebGL2 Hangar 3D Viewport -->
+    <main class="viewport-wrap">
+      <div id="canvasHost"></div>
+
+      <!-- Loading overlay -->
+      <div class="loading-overlay" id="loadingOverlay" style="display:none">
+        <div class="spinner"></div>
+        <div id="loadingText">正在加载 3D 资产...</div>
+      </div>
+
+      <!-- Cutaway Clipping HUD -->
+      <div class="clip-hud" id="clipHud" style="display:none">
+        <span>✂ 剖面轴</span>
+        <select id="clipAxis">
+          <option value="z">左右纵剖 (Z)</option>
+          <option value="x">前后横剖 (X)</option>
+          <option value="y">上下水平剖 (Y)</option>
+        </select>
+        <input type="range" id="clipSlider" min="-1" max="1" step="0.005" value="0">
+        <label><input type="checkbox" id="clipInvert"> 反向</label>
+      </div>
+
+      <!-- WT Hangar-style Protection Analysis Panel (top-left, visible in protection mode) -->
+      <div class="prot-hud" id="protHud" style="display:none">
+        <div class="prot-head">
+          <span>🎯 防护分析（模拟射击）</span>
+          <span class="muted" style="font-size:10.5px">左键点击车体模拟击发</span>
+        </div>
+        <div class="prot-row">
+          <label>预设炮弹</label>
+          <select id="protShellSelect"></select>
+        </div>
+        <div class="prot-row" id="protAttackerRow">
+          <label>或读敌车</label>
+          <div style="display:flex;gap:4px;flex:1">
+            <input id="protAttackerSearch" type="text" list="protAttackerList" placeholder="输入敌方载具如 leopard_2a7v..." style="flex:1">
+            <datalist id="protAttackerList"></datalist>
+            <button class="btn small" id="btnLoadAttacker">加载</button>
+          </div>
+        </div>
+        <div class="prot-row" id="protCustomRow" style="display:none">
+          <label>自定义</label>
+          <div style="display:flex;gap:4px;flex:1">
+            <select id="protCustomKind" style="width:92px">
+              <option value="APFSDS">APFSDS</option>
+              <option value="KE">APCBC</option>
+              <option value="CE">HEAT-FS</option>
+              <option value="ATGM_TANDEM">串联导弹</option>
+            </select>
+            <input id="protCustomPen" type="number" min="10" max="2000" value="600" style="width:74px" title="穿深 (mm)">
+            <input id="protCustomCal" type="number" min="7" max="460" value="120" style="width:62px" title="口径 (mm)">
+          </div>
+        </div>
+        <div class="prot-row">
+          <label>交战距离</label>
+          <input type="range" id="protDistSlider" min="0" max="3000" step="50" value="500" style="flex:1;accent-color:var(--accent)">
+          <span id="protDistVal" class="mono" style="min-width:48px;text-align:right;font-size:11px">500 m</span>
+        </div>
+        <div class="prot-shell-meta" id="protShellMeta">-</div>
+        <div class="prot-result" id="protResultBox" style="display:none"></div>
+      </div>
+
+      <!-- WT Hangar-style Hover Raycast Protection HUD -->
+      <div class="hover-hud" id="hoverHud" style="display:none"></div>
+
+      <!-- Color Legend + Nominal/Effective Heatmap Mode Switch -->
+      <div class="legend-hud">
+        <div class="legend-head-row">
+          <div class="legend-title" id="legendTitle">装甲热力图 (mm)</div>
+          <div class="legend-mode" id="heatmapModes">
+            <button class="lm-btn active" data-hm="nominal" title="按 BLK 中的名义 armorThickness 着色">名义</button>
+            <button class="lm-btn" data-hm="effective" title="按 厚度×材质倍率+附加等效（含体积装甲3D估算）着色">等效</button>
+          </div>
+        </div>
+        <div class="legend-bar"></div>
+        <div class="legend-labels">
+          <span>10</span><span>40</span><span>100</span><span>200</span><span>350</span><span>500+</span>
+        </div>
+        <div class="legend-tags">
+          <span><i style="background:#00f0ff"></i>已选中</span>
+          <span><i style="background:#d9a63a"></i>ERA</span>
+          <span><i style="background:#b95cff"></i>复合层</span>
+          <span><i style="background:#6c829b"></i>内构</span>
+        </div>
+      </div>
+
+      <!-- Bottom Status -->
+      <div class="viewport-footer">
+        <span id="meshStats">请选择左侧载具加载 3D 模型</span>
+        <span class="hints">左键点击高亮/射击 · Ctrl+点击多选 · M 对称选中 · E 扩散 · Ctrl+Z 撤销 · F 聚焦 · R 重置</span>
+      </div>
+    </main>
+
+    <!-- Right: Armor Inspector & DamageParts Tree -->
+    <aside class="sidebar-right">
+      <div class="inspector-box" id="inspectorBox">
+        <div class="empty-inspector">
+          <div style="font-size:28px;margin-bottom:6px">🛡</div>
+          <div>点击 3D 画面中的任意装甲板</div>
+          <div class="muted">选中后将在 3D 画面持续脉冲高亮，可边看边调参数</div>
+        </div>
+      </div>
+
+      <div class="tree-box">
+        <div class="tree-head">
+          <span>DamageParts 部件树</span>
+          <span class="muted" id="treeStats">0 组 / 0 块</span>
+        </div>
+        <div class="tree-filters">
+          <input id="partSearch" type="text" placeholder="搜索部件或分组名 (如 front, turret, era)...">
+          <label class="small-check"><input type="checkbox" id="chkOnlyArmor" checked> 仅装甲</label>
+          <label class="small-check"><input type="checkbox" id="chkOnlyModParts"> 仅已改</label>
+        </div>
+        <div class="tree-list" id="treeList"></div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="/vendor/three-bundle.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

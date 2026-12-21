@@ -19,7 +19,8 @@
       <button class="small" id="btnGlobalPage" title="进入全游全局参数编辑页（explosive.blk、armor_classes.blk、gameparams.blk、crew_skills.blk 等 32 个全局文件，支持精密汉化、分类与原始格式编辑）">🌐 全局参数</button>
       <button class="small" id="btnPrivateWeapons" title="开启后修改武器/挂架容器 BLK 时自动克隆为当前载具专属私有文件，不污染其他载具或 AI">私有武器克隆: 开</button>
       <button class="small" id="btnAiIsolation" title="开启后自动为改过性能的载具生成原版 AI 副本（__wto_ai），AI 照常满编出战且始终保持原版性能，不减少可用载具（重启游戏生效）">AI 原版隔离: 开</button>
-      <button class="small" id="btnCopyUrl" title="点击自动复制本地面板地址，以便在 Chrome/Edge 外部浏览器中打开">通过外部浏览器打开</button>
+      <button class="small" id="btnCopyUrl" title="直接拉起系统默认外部浏览器（Chrome/Edge）打开当前载具编辑面板">通过外部浏览器打开</button>
+      <button class="small" id="btnArmor3d" title="直接拉起外部浏览器打开 3D 装甲编辑器（wto-armor-editor，端口 27088）以 3D 高亮可视化修改当前载具装甲">🛡 3D 装甲</button>
       <button class="small" id="btnBatchModal">批量操作</button>
       <button class="small" id="btnLang">EN / 中文</button>
       <button class="small" id="btnExport">导出配置</button>
@@ -476,36 +477,67 @@
   </div>
 </div>
 
-<!-- Export backup modal (CEF-safe: save to disk, copy JSON, or browser download) -->
+<!-- Export / Share Tuning Code Modal (compact WTO1:... share code + JSON / disk backup) -->
 <div class="modal-backdrop" id="exportModal">
-  <div class="modal-card" style="width:540px">
-    <h3 id="exportTitle">导出 / 备份配置</h3>
-    <p id="exportDesc">游戏内置浏览器会拦截传统网页下载；可直接保存到模组目录 backups/ 或复制 JSON 文本：</p>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-      <button class="small primary" id="btnExportSaveDisk">保存到本地文件 (backups/)</button>
-      <button class="small" id="btnExportCopyJson">复制 JSON 文本</button>
-      <button class="small" id="btnExportDownload">浏览器下载 (.json)</button>
+  <div class="modal-card" style="width:580px;max-height:88vh;overflow:auto">
+    <h3 id="exportTitle">分享改装码 / 导出备份</h3>
+    <p id="exportDesc" style="margin-bottom:8px;font-size:12px">生成紧凑「WTO1 改装码」可直接发到群聊/私信给他人一键导入；也可保存到本地 backups/ 或导出原始 JSON：</p>
+
+    <div style="border:1px solid var(--border);border-radius:8px;padding:10px;background:#0e141c;margin-bottom:10px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap">
+        <span style="font-size:12px;font-weight:700;color:var(--accent)" id="exportCodeTitle">🎫 一键分享改装码（推荐发给他人）</span>
+        <span class="badge info mono" id="exportCodeStats">-</span>
+      </div>
+      <div style="display:flex;gap:6px;margin-bottom:8px;align-items:center">
+        <input id="exportNoteInput" type="text" placeholder="可选填写分享备注（如：极速娱乐版 / 炮塔首上强化）..." style="flex:1">
+      </div>
+      <textarea id="exportCodeArea" class="mono" readonly style="width:100%;height:76px;background:#0a0f16;color:#7de6ff;border:1px solid var(--border);border-radius:6px;padding:7px;font-size:11px;resize:vertical;word-break:break-all"></textarea>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+        <button class="small primary" id="btnExportCopyCard">📋 复制分享卡片（带摘要，推荐发群）</button>
+        <button class="small" id="btnExportCopyCode">🔑 仅复制改装码</button>
+      </div>
     </div>
-    <div id="exportSavedPath" class="mono" style="font-size:11px;color:var(--ok);margin-bottom:8px;word-break:break-all;display:none"></div>
-    <textarea id="exportJsonArea" class="mono" readonly style="width:100%;height:200px;background:#0e141c;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:8px;font-size:11px;resize:vertical"></textarea>
+
+    <details id="exportJsonDetails" style="border:1px solid var(--border);border-radius:8px;padding:8px 10px;background:#0e141c">
+      <summary style="cursor:pointer;font-size:12px;font-weight:600;color:var(--muted)" id="exportJsonSummary">💾 本地备份文件与原始 JSON</summary>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
+        <button class="small" id="btnExportSaveDisk">保存到本地文件 (backups/)</button>
+        <button class="small" id="btnExportCopyJson">复制 JSON 文本</button>
+        <button class="small" id="btnExportDownload">浏览器下载 (.json)</button>
+      </div>
+      <div id="exportSavedPath" class="mono" style="font-size:11px;color:var(--ok);margin-bottom:8px;word-break:break-all;display:none"></div>
+      <textarea id="exportJsonArea" class="mono" readonly style="width:100%;height:150px;background:#0a0f16;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:8px;font-size:11px;resize:vertical"></textarea>
+    </details>
+
     <div class="modal-actions" style="margin-top:10px">
       <button id="btnExportClose">关闭</button>
     </div>
   </div>
 </div>
 
-<!-- Import backup modal (supports both file upload and direct JSON paste in CEF) -->
+<!-- Import Tuning Code / Backup Modal (auto-detects WTO1:... codes, chat messages, or JSON + live preview + merge/replace) -->
 <div class="modal-backdrop" id="importModal">
-  <div class="modal-card" style="width:540px">
-    <h3 id="importTitle">导入配置</h3>
-    <p id="importDesc">支持全量备份或「单车分享配置」JSON：可选择本地 .json 文件，或直接粘贴到下方输入框：</p>
-    <div style="display:flex;gap:8px;margin-bottom:10px">
-      <button class="small" id="btnImportPickFile">选择 .json 文件</button>
-      <button class="small primary" id="btnImportApplyText">从下方 JSON 文本导入</button>
+  <div class="modal-card" style="width:580px;max-height:88vh;overflow:auto">
+    <h3 id="importTitle">导入改装码 / 配置备份</h3>
+    <p id="importDesc" style="margin-bottom:8px;font-size:12px">支持直接粘贴他人发来的「WTO1:...」改装码（整段聊天消息也可自动识别）、单车/全量 JSON，或拖入 .json 备份文件：</p>
+    <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap;align-items:center">
+      <button class="small" id="btnImportPickFile">📂 选择 .json / .txt 文件</button>
+      <button class="small" id="btnImportPasteClip">📋 从剪贴板粘贴</button>
+      <span style="font-size:11px;color:var(--muted)" id="importDropHint">也可直接将文件拖放到下方文本框</span>
     </div>
-    <textarea id="importJsonArea" class="mono" placeholder='在此粘贴全量备份或单车分享 JSON，例如 { "scope": "single-vehicle", "vehicleId": "...", "data": { ... } }' style="width:100%;height:180px;background:#0e141c;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:8px;font-size:11px;resize:vertical"></textarea>
+    <textarea id="importJsonArea" class="mono" placeholder="在此粘贴 WTO1:... 改装码（含【WTO改装码】标题的整段聊天消息亦可）或原始 JSON..." style="width:100%;height:120px;background:#0e141c;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:8px;font-size:11px;resize:vertical"></textarea>
+
+    <div id="importPreviewBox" style="display:none;margin-top:8px;border:1px solid var(--border);border-radius:8px;padding:9px 10px;background:#0e141c;font-size:12px"></div>
+
+    <div id="importModeRow" style="display:none;margin-top:8px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:#101822;font-size:12px;gap:14px;flex-wrap:wrap;align-items:center">
+      <span style="color:var(--muted);font-weight:600" id="importModeLabel">导入方式：</span>
+      <label class="check-label"><input type="radio" name="importMode" id="importModeMerge" value="merge" checked> <span id="t_importMerge">合并导入（保留已改其他载具，推荐）</span></label>
+      <label class="check-label"><input type="radio" name="importMode" id="importModeReplace" value="replace"> <span id="t_importReplace">覆盖导入（清空当前方案后导入）</span></label>
+    </div>
+
     <div class="modal-actions" style="margin-top:10px">
-      <button id="btnImportClose">关闭</button>
+      <button id="btnImportClose">取消</button>
+      <button class="primary" id="btnImportApplyText">确认导入并应用</button>
     </div>
   </div>
 </div>

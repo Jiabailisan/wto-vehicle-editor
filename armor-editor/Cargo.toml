@@ -1,0 +1,19 @@
+[package]
+name = "wto-armor-editor"
+version = "0.1.0"
+edition = "2021"
+description = "Standalone 3D Hangar-quality Armor Viewer & Editor for WT-Offline / wto-vehicle-editor"
+
+[dependencies]
+oozextract = "0.4"
+ruzstd = "0.7"
+flate2 = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tiny_http = "0.12"
+ureq = { version = "2.10", default-features = false, features = ["json"] }
+half = "2.4"
+
+[profile.release]
+opt-level = 3
+lto = true

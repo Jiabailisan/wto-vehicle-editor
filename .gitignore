@@ -10,3 +10,7 @@ client/packs/lang.vromfs.bin/lang/units.csv.patch.csv
 client/packs/lang.vromfs.bin/lang/units_weaponry.csv.patch.csv
 client/packs/lang.vromfs.bin/lang/inf.csv.patch.csv
 backups/
+armor-editor/target/
+armor-editor/web-src/node_modules/
+armor-editor/dist-win/
+*.zip
