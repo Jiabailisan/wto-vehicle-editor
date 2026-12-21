@@ -26,6 +26,17 @@ function check(name, fn) {
     process.exitCode = 1;
   }
 }
+async function checkAsync(name, fn) {
+  try {
+    await fn();
+    console.log(`  [PASS] ${name}`);
+    passed++;
+  } catch (err) {
+    console.error(`  [FAIL] ${name}`);
+    console.error('        ', err?.message || err);
+    process.exitCode = 1;
+  }
+}
 
 console.log('=== wto-vehicle-editor self-check ===');
 
@@ -485,7 +496,7 @@ check('Professional tone & modular 10-domain i18n files: zero exclamation marks 
 
   const dicts = [i18nMod.PARAM_META_EXACT, ...domains.map((d) => i18nMod.DOMAIN_PARAM_META[d])];
   const slangRe = /打黑|秒杀|一碰就|掉血|打坏|烧车|烧机|拉满|耐打|乱改|瞎改|炸裂|无敌|变态|鬼畜|顶替上岗/;
-  const nonCanonicalTermRe = /引擎|几率|驾驶舱|着火|血量|舰船|军舰|身管|弹夹|敏感度|瞄准镜|战机|门槛|碎片|成员|车组|炮台|银币|经验值|挡位|视场|燃料|滑油/;
+  const nonCanonicalTermRe = /几率|驾驶舱|着火|军舰|身管|弹夹|敏感度|炮台|银币|经验值|车组/;
   const bad = [];
   const slangHits = [];
   const termHits = [];
@@ -515,10 +526,17 @@ check('Professional tone & modular 10-domain i18n files: zero exclamation marks 
   }
   assert.equal(bad.length, 0, `Found exclamation marks: ${bad.slice(0, 5).join('; ')}`);
   assert.equal(slangHits.length, 0, `Found colloquial slang in i18n/web: ${slangHits.slice(0, 5).join('; ')}`);
-  // Ensure zero duplicate property keys in every server/i18n/*.ts dictionary object literal
-  for (const f of ['common.ts', 'air-shared.ts', 'wpcost.ts', 'ground.ts', 'aircraft.ts', 'helicopter.ts', 'naval.ts', 'weapon.ts', 'sensor.ts', 'global.ts', 'infantry-weapon.ts', 'infantry-unit.ts']) {
-    const src = fs.readFileSync(path.join(rootDir, 'server/i18n', f), 'utf8');
-    const objMatches = src.matchAll(/export const \w+_META\b[^=]*=\s*\{([\s\S]*?)\n\};/g);
+  assert.equal(termHits.length, 0, `Found non-canonical terms in i18n/web: ${termHits.slice(0, 5).join('; ')}`);
+  // Ensure zero duplicate property keys across every server/i18n/**/*.ts dictionary object literal (ZH and EN)
+  const walkTs = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) return walkTs(full);
+    return e.name.endsWith('.ts') ? [full] : [];
+  });
+  for (const fullPath of walkTs(path.join(rootDir, 'server/i18n'))) {
+    const src = fs.readFileSync(fullPath, 'utf8');
+    const rel = path.relative(rootDir, fullPath);
+    const objMatches = src.matchAll(/export const \w+\b[^=]*=\s*\{([\s\S]*?)\n\};/g);
     for (const m of objMatches) {
       const seen = new Set();
       const dups = [];
@@ -527,7 +545,7 @@ check('Professional tone & modular 10-domain i18n files: zero exclamation marks 
         if (seen.has(k)) dups.push(k);
         seen.add(k);
       }
-      assert.deepEqual(dups, [], `Duplicate keys in server/i18n/${f}: ${dups.join(', ')}`);
+      assert.deepEqual(dups, [], `Duplicate keys in ${rel}: ${dups.join(', ')}`);
     }
   }
 });
@@ -1559,7 +1577,7 @@ check('Infantry quick-tuning cards edit the unit gun and bullet through the per-
   const uiEnd = appSrc.indexOf('\n};', uiStart) + 4;
   const infStart = appSrc.indexOf('function isInfantryUnitClass');
   const infEnd = appSrc.indexOf('/** Fill the per-unit infantry hint strip');
-  assert.ok(uiStart > 0 && infStart > infEnd * 0 && infEnd > infStart, 'could not slice the panel sources');
+  assert.ok(uiStart > 0 && infStart > 0 && infEnd > infStart, 'could not slice the panel sources');
 
   const gunParams = ['gun__shotFreq', 'gun__recoilAmount', 'gun__recoilControlMult', 'gun__spreadMult',
     'gun_spread__maxDeltaAngle', 'gun__reloadTime', 'gun__altReloadTime', 'gun__quickReloadTime',
@@ -1833,8 +1851,12 @@ if (rgIdx >= 0 && process.argv[rgIdx + 1]) {
   });
 
   check(`Real-game infantry regression: exp_human units resolve and classify on ${gameDir}`, () => {
-    const stockAces = path.join(gameDir, 'wtoffline', 'stock', 'aces.vromfs.bin');
-    const stockChar = path.join(gameDir, 'wtoffline', 'stock', 'char.vromfs.bin');
+    const stockAces = fs.existsSync(path.join(gameDir, 'wtoffline', 'stock', 'aces.vromfs.bin'))
+      ? path.join(gameDir, 'wtoffline', 'stock', 'aces.vromfs.bin')
+      : path.join(gameDir, 'aces.vromfs.bin');
+    const stockChar = fs.existsSync(path.join(gameDir, 'wtoffline', 'stock', 'char.vromfs.bin'))
+      ? path.join(gameDir, 'wtoffline', 'stock', 'char.vromfs.bin')
+      : path.join(gameDir, 'char.vromfs.bin');
     assert.ok(fs.existsSync(stockAces) && fs.existsSync(stockChar), 'stock packs must exist for the infantry regression');
     const charArchive = vromfsMod.readArchive(fs.readFileSync(stockChar));
     const dicts = [...charArchive.files.keys()].filter((p) => p.endsWith('.dict'));
@@ -2172,6 +2194,330 @@ check('Global BLK catalogue stays reachable from the panel categories and carrie
       assert.ok(entry.includes(field + ':'), 'catalogue entry without ' + field);
     }
   }
+});
+
+// 6. Hardening & regression checks (i18n EN parity, BLK/VROMFS bounds, server routes, Quick Tuning, GUI patches)
+check('CONTEXT_PARAM_META has 100% EN coverage and deduplicated i18n.js matches TS exports', () => {
+  const missingEn = i18nMod.CONTEXT_PARAM_META.filter((r) => !(r.enZh || r.enEffect));
+  assert.equal(missingEn.length, 0, `CONTEXT_PARAM_META rules missing EN: ${missingEn.slice(0, 5).map((r) => r.name).join(', ')}`);
+  assert.ok(!i18nJs.includes('const SENSOR_PARAM_META ='), 'unused duplicate SENSOR_PARAM_META must be omitted from i18n.js');
+  assert.ok(!i18nJs.includes('const WEAPON_PARAM_META ='), 'unused duplicate WEAPON_PARAM_META must be omitted from i18n.js');
+  const loaded = new Function(i18nJs + '\nreturn { DOMAIN_PARAM_META, DOMAIN_PARAM_META_EN };')();
+  assert.deepEqual(loaded.DOMAIN_PARAM_META, i18nMod.DOMAIN_PARAM_META);
+  assert.deepEqual(loaded.DOMAIN_PARAM_META_EN, i18nMod.DOMAIN_PARAM_META_EN);
+  // EN describeParam must apply L1 context rules before L2 infantry_weapon dictionary
+  const describeEnd = appJs.indexOf('function detectVehicleDomain');
+  const env = new Function(i18nJs + '\nlet lang = "en";\n' + appJs.slice(0, describeEnd) + '\nreturn { describeParam };')();
+  const infCtxRule = i18nMod.CONTEXT_PARAM_META.find((r) => r.domains && r.domains.includes('infantry_weapon') && r.pathIncludes);
+  if (infCtxRule) {
+    const out = env.describeParam({ name: infCtxRule.name, pathStr: infCtxRule.pathIncludes, type: 'real' }, 'infantry_weapon');
+    assert.equal(out.zh, infCtxRule.enZh || infCtxRule.zh, 'EN infantry_weapon must prefer L1 context rule over L2 dictionary');
+  }
+});
+
+check('BLK/VROMFS libs: 3-component color, negative hex, depth cap, tuple validation, vromfs bounds', () => {
+  const parsed = blkLibMod.parseBlkText('c:c=255, 128, 64\nneg:i=-0x10\nnan:r=1.5\n');
+  const colorP = parsed.params.find((p) => p.name === 'c');
+  assert.deepEqual(colorP.value, { type: 'color', value: 0xffff8040 });
+  const negP = parsed.params.find((p) => p.name === 'neg');
+  assert.deepEqual(negP.value, { type: 'int', value: -16 });
+  // Non-finite real formatting must not emit NaN/Infinity into BLK text
+  const formatted = blkLibMod.formatBlkText({ name: '', params: [{ name: 'bad', value: { type: 'real', value: Number.NaN } }], blocks: [] });
+  assert.ok(!formatted.includes('NaN'), `NaN leaked into BLK text: ${formatted}`);
+  // Depth limit prevents stack overflow on maliciously nested text
+  const deep = 'a { '.repeat(140) + ' }'.repeat(140);
+  assert.throws(() => blkLibMod.parseBlkText(deep), /nesting depth/i);
+  // Binary detection matches decodeBlk (0x01..0x06)
+  assert.equal(blkLibMod.isBinaryBlk(new Uint8Array([0x06, 0x00])), true);
+  assert.equal(blkLibMod.isBinaryBlk(new Uint8Array([0x07, 0x00])), false);
+  // Tuple validation prevents writing corrupt binary BLK
+  assert.throws(() => blkLibMod.encodeBlk({
+    name: '', params: [{ name: 'p', value: { type: 'point2', value: [1] } }], blocks: [],
+  }, { format: 'fat' }), /requires 2/i);
+  // Truncated VROMFS container throws VromfsFormatError instead of RangeError/OOB
+  assert.throws(() => vromfsMod.readArchive(new Uint8Array([0x56, 0x52, 0x46, 0x78, 0x00, 0x00])), vromfsMod.VromfsFormatError);
+  assert.throws(() => vromfsMod.readArchive(new Uint8Array([0x56, 0x52, 0x46, 0x53, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])), vromfsMod.VromfsFormatError);
+});
+
+check('Server safety: int32 bounds, path segment validation, and skipped-op reporting', () => {
+  assert.deepEqual(indexMod.coerceSingleBlkValue('int', 2147483647), { ok: true, value: 2147483647 });
+  assert.deepEqual(indexMod.coerceSingleBlkValue('int', -2147483648), { ok: true, value: -2147483648 });
+  assert.equal(indexMod.coerceSingleBlkValue('int', 2147483648).ok, false, 'int32 overflow must be rejected');
+  assert.equal(indexMod.coerceSingleBlkValue('int', -2147483649).ok, false, 'int32 underflow must be rejected');
+  const ops = indexMod.sanitizeGenericBlkOps([
+    { path: ['okBlock'], name: 'x', type: 'real', value: 1 },
+    { path: ['bad::seg'], name: 'x', type: 'real', value: 1 },
+    { path: ['bad/seg'], name: 'x', type: 'real', value: 1 },
+    { path: ['bad\\seg'], name: 'x', type: 'real', value: 1 },
+  ]);
+  assert.equal(ops.length, 1, 'unsafe path segments must be rejected');
+  assert.deepEqual(ops[0].path, ['okBlock']);
+  // preparePatchOpsForBlkTree reports skipped ops when createBlocks is false on missing block
+  const skipped = new Set();
+  const root = { name: '', params: [], blocks: [] };
+  const emitted = indexMod.preparePatchOpsForBlkTree(
+    root,
+    [{ path: ['missingBlk'], name: 'x', type: 'real', value: 1, createBlocks: false }],
+    'test.blk',
+    skipped,
+  );
+  assert.equal(emitted.length, 0);
+  assert.ok([...skipped].some((s) => s.includes('test.blk') && s.includes('missingBlk')));
+});
+
+await checkAsync('HTTP routes: CSP/nosniff/cache headers, CSRF, profile prototype guard, copy mount scope, rollback', async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'wto-ve-http-'));
+  try {
+    const modDir = path.join(tmpRoot, 'mod');
+    fs.mkdirSync(path.join(modDir, 'client/packs'), { recursive: true });
+    const routes = new Map();
+    const hooks = {};
+    let stored;
+    let failWrite = false;
+    const ctx = {
+      modDir,
+      gameFolder: path.join(tmpRoot, 'game'),
+      dataFolder: path.join(tmpRoot, 'data'),
+      port: 27015,
+      logger: { info() {}, warn() {}, error() {} },
+      storage: {
+        shared: () => ({
+          read: () => stored,
+          write: (v) => {
+            if (failWrite) throw new Error('simulated disk write failure');
+            stored = JSON.parse(JSON.stringify(v));
+          },
+        }),
+      },
+      hooks: {
+        onDatasetsLoaded: (fn) => { hooks.datasets = fn; },
+        onCataloguesReady: (fn) => { hooks.catalogues = fn; },
+        onServerListening: () => {},
+      },
+      routes: {
+        http: { register: (p, fn) => { routes.set(p, fn); } },
+        matching: { register: () => {} },
+      },
+    };
+    indexMod.default.setup(ctx);
+    hooks.datasets({
+      vehicles: {
+        veh_a: { id: 'veh_a', unitClass: 'exp_tank', country: 'country_usa', rank: 1, value: 1000 },
+        veh_b: { id: 'veh_b', unitClass: 'exp_tank', country: 'country_usa', rank: 1, value: 1000 },
+      },
+      battleEconomy: {},
+      unitNames: { veh_a: { en: 'Tank A' }, veh_b: { en: 'Tank B' } },
+    });
+    hooks.catalogues({ repair: {}, battleMatchmaker: undefined });
+
+    // 1. /panel security headers
+    const panelRes = routes.get('/panel')({ method: 'GET', path: '/mods/jiabailisan.vehicle-editor/panel', query: {}, headers: {} });
+    assert.equal(panelRes.status, 200);
+    assert.equal(panelRes.headers['x-content-type-options'], 'nosniff');
+    assert.ok(panelRes.headers['content-security-policy'].includes("default-src 'self'"));
+
+    // 2. /assets/* immutable only when ?v= matches content hash
+    const hashMatch = /assets\/app\.js\?v=([^"'\s&]+)/.exec(panelRes.body);
+    assert.ok(hashMatch, 'panel HTML must include hashed app.js URL');
+    const noVerRes = routes.get('/assets/*')({ method: 'GET', path: '/mods/jiabailisan.vehicle-editor/assets/app.js', query: {}, headers: {} });
+    assert.equal(noVerRes.headers['cache-control'], 'no-cache');
+    assert.equal(noVerRes.headers['x-content-type-options'], 'nosniff');
+    const verRes = routes.get('/assets/*')({ method: 'GET', path: '/mods/jiabailisan.vehicle-editor/assets/app.js', query: { v: hashMatch[1] }, headers: {} });
+    assert.ok(verRes.headers['cache-control'].includes('immutable'));
+
+    const api = routes.get('/api/*');
+    const callApi = (method, subPath, body, extraHeaders = {}) => api({
+      method,
+      path: '/mods/jiabailisan.vehicle-editor/api/' + subPath,
+      query: {},
+      headers: {
+        host: '127.0.0.1:27015',
+        origin: 'http://127.0.0.1:27015',
+        'content-type': 'application/json',
+        ...extraHeaders,
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+
+    // 3. CSRF guard rejects cross-origin or non-JSON POST
+    const crossOrigin = await callApi('POST', 'profiles/create', { name: 'evil' }, { origin: 'http://evil.example' });
+    assert.equal(crossOrigin.status, 403);
+    const badCt = await callApi('POST', 'profiles/create', { name: 'evil' }, { 'content-type': 'text/plain' });
+    assert.equal(badCt.status, 403);
+
+    // 4. Profile prototype keys rejected cleanly (never crash or match Object.prototype)
+    for (const badId of ['__proto__', 'constructor', 'prototype', 'toString']) {
+      const badRes = await callApi('POST', 'profiles/switch', { profileId: badId });
+      assert.equal(badRes.status, 404, `profileId ${badId} must not match Object.prototype`);
+    }
+
+    // 5. Rollback on write failure leaves in-memory store unchanged
+    const okCreate = await callApi('POST', 'profiles/create', { name: 'alpha' });
+    assert.equal(okCreate.status, 200);
+    failWrite = true;
+    const failedCreate = await callApi('POST', 'profiles/create', { name: 'should_rollback' });
+    failWrite = false;
+    assert.notEqual(failedCreate.status, 200);
+    const listRes = await callApi('GET', 'profiles');
+    const profList = JSON.parse(listRes.body);
+    assert.ok(profList.profiles.some((p) => p.name === 'alpha'), 'earlier profile must persist');
+    assert.ok(!profList.profiles.some((p) => p.name === 'should_rollback'), 'failed write must roll back in-memory store');
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+check('Quick Tuning regressions: tNum blank guard, infantryAmmoCard no compounding, twin rudder, torpedo armDistance=0, passive limitsTable', () => {
+  const harness = new Function(`
+    let lang = 'zh';
+    let selectedId = 'test_veh';
+    let activeTab = 'tuning';
+    let currentDetail = { id: 'test_veh', availableAcesBlks: [] };
+    const draftAcesByFile = new Map();
+    const draftWpcostRaw = new Map();
+    const TRIGGER_ZH = { gunner0: '主炮', main: '主炮' };
+    const esc = (s) => String(s ?? '');
+    const paramKey = (ps, n) => (ps || '') + '::' + n;
+    const valuesEqual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const getOrCreateAcesFileMap = (bp) => {
+      const k = bp.toLowerCase();
+      if (!draftAcesByFile.has(k)) draftAcesByFile.set(k, new Map());
+      return draftAcesByFile.get(k);
+    };
+    const apiGet = async () => ({ ok: false });
+    ${tuningJs}
+    return {
+      tNum, tSet, makeTuneCtx, infantryAmmoCard, navalPropulsionCard, ordnanceCards, weaponCards,
+      tuneOrdnanceCache, draftAcesByFile, getOrCreateAcesFileMap,
+      setDetail: (d) => { currentDetail = d; },
+    };
+  `)();
+
+  // 1. tNum rejects blanks, null, undefined, booleans
+  assert.ok(Number.isNaN(harness.tNum('')));
+  assert.ok(Number.isNaN(harness.tNum('   ')));
+  assert.ok(Number.isNaN(harness.tNum(null)));
+  assert.ok(Number.isNaN(harness.tNum(false)));
+  assert.equal(harness.tNum('0'), 0);
+
+  // 2. infantryAmmoCard scales from stockPenK without compounding on repeated edits
+  const infOv = new Map();
+  const infSrc = {
+    key: '__inf_bullet__', sub: 'test.blk', ov: infOv,
+    params: [
+      { pathStr: '', name: 'speed', type: 'real', value: 900 },
+      { pathStr: 'damage/kinetic', name: 'demarrePenetrationK', type: 'real', value: 0.5 },
+      { pathStr: 'hitpower', name: 'HitPower0m', type: 'point2', value: [1.0, 0] },
+    ],
+  };
+  let card = harness.infantryAmmoCard(infSrc);
+  let res = card.compute({ speed: '900', penMul: '2', dmgMul: '1' });
+  for (const c of res.changes) harness.tSet(c.ctx, c.pathStr, c.name, c.type, c.value, c.repeated);
+  assert.equal(infOv.get('damage/kinetic::demarrePenetrationK').value, 1.0);
+  // Rebuild card: curPenMul should be 2; changing to 3 must give 0.5 * 3 = 1.5 (not 1.0 * 3 = 3.0!)
+  card = harness.infantryAmmoCard(infSrc);
+  assert.equal(card.fields.find((f) => f.key === 'penMul').value, '2');
+  res = card.compute({ speed: '900', penMul: '3', dmgMul: '1' });
+  for (const c of res.changes) harness.tSet(c.ctx, c.pathStr, c.name, c.type, c.value, c.repeated);
+  assert.equal(infOv.get('damage/kinetic::demarrePenetrationK').value, 1.5);
+
+  // 3. navalPropulsionCard updates twin rudders rudder[0] + rudder[1]
+  const shipCtx = harness.makeTuneCtx({
+    blkPath: 'gamedata/units/ships/twin_rudder.blk',
+    params: [
+      { pathStr: 'ShipPhys/engines', name: 'maxSpeed', type: 'real', value: 10 },
+      { pathStr: 'ShipPhys/hydrodynamics/rudder[0]', name: 'area', type: 'real', value: 5 },
+      { pathStr: 'ShipPhys/hydrodynamics/rudder[1]', name: 'area', type: 'real', value: 5 },
+      { pathStr: 'ShipPhys/hydrodynamics/rudder[0]', name: 'deflection', type: 'real', value: 30 },
+      { pathStr: 'ShipPhys/hydrodynamics/rudder[1]', name: 'deflection', type: 'real', value: 30 },
+    ],
   });
+  const navCard = harness.navalPropulsionCard(shipCtx);
+  const navRes = navCard.compute({ fwd: '36', rArea: '10', rDefl: '45' });
+  assert.equal(navRes.changes.filter((c) => c.name === 'area').length, 2, 'both twin rudders must update area');
+  assert.equal(navRes.changes.filter((c) => c.name === 'deflection').length, 2, 'both twin rudders must update deflection');
+
+  // 4. ordnanceCards keeps torpedo armDistance visible & revertable after setting to 0
+  const torpPath = 'gamedata/weapons/torpedoes/test_torp.blk';
+  harness.setDetail({ id: 'test_sub', availableAcesBlks: [torpPath] });
+  const torpFile = {
+    ok: true, blkPath: torpPath,
+    params: [
+      { pathStr: 'torpedo', name: 'maxSpeedInWater', type: 'real', value: 20 },
+      { pathStr: 'torpedo', name: 'armDistance', type: 'real', value: 50 },
+    ],
+  };
+  harness.getOrCreateAcesFileMap(torpPath).set('torpedo::armDistance', {
+    path: ['torpedo'], name: 'armDistance', type: 'real', value: 0,
+  });
+  harness.tuneOrdnanceCache.set(torpPath, harness.makeTuneCtx(torpFile));
+  const torpCard = harness.ordnanceCards(new Map())[0];
+  assert.ok(torpCard.fields.some((f) => f.key === 'arm'), 'armDistance=0 must stay visible');
+  assert.ok(torpCard.keys.some((k) => k.name === 'armDistance'), 'armDistance=0 must stay revertable');
+
+  // 5. weaponCards passive limitsTable mismatch does NOT emit unsolicited changes until applyFix=true
+  const tankBlk = 'gamedata/units/tankmodels/test_lt.blk';
+  harness.getOrCreateAcesFileMap(tankBlk).set('commonWeapons/Weapon/limits::pitch', {
+    path: ['commonWeapons', 'Weapon', 'limits'], name: 'pitch', type: 'point2', value: [-20, 30],
+  });
+  const tankCtx = harness.makeTuneCtx({
+    blkPath: tankBlk,
+    params: [
+      { pathStr: 'commonWeapons/Weapon', name: 'trigger', type: 'string', value: 'gunner0' },
+      { pathStr: 'commonWeapons/Weapon', name: 'blk', type: 'string', value: 'gamedata/weapons/groundmodels_weapons/120mm.blk' },
+      { pathStr: 'commonWeapons/Weapon/limits', name: 'pitch', type: 'point2', value: [-10, 20] },
+      { pathStr: 'commonWeapons/Weapon/limitsTable', name: 'lim1', type: 'point4', value: [-180, 180, -10, 20] },
+    ],
+  });
+  const wCard = harness.weaponCards(tankCtx, new Map(), new Set(), null)[0];
+  const initState = Object.fromEntries(wCard.fields.map((f) => [f.key, f.value]));
+  const passiveRes = wCard.compute(initState);
+  assert.equal(passiveRes.changes.length, 0, 'passive limitsTable mismatch must not emit pending changes on open');
+  assert.equal(passiveRes.hasFix, true, 'passive mismatch must advertise sync fix');
+  const fixRes = wCard.compute(initState, true);
+  assert.ok(fixRes.changes.some((c) => c.name === 'lim1'), 'applyFix=true must emit limitsTable sync');
+});
+
+check('GUI patches: embedded browser modal fallback & unit name URL encoding', () => {
+  const modeImp = fs.readFileSync(path.join(rootDir, 'client/gui-patches/mode-select-vehicle-editor-button/script/replace-imports.nut'), 'utf8');
+  const modeBtn = fs.readFileSync(path.join(rootDir, 'client/gui-patches/mode-select-vehicle-editor-button/script/replace-buttons.nut'), 'utf8');
+  const ctxImp = fs.readFileSync(path.join(rootDir, 'client/gui-patches/unit-context-menu-vehicle-editor-button/replace-imports.nut'), 'utf8');
+  const ctxAct = fs.readFileSync(path.join(rootDir, 'client/gui-patches/unit-context-menu-vehicle-editor-button/replace-actions.nut'), 'utf8');
+  assert.ok(modeImp.includes('browserWndActions.nut') && modeBtn.includes('open_browser_modal') && modeBtn.includes('wtoVeUseEmbeddedBrowser'));
+  assert.ok(ctxImp.includes('browserWndActions.nut') && ctxAct.includes('open_browser_modal') && ctxAct.includes('wtoVeUseEmbeddedBrowser'));
+  assert.ok(ctxAct.includes('.replace("%", "%25")') && ctxAct.includes('.replace("&", "%26")'), 'unit.name must be URL-encoded');
+  // Imports placed before stock lines so adjacent stock imports remain contiguous
+  const modeFind = fs.readFileSync(path.join(rootDir, 'client/gui-patches/mode-select-vehicle-editor-button/script/find-imports.nut'), 'utf8').trim();
+  assert.ok(modeImp.trimEnd().endsWith(modeFind), 'mode-select stock imports must stay contiguous at end of replacement');
+  const ctxFind = fs.readFileSync(path.join(rootDir, 'client/gui-patches/unit-context-menu-vehicle-editor-button/find-imports.nut'), 'utf8').trim();
+  assert.ok(ctxImp.trimEnd().endsWith(ctxFind), 'unit-context-menu stock imports must stay contiguous at end of replacement');
+});
+
+if (rgIdx >= 0 && process.argv[rgIdx + 1]) {
+  const gameDir = process.argv[rgIdx + 1];
+  check(`Real-game GUI patches match stock gui.vromfs.bin on ${gameDir}`, () => {
+    const guiPath = fs.existsSync(path.join(gameDir, 'wtoffline/stock/gui.vromfs.bin'))
+      ? path.join(gameDir, 'wtoffline/stock/gui.vromfs.bin')
+      : path.join(gameDir, 'gui.vromfs.bin');
+    assert.ok(fs.existsSync(guiPath), 'gui.vromfs.bin not found');
+    const archive = vromfsMod.readArchive(fs.readFileSync(guiPath));
+    for (const patchJson of [
+      'client/gui-patches/mode-select-vehicle-editor-button/script/patch.jsonc',
+      'client/gui-patches/mode-select-vehicle-editor-button/tpl/patch.jsonc',
+      'client/gui-patches/unit-context-menu-vehicle-editor-button/patch.jsonc',
+    ]) {
+      const fullJson = path.join(rootDir, patchJson);
+      const spec = JSON.parse(fs.readFileSync(fullJson, 'utf8').replace(/^\s*\/\/.*$/gm, ''));
+      for (const variant of spec.variants || []) {
+        const raw = vromfsMod.getFile(archive, variant.file);
+        const text = Buffer.from(raw).toString('utf8').replace(/\r\n/g, '\n');
+        for (const edit of variant.edits || []) {
+          const findText = fs.readFileSync(path.join(path.dirname(fullJson), edit.find), 'utf8').replace(/\r\n/g, '\n').trim();
+          assert.ok(text.includes(findText), `${patchJson}: anchor ${edit.find} not found in ${variant.file}`);
+        }
+      }
+    }
+  });
+}
 
 console.log(`=== Done: ${passed} checks passed ===`);

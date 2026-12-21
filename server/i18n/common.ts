@@ -343,1225 +343,1604 @@ export const SHARED_CONTEXT_RULES: readonly ContextParamRule[] = [
   { "domains": ["aircraft","helicopter"], "pathIncludes": "digitaldevices", "name": "padding", "zh": "数字仪表内边距", "effect": "数字仪表文字的内边距（像素），纯界面。", "enZh": "Digital gauge padding", "enEffect": "Text padding of the digital gauge in pixels; UI only." },
   { "domains": ["aircraft","helicopter"], "pathIncludes": "digitaldevices", "name": "multiplier", "zh": "数字仪表显示倍率", "effect": "数字仪表显示值相对原始值的倍率，GUI 直接读取。", "enZh": "Digital gauge display multiplier", "enEffect": "Multiplier applied to the raw value for display, read directly by the GUI." },
   {
-    "domains": [
-      "aircraft",
-      "helicopter"
-    ],
-    "pathIncludes": "propeller",
-    "name": "pitch",
-    "zh": "螺旋桨 / 旋翼桨距角 (°)",
-    "effect": "控制桨叶迎角/桨距范围，影响拉力与高空推进效率。"
-  },
-  {
-    "domains": [
-      "aircraft",
-      "helicopter"
-    ],
+    "domains": ["aircraft", "helicopter"],
     "pathIncludes": "cockpit",
     "name": "range",
     "zh": "座舱仪表量程范围",
-    "effect": "定义座舱仪表指针的刻度显示范围，纯视觉参数。"
+    "effect": "定义座舱仪表指针的刻度显示范围，纯视觉参数。",
+    "enZh": "Cockpit gauge scale range",
+    "enEffect": "Display scale range of the cockpit instrument needle; purely visual."
   },
   {
-    "domains": [
-      "naval"
-    ],
+    "domains": ["naval"],
     "pathIncludes": "turret",
     "name": "mass",
     "zh": "舰炮炮塔质量 (kg)",
-    "effect": "影响该舰炮炮塔在船体中的局部质量分布。"
+    "effect": "影响该舰炮炮塔在船体中的局部质量分布。",
+    "enZh": "Naval turret mass (kg)",
+    "enEffect": "Local mass of this naval gun turret within the ship hull distribution."
   },
   {
-    "domains": [
-      "ground"
-    ],
+    "domains": ["ground"],
     "pathIncludes": "turret",
     "name": "mass",
     "zh": "坦克炮塔质量 (kg)",
-    "effect": "影响炮塔局部质量与重心分布。"
+    "effect": "影响炮塔局部质量与重心分布。",
+    "enZh": "Tank turret mass (kg)",
+    "enEffect": "Local mass of the tank turret and its centre-of-gravity distribution."
   },
   {
     "pathIncludes": "gearratios",
     "name": "ratio",
     "zh": "变速箱各档位齿比列表",
-    "effect": "负数为倒档、0为空挡、正数为前进档；绝对值越小该档位极速越高，请保持档位顺序。"
+    "effect": "负数为倒档、0为空挡、正数为前进档；绝对值越小该档位极速越高，请保持档位顺序。",
+    "enZh": "Gearbox gear ratio list",
+    "enEffect": "Negative = reverse, 0 = neutral, positive = forward; smaller magnitude gives higher top speed in that gear. Keep order."
   },
   {
     "pathIncludes": "targetpriority",
     "name": "priority",
     "zh": "AI 目标接战优先级权重",
-    "effect": "数值越高，AI 副炮/防空炮越优先锁定并攻击符合此条件的目标。"
+    "effect": "数值越高，AI 副炮/防空炮越优先锁定并攻击符合此条件的目标。",
+    "enZh": "AI target engagement priority",
+    "enEffect": "Higher values make AI secondary and AA guns prioritize locking and firing at matching targets."
   },
   {
     "pathIncludes": "waterjet",
     "name": "force",
     "zh": "喷水推进器推力 (N)",
-    "effect": "调大可提升两栖载具水上加速与极速。"
+    "effect": "调大可提升两栖载具水上加速与极速。",
+    "enZh": "Waterjet thrust force (N)",
+    "enEffect": "Thrust of the amphibious waterjet propulsor; raising it increases water acceleration and top speed."
   },
   {
     "pathIncludes": "ammostowages",
     "name": "count",
     "zh": "该弹药架炮弹容量 (发)",
-    "effect": "调整该独立弹药架内可存放的炮弹发数。"
+    "effect": "调整该独立弹药架内可存放的炮弹发数。",
+    "enZh": "Ammo rack shell capacity",
+    "enEffect": "Number of rounds stored inside this individual ammunition rack."
   },
   {
     "pathIncludes": "weapon",
     "name": "blk",
     "zh": "火炮/机枪数据文件路径",
-    "effect": "指向该武器使用的炮身/射速/弹种配置文件，修改可替换武器。"
+    "effect": "指向该武器使用的炮身/射速/弹种配置文件，修改可替换武器。",
+    "enZh": "Weapon BLK file path",
+    "enEffect": "Path to the gun/weapon BLK defining fire rate and ammunition; changing it swaps the weapon."
   },
   {
     "pathIncludes": "weapon",
     "name": "count",
     "zh": "该武器弹药数量",
-    "effect": "调大增加该武器携带的弹药数量。"
+    "effect": "调大增加该武器携带的弹药数量。",
+    "enZh": "Weapon ammo count",
+    "enEffect": "Number of rounds carried by this weapon; raising it increases ammo capacity."
   },
   {
     "pathIncludes": "engine",
     "name": "mass",
     "zh": "发动机质量 (kg)",
-    "effect": "影响发动机模块局部质量与重心分布。"
+    "effect": "影响发动机模块局部质量与重心分布。",
+    "enZh": "Engine mass (kg)",
+    "enEffect": "Local mass of the engine module and centre-of-gravity distribution."
   },
   {
     "pathIncludes": "turret",
     "name": "mass",
     "zh": "炮塔质量 (kg)",
-    "effect": "影响炮塔局部质量分布。"
+    "effect": "影响炮塔局部质量分布。",
+    "enZh": "Turret mass (kg)",
+    "enEffect": "Local mass distribution of the turret."
   },
   {
     "pathIncludes": "damageparts",
     "name": "hp",
     "zh": "该部位生命值 (HP)",
-    "effect": "调大可提升该装甲/内构部位的抗损毁能力，不易被直接击毁。"
+    "effect": "调大可提升该装甲/内构部位的抗损毁能力，不易被直接击毁。",
+    "enZh": "Part hit points (HP)",
+    "enEffect": "Hit points of this armour or internal module; raising it increases resistance to destruction."
   },
   {
     "pathIncludes": "damageeffects",
     "name": "damage",
     "zh": "触发毁伤分支的伤害阈值",
-    "effect": "单次命中伤害达到此值时触发本条毁伤判定；调大可提高抗伤阈值、降低起火/解体概率。"
+    "effect": "单次命中伤害达到此值时触发本条毁伤判定；调大可提高抗伤阈值、降低起火/解体概率。",
+    "enZh": "Damage-branch trigger threshold",
+    "enEffect": "Single-hit damage threshold that triggers this damage branch; raising it reduces fire or break probability."
   },
   {
     "pathIncludes": "damageeffects",
     "name": "damagetype",
     "zh": "适用的伤害来源类型",
-    "effect": "限定本条毁伤规则对应的伤害类型（cumulative 破甲 / explosion 爆炸 / shatter 破片 / fire 火焰）。"
+    "effect": "限定本条毁伤规则对应的伤害类型（cumulative 破甲 / explosion 爆炸 / shatter 破片 / fire 火焰）。",
+    "enZh": "Applicable damage source type",
+    "enEffect": "Damage type handled by this branch (cumulative, explosion, shatter, or fire)."
   },
   {
     "pathIncludes": "damageeffects",
     "name": "name",
     "zh": "受影响的毁伤部位列表 (DM)",
-    "effect": "指定本组毁伤效果绑定的内构或装甲部件名，一般保持默认。"
+    "effect": "指定本组毁伤效果绑定的内构或装甲部件名，一般保持默认。",
+    "enZh": "Affected damage part list (DM)",
+    "enEffect": "Internal or armour DM part names bound to this damage-effect group; keep default."
   },
   {
     "pathIncludes": "damageeffects",
     "name": "fire",
     "zh": "命中起火概率权重",
-    "effect": "被击中时触发起火的概率权重（0–1）；调小或设为 0 可大幅降低起火概率。"
+    "effect": "被击中时触发起火的概率权重（0–1）；调小或设为 0 可大幅降低起火概率。",
+    "enZh": "Fire ignition probability weight",
+    "enEffect": "Probability weight (0-1) of catching fire on hit; lowering or setting to 0 reduces fire risk."
   },
   {
     "pathIncludes": "damageeffects",
     "name": "flame",
     "zh": "明火燃烧概率权重",
-    "effect": "命中后产生明火并持续灼烧周边模块的权重；调小可降低因起火导致载具损毁的风险。"
+    "effect": "命中后产生明火并持续灼烧周边模块的权重；调小可降低因起火导致载具损毁的风险。",
+    "enZh": "Open-flame burn probability weight",
+    "enEffect": "Probability weight of igniting an open flame that damages nearby modules."
   },
   {
     "pathIncludes": "damageeffects",
     "name": "smoke",
     "zh": "受损冒烟概率权重",
-    "effect": "命中后产生黑烟/白烟泄漏的概率权重，主要影响视觉与发动机受损表现。"
+    "effect": "命中后产生黑烟/白烟泄漏的概率权重，主要影响视觉与发动机受损表现。",
+    "enZh": "Damage smoke probability weight",
+    "enEffect": "Probability weight of emitting black/white smoke on hit; mainly visual and engine damage cue."
   },
   {
     "pathIncludes": "damageeffects",
     "name": "expl",
     "zh": "命中殉爆/爆炸概率权重",
-    "effect": "被击中时引发殉爆（如弹药架/油箱爆炸）的概率权重；设为 0 可防止该分支殉爆。"
+    "effect": "被击中时引发殉爆（如弹药架/油箱爆炸）的概率权重；设为 0 可防止该分支殉爆。",
+    "enZh": "Detonation / explosion probability weight",
+    "enEffect": "Probability weight of ammo-rack or fuel detonation on hit; setting to 0 prevents detonation on this branch."
   },
   {
     "pathIncludes": "damageeffects",
     "name": "cut",
     "zh": "部件断离/解体概率权重",
-    "effect": "受损达到阈值时导致机翼、尾翼或炮管等部件断离的权重；调小或设为 0 可降低部件断离概率。"
+    "effect": "受损达到阈值时导致机翼、尾翼或炮管等部件断离的权重；调小或设为 0 可降低部件断离概率。",
+    "enZh": "Part sever / break-off weight",
+    "enEffect": "Probability weight of severing a wing, tail or barrel when damaged; setting to 0 reduces severing."
   },
   {
     "pathIncludes": "damageeffects",
     "name": "nothing",
     "zh": "无附加特效权重（仅扣血）",
-    "effect": "命中后不触发起火/殉爆/断离的权重；调大可相对稀释起火与殉爆概率。"
+    "effect": "命中后不触发起火/殉爆/断离的权重；调大可相对稀释起火与殉爆概率。",
+    "enZh": "No-secondary-effect weight",
+    "enEffect": "Weight for dealing HP damage without fire, explosion or sever; raising it dilutes secondary-effect chances."
   },
   {
     "pathIncludes": "damageeffects",
     "name": "leak",
     "zh": "燃油泄漏概率权重",
-    "effect": "油箱中弹后发生漏油的概率权重；调小或设为 0 可防止漏油耗尽。"
+    "effect": "油箱中弹后发生漏油的概率权重；调小或设为 0 可防止漏油耗尽。",
+    "enZh": "Fuel leak probability weight",
+    "enEffect": "Probability weight of puncturing a fuel tank to leak; setting to 0 prevents fuel leaks."
   },
   {
     "pathIncludes": "damageeffects",
     "name": "probability",
     "zh": "触发毁伤动作的概率",
-    "effect": "该条毁伤动作（起火/爆炸/断离）的触发概率（0–1）；设为 0 可免疫此项触发。"
+    "effect": "该条毁伤动作（起火/爆炸/断离）的触发概率（0–1）；设为 0 可免疫此项触发。",
+    "enZh": "Damage action trigger probability",
+    "enEffect": "Probability (0-1) that this damage action (fire/explosion/sever) triggers; setting to 0 disables it."
   },
   {
     "pathIncludes": "damageeffects",
     "name": "kill",
     "zh": "触发即判定载具摧毁",
-    "effect": "设为 false 可避免触发该毁伤分支时直接判定整车/整机阵亡。"
+    "effect": "设为 false 可避免触发该毁伤分支时直接判定整车/整机阵亡。",
+    "enZh": "Fatal kill on trigger",
+    "enEffect": "If false, triggering this damage branch does not immediately destroy the vehicle."
   },
   {
     "pathIncludes": "damagepartstoavionicspartsmap",
     "name": "prob",
     "zh": "航电模块失效触发概率",
-    "effect": "对应机体部位受损时导致雷达/航电失灵的概率（0–1）；设为 0 可防止航电因局部受损失效。"
+    "effect": "对应机体部位受损时导致雷达/航电失灵的概率（0–1）；设为 0 可防止航电因局部受损失效。",
+    "enZh": "Avionics failure probability",
+    "enEffect": "Probability (0-1) of disabling radar/avionics when the mapped part is hit; 0 prevents failure."
   },
   {
     "pathIncludes": "metaparts",
     "name": "part",
     "zh": "组合判定包含的部件列表",
-    "effect": "列出归属于该组合区（如战斗室/隔舱）的乘员或内构节点。"
+    "effect": "列出归属于该组合区（如战斗室/隔舱）的乘员或内构节点。",
+    "enZh": "Meta-part member list",
+    "enEffect": "Crew or internal module DM parts belonging to this composite compartment."
   },
   {
     "pathIncludes": "metaparts",
     "name": "kill",
     "zh": "组合区摧毁即击毁载具",
-    "effect": "设为 false 可避免该组合区超压或受损时直接判定整车摧毁。"
+    "effect": "设为 false 可避免该组合区超压或受损时直接判定整车摧毁。",
+    "enZh": "Meta-part destruction kills vehicle",
+    "enEffect": "If false, destroying or overpressuring this compartment does not immediately knock out the vehicle."
   },
   {
     "pathIncludes": "tank_crew",
     "name": "crew",
     "zh": "该舱室驻守水兵人数",
-    "effect": "舰艇单个舱室/炮位分配的水兵人数；调大可提高总舰员池与抗损耗能力。"
+    "effect": "舰艇单个舱室/炮位分配的水兵人数；调大可提高总舰员池与抗损耗能力。",
+    "enZh": "Compartment crew count",
+    "enEffect": "Number of sailors assigned to this ship compartment or turret; raising it increases total crew pool."
   },
   {
     "pathIncludes": "shipcover",
     "name": "weight",
     "zh": "该水密隔舱浮力权重",
-    "effect": "该隔舱占全舰总浮力的比例权重；调小可降低单个隔舱进水对整舰倾斜与沉没的影响。"
+    "effect": "该隔舱占全舰总浮力的比例权重；调小可降低单个隔舱进水对整舰倾斜与沉没的影响。",
+    "enZh": "Watertight compartment buoyancy weight",
+    "enEffect": "Share of total hull buoyancy held by this compartment; lowering it reduces flooding list and sinking impact."
   },
   {
     "pathIncludes": "weapon",
     "name": "preset",
     "zh": "武器挂载预设名称",
-    "effect": "绑定或依赖的武器挂载预设 ID，一般保持默认。"
+    "effect": "绑定或依赖的武器挂载预设 ID，一般保持默认。",
+    "enZh": "Weapon loadout preset name",
+    "enEffect": "Weapon preset ID bound to or required by this mount; keep default."
   },
   {
     "pathIncludes": "weaponslots",
     "name": "order",
     "zh": "挂架槽位排序索引",
-    "effect": "控制挂载界面从左到右的槽位排列顺序。"
+    "effect": "控制挂载界面从左到右的槽位排列顺序。",
+    "enZh": "Weapon slot display order",
+    "enEffect": "Left-to-right ordering index of this pylon slot in the secondary-weapons screen."
   },
   {
     "pathIncludes": "commonweapons",
     "name": "dm",
     "zh": "武器本体毁伤节点 (DM)",
-    "effect": "绑定该火炮/机枪对应的内构毁伤节点，受损时将无法开火。"
+    "effect": "绑定该火炮/机枪对应的内构毁伤节点，受损时将无法开火。",
+    "enZh": "Weapon damage node (DM)",
+    "enEffect": "Internal DM node bound to this weapon; disabling it stops the weapon from firing."
   },
   {
     "pathIncludes": "targetpriority",
     "name": "isunit",
     "zh": "目标优先级：仅限载具单位",
-    "effect": "标记该 AI 火力优先规则适用于敌方载具目标。"
+    "effect": "标记该 AI 火力优先规则适用于敌方载具目标。",
+    "enZh": "Target priority: unit targets only",
+    "enEffect": "Marks this AI firing-priority rule as applying to enemy vehicle units."
   },
   {
     "pathIncludes": "autopilot",
     "name": "kp",
     "zh": "飞控 PID 比例增益 (P)",
-    "effect": "决定飞控/增稳器对姿态偏差的即时修正力度；过大易震荡，过小响应迟钝。"
+    "effect": "决定飞控/增稳器对姿态偏差的即时修正力度；过大易震荡，过小响应迟钝。",
+    "enZh": "Autopilot PID proportional gain (P)",
+    "enEffect": "Immediate corrective strength for attitude error; too high oscillates, too low feels sluggish."
   },
   {
     "pathIncludes": "autopilot",
     "name": "ki",
     "zh": "飞控 PID 积分增益 (I)",
-    "effect": "用于消除飞控稳态误差（如配平偏差）。"
+    "effect": "用于消除飞控稳态误差（如配平偏差）。",
+    "enZh": "Autopilot PID integral gain (I)",
+    "enEffect": "Eliminates steady-state flight-control error such as trim offset."
   },
   {
     "pathIncludes": "autopilot",
     "name": "kd",
     "zh": "飞控 PID 微分增益 (D)",
-    "effect": "抑制姿态过冲与抖动，提高飞控阻尼稳定性。"
+    "effect": "抑制姿态过冲与抖动，提高飞控阻尼稳定性。",
+    "enZh": "Autopilot PID derivative gain (D)",
+    "enEffect": "Damps attitude overshoot and oscillation for smoother stabilization."
   },
   {
     "pathIncludes": "autopilot",
     "name": "imax",
     "zh": "飞控 PID 积分限幅上限",
-    "effect": "限制积分项累积最大值，防止飞控饱和失控。"
+    "effect": "限制积分项累积最大值，防止飞控饱和失控。",
+    "enZh": "Autopilot PID integral clamp",
+    "enEffect": "Maximum magnitude of accumulated integral term to prevent windup saturation."
   },
   {
     "pathIncludes": "autopilot",
     "name": "lim",
     "zh": "飞控 PID 输出限幅区间",
-    "effect": "限制该 PID 通道输出给舵面的最小/最大控制量。"
+    "effect": "限制该 PID 通道输出给舵面的最小/最大控制量。",
+    "enZh": "Autopilot PID output limits",
+    "enEffect": "Min/max control output range sent by this PID channel to control surfaces."
   },
   {
     "pathIncludes": "autopilot",
     "name": "ratemult",
     "zh": "飞控角速率控制倍率",
-    "effect": "缩放该轴向的自动驾驶/增稳角速率响应。"
+    "effect": "缩放该轴向的自动驾驶/增稳角速率响应。",
+    "enZh": "Autopilot angular-rate multiplier",
+    "enEffect": "Scales the autopilot/SAS angular rate response along this axis."
   },
   {
     "pathIncludes": "temperature",
     "name": "rpm",
     "zh": "温控档位基准转速 (RPM)",
-    "effect": "该温度模式对应的发动机转速参考点。"
+    "effect": "该温度模式对应的发动机转速参考点。",
+    "enZh": "Temperature mode reference RPM",
+    "enEffect": "Engine RPM reference point for this thermal/cooling regime."
   },
   {
     "pathIncludes": "temperature",
     "name": "throttle",
     "zh": "散热/温控档位油门阈值",
-    "effect": "触发该散热器自动开度或温控档位的油门比例（如 0.9 = 90% 油门）。"
+    "effect": "触发该散热器自动开度或温控档位的油门比例（如 0.9 = 90% 油门）。",
+    "enZh": "Thermal mode throttle threshold",
+    "enEffect": "Throttle fraction (e.g. 0.9 = 90%) that activates this cooling/radiator regime."
   },
   {
     "pathIncludes": "temperature",
     "name": "altitude",
     "zh": "温控档位基准海拔 (m)",
-    "effect": "该温度模式标定的参考海拔高度。"
+    "effect": "该温度模式标定的参考海拔高度。",
+    "enZh": "Thermal mode reference altitude (m)",
+    "enEffect": "Reference altitude calibrated for this engine thermal mode."
   },
   {
     "pathIncludes": "stages",
     "name": "mintime",
     "zh": "发动机启动/加速阶段最短耗时 (s)",
-    "effect": "控制发动机启动或油门加速的最短过渡时间；调小可加快油门响应。"
+    "effect": "控制发动机启动或油门加速的最短过渡时间；调小可加快油门响应。",
+    "enZh": "Engine stage min transition time (s)",
+    "enEffect": "Minimum duration of this engine startup or spool-up stage; lowering speeds up throttle response."
   },
   {
     "pathIncludes": "stages",
     "name": "maxtime",
     "zh": "发动机启动/加速阶段最长耗时 (s)",
-    "effect": "控制发动机启动或油门加速的最长过渡时间；调小可加快油门响应。"
+    "effect": "控制发动机启动或油门加速的最长过渡时间；调小可加快油门响应。",
+    "enZh": "Engine stage max transition time (s)",
+    "enEffect": "Maximum duration of this engine startup or spool-up stage; lowering speeds up throttle response."
   },
   {
     "pathIncludes": "flapsaxis",
     "name": "flaps",
     "zh": "该襟翼档位展开比例 (0–1)",
-    "effect": "定义收起/战斗/起飞/着陆各档位对应的襟翼展开百分比（0=全收，1=全放）。"
+    "effect": "定义收起/战斗/起飞/着陆各档位对应的襟翼展开百分比（0=全收，1=全放）。",
+    "enZh": "Flap notch extension ratio (0-1)",
+    "enEffect": "Flap deployment fraction (0 = retracted, 1 = full) for this notch."
   },
   {
     "pathIncludes": "controldevices",
     "name": "node",
     "zh": "操控联动模型节点名",
-    "effect": "绑定座舱摇杆/脚舵/手轮等随操作运动的 3D 节点名，保持默认。"
+    "effect": "绑定座舱摇杆/脚舵/手轮等随操作运动的 3D 节点名，保持默认。",
+    "enZh": "Control-device animation node",
+    "enEffect": "3D cockpit stick/pedal/wheel node animated by player input; keep default."
   },
   {
     "pathIncludes": "controldevices",
     "name": "turnspeed",
     "zh": "操控部件动画转动速度",
-    "effect": "控制舵面/方向盘/手轮等操控连杆的视觉转动速率。"
+    "effect": "控制舵面/方向盘/手轮等操控连杆的视觉转动速率。",
+    "enZh": "Control-device animation speed",
+    "enEffect": "Visual rotation speed of cockpit sticks, wheels or linkage animations."
   },
   {
     "pathIncludes": "controldevices",
     "name": "absolutevalue",
     "zh": "使用绝对输入值驱动",
-    "effect": "控制该操控连杆是按绝对位置还是增量速率跟随玩家输入。"
+    "effect": "控制该操控连杆是按绝对位置还是增量速率跟随玩家输入。",
+    "enZh": "Drive control device by absolute input",
+    "enEffect": "Whether this cockpit control follows absolute input position or incremental rate."
   },
   {
     "pathIncludes": "cockpit",
     "name": "pos",
     "zh": "座舱/航电元素三维坐标 (x, y, z)",
-    "effect": "定义抬头显示（HUD/ILS）或视角锚点在座舱内的相对空间位置。"
+    "effect": "定义抬头显示（HUD/ILS）或视角锚点在座舱内的相对空间位置。",
+    "enZh": "Cockpit element position (x, y, z)",
+    "enEffect": "Relative 3D position of a HUD/ILS display or view anchor inside the cockpit."
   },
   {
     "pathIncludes": "balancedata",
     "name": "maxspeed",
     "zh": "气动配平参考极速 (m/s)",
-    "effect": "用于飞控配平计算的速度基准参考值。"
+    "effect": "用于飞控配平计算的速度基准参考值。",
+    "enZh": "Trim-balance reference max speed (m/s)",
+    "enEffect": "Reference maximum airspeed used in aerodynamic trim calculations."
   },
   {
     "pathIncludes": "turbulence",
     "name": "maxspeed",
     "zh": "气动抖振参考极速 (m/s)",
-    "effect": "用于高速机身抖振特效计算的速度基准参考值。"
+    "effect": "用于高速机身抖振特效计算的速度基准参考值。",
+    "enZh": "Buffeting reference max speed (m/s)",
+    "enEffect": "Reference maximum airspeed used for high-speed airframe buffeting effects."
   },
   {
     "pathIncludes": "altspecs",
     "name": "maxspeed",
     "zh": "该海拔标称最大平飞速度 (m/s)",
-    "effect": "资料卡与 AI 性能评估参考的该高度最高速度。"
+    "effect": "资料卡与 AI 性能评估参考的该高度最高速度。",
+    "enZh": "Altitude-spec max level speed (m/s)",
+    "enEffect": "Nominal top level speed at this altitude used by stat cards and AI evaluation."
   },
   {
     "pathIncludes": "rwr",
     "name": "name",
     "zh": "RWR 告警器型号 / 威胁分组名",
-    "effect": "标识雷达告警器型号（如 SPO-15）或雷达威胁分类标签。"
+    "effect": "标识雷达告警器型号（如 SPO-15）或雷达威胁分类标签。",
+    "enZh": "RWR model / threat group name",
+    "enEffect": "Identifies the radar warning receiver model (e.g. SPO-15) or radar threat group."
   },
   {
     "pathIncludes": "rwr",
     "name": "group",
     "zh": "该指示灯监听的雷达体制组",
-    "effect": "定义触发该 RWR 告警灯的敌方雷达体制列表（如脉冲/连续波）。"
+    "effect": "定义触发该 RWR 告警灯的敌方雷达体制列表（如脉冲/连续波）。",
+    "enZh": "RWR monitored radar group",
+    "enEffect": "Enemy radar types (e.g. pulse, CW) that trigger this RWR warning indicator."
   },
   {
     "pathIncludes": "damagepartstoavionicspartsmap",
     "name": "damage",
     "zh": "航电受损触发伤害阈值",
-    "effect": "单次伤害达到此值时按概率触发航电失效；调大可提高航电抗毁能力。"
+    "effect": "单次伤害达到此值时按概率触发航电失效；调大可提高航电抗毁能力。",
+    "enZh": "Avionics damage trigger threshold",
+    "enEffect": "Single-hit damage threshold that can knock out avionics; raising it improves survivability."
   },
   {
     "pathIncludes": "damagepartstoavionicspartsmap",
     "name": "damagetype",
     "zh": "航电失效适用的伤害类型",
-    "effect": "限定破片/爆炸/直击等哪类伤害会触发该航电失效分支。"
+    "effect": "限定破片/爆炸/直击等哪类伤害会触发该航电失效分支。",
+    "enZh": "Avionics failure damage types",
+    "enEffect": "Restricts which damage types (shatter, explosion, direct hit) trigger avionics failure."
   },
   {
     "pathIncludes": "damagepartstoavionicspartsmap",
     "name": "dm",
     "zh": "航电绑定的内构毁伤节点 (DM)",
-    "effect": "指定哪块机身内构被打中会连带导致该航电系统失灵。"
+    "effect": "指定哪块机身内构被打中会连带导致该航电系统失灵。",
+    "enZh": "Avionics bound damage node (DM)",
+    "enEffect": "Internal DM node whose damage knocks out the linked avionics system."
   },
   {
     "pathIncludes": "damagepartsdependencymap",
     "name": "dp",
     "zh": "从属随动断裂部件列表",
-    "effect": "主结构折断时一并隐藏或脱落的附属部件（如天线、拉线）。"
+    "effect": "主结构折断时一并隐藏或脱落的附属部件（如天线、拉线）。",
+    "enZh": "Dependent break-off part list",
+    "enEffect": "Secondary parts (e.g. antennas, wires) hidden or detached when the parent structure breaks."
   },
   {
     "pathIncludes": "damageeffects",
     "name": "break",
     "zh": "部件结构损毁/失效权重",
-    "effect": "受损达到阈值时判定该机构损坏停用的概率权重；调小可提升结构可靠性。"
+    "effect": "受损达到阈值时判定该机构损坏停用的概率权重；调小可提升结构可靠性。",
+    "enZh": "Structural failure probability weight",
+    "enEffect": "Probability weight of disabling this mechanism when damaged; lowering improves reliability."
   },
   {
     "pathIncludes": "metaparts",
     "name": "pressure",
     "zh": "允许高爆弹超压击穿判定",
-    "effect": "设为 false 可阻止高爆弹超压伤害直接导致该战斗室乘员阵亡。"
+    "effect": "设为 false 可阻止高爆弹超压伤害直接导致该战斗室乘员阵亡。",
+    "enZh": "Allow HE overpressure kill",
+    "enEffect": "If false, HE overpressure cannot directly knock out the crew inside this compartment."
   },
   {
     "pathIncludes": "weaponslots",
     "name": "node",
     "zh": "挂载切换时隐藏的模型节点列表",
-    "effect": "安装或卸载该挂架时自动隐藏对应的挂架/整流罩节点，保持默认。"
+    "effect": "安装或卸载该挂架时自动隐藏对应的挂架/整流罩节点，保持默认。",
+    "enZh": "Pylon toggle hidden model nodes",
+    "enEffect": "Pylon or fairing 3D nodes automatically hidden when this slot is mounted or removed."
   },
   {
     "pathIncludes": "weapon_presets",
     "name": "idx",
     "zh": "弹药/挂架预设层级索引",
-    "effect": "标识该挂载预设在挂载界面中的槽位编号。"
+    "effect": "标识该挂载预设在挂载界面中的槽位编号。",
+    "enZh": "Weapon preset slot index",
+    "enEffect": "Slot index identifying this loadout preset in the secondary-weapons screen."
   },
   {
     "pathIncludes": "cockpit",
     "name": "part",
     "zh": "座舱弹孔/油污关联机体部位",
-    "effect": "绑定机身受损时在座舱玻璃上显示弹孔或油污特效的部位名。"
+    "effect": "绑定机身受损时在座舱玻璃上显示弹孔或油污特效的部位名。",
+    "enZh": "Cockpit damage-effect bound part",
+    "enEffect": "Airframe part whose damage triggers bullet holes or oil stains on the canopy glass."
   },
   {
     "pathIncludes": "cockpit",
     "name": "speed",
     "zh": "空速表仪表量程 [最小, 最大] (m/s)",
-    "effect": "定义座舱仪表盘空速表的显示刻度范围。"
+    "effect": "定义座舱仪表盘空速表的显示刻度范围。",
+    "enZh": "Airspeed indicator range [min, max] (m/s)",
+    "enEffect": "Display scale range of the cockpit airspeed gauge."
   },
   {
     "pathIncludes": "gunneropticfps",
     "name": "pos",
     "zh": "光电转塔/电视制导镜头坐标",
-    "effect": "定义炮手光电瞄具相机在机身中的安装位置。"
+    "effect": "定义炮手光电瞄具相机在机身中的安装位置。",
+    "enZh": "EO turret / gunner optic position",
+    "enEffect": "3D mounting position of the gunner electro-optic / TV sight camera."
   },
   {
     "pathIncludes": "engine",
     "name": "pos",
     "zh": "发动机质心/安装位置坐标",
-    "effect": "定义发动机在机身中的空间安装坐标。"
+    "effect": "定义发动机在机身中的空间安装坐标。",
+    "enZh": "Engine mounting position",
+    "enEffect": "3D mounting coordinates of the engine inside the airframe or hull."
   },
   {
     "pathIncludes": "engine",
     "name": "throttle",
     "zh": "发动机工作模式油门节点",
-    "effect": "定义该推力/油耗模式对应的油门开度（负数代表反推）。"
+    "effect": "定义该推力/油耗模式对应的油门开度（负数代表反推）。",
+    "enZh": "Engine mode throttle setting",
+    "enEffect": "Throttle position for this thrust/consumption mode (negative values indicate thrust reverse)."
   },
   {
     "pathIncludes": "engine",
     "name": "rpm",
     "zh": "发动机工作模式转速比例",
-    "effect": "该油门模式对应的归一化目标转速（0–1）。"
+    "effect": "该油门模式对应的归一化目标转速（0–1）。",
+    "enZh": "Engine mode target RPM ratio",
+    "enEffect": "Normalized target RPM ratio (0-1) for this throttle mode."
   },
   {
     "pathIncludes": "nozzle",
     "name": "ailerons",
     "zh": "副翼对矢量喷口偏转权重",
-    "effect": "控制压杆滚转时矢量喷口辅助偏转的比例。"
+    "effect": "控制压杆滚转时矢量喷口辅助偏转的比例。",
+    "enZh": "Aileron thrust-vector nozzle weight",
+    "enEffect": "Weight of roll/aileron input applied to thrust-vectoring nozzle deflection."
   },
   {
     "pathIncludes": "nozzle",
     "name": "vtol",
     "zh": "垂直起降 (VTOL) 喷口偏转权重",
-    "effect": "控制垂直起降推力矢量调节对喷口角度的影响权重。"
+    "effect": "控制垂直起降推力矢量调节对喷口角度的影响权重。",
+    "enZh": "VTOL nozzle deflection weight",
+    "enEffect": "Weight of VTOL thrust-vector control on nozzle deflection angle."
   },
   {
     "pathIncludes": "nozzle",
     "name": "reverse",
     "zh": "反推力装置开启权重",
-    "effect": "控制反推指令对喷口导流偏转的影响权重。"
+    "effect": "控制反推指令对喷口导流偏转的影响权重。",
+    "enZh": "Thrust-reverser nozzle weight",
+    "enEffect": "Weight of reverse-thrust input on nozzle deflector angle."
   },
   {
     "pathIncludes": "aerodynamics",
     "name": "flaps",
     "zh": "该襟翼预设对应的展开度 (0–1)",
-    "effect": "定义该气动襟翼预设的展开比例。"
+    "effect": "定义该气动襟翼预设的展开比例。",
+    "enZh": "Aerodynamic flap preset ratio (0-1)",
+    "enEffect": "Flap deployment ratio defined for this aerodynamic preset."
   },
   {
     "pathIncludes": "areas",
     "name": "main",
     "zh": "该气动面主有效面积 (m²)",
-    "effect": "定义机身、平尾或垂尾的主气动作用面积。"
+    "effect": "定义机身、平尾或垂尾的主气动作用面积。",
+    "enZh": "Primary aerodynamic surface area (m²)",
+    "enEffect": "Main effective aerodynamic area of this fuselage, stabilizer or fin surface."
   },
   {
     "pathIncludes": "controldevices",
     "name": "node_handle",
     "zh": "操控手柄联动模型节点",
-    "effect": "绑定座舱手轮/操纵杆手柄的 3D 模型节点。"
+    "effect": "绑定座舱手轮/操纵杆手柄的 3D 模型节点。",
+    "enZh": "Control handle 3D node",
+    "enEffect": "3D cockpit node bound to the control wheel or stick handle."
   },
   {
     "pathIncludes": "controldevices",
     "name": "maxvalue",
     "zh": "操控联动最大行程值",
-    "effect": "限制该操控连杆动画的最大偏转幅度。"
+    "effect": "限制该操控连杆动画的最大偏转幅度。",
+    "enZh": "Control-device max travel",
+    "enEffect": "Maximum animation deflection limit of this cockpit control linkage."
   },
   {
     "pathIncludes": "controldevices",
     "name": "progressive",
     "zh": "渐进式动画驱动开关",
-    "effect": "控制操控部件是否按累积值连续旋转。"
+    "effect": "控制操控部件是否按累积值连续旋转。",
+    "enZh": "Progressive animation mode",
+    "enEffect": "Whether this cockpit control rotates continuously from accumulated input."
   },
   {
     "pathIncludes": "autotune",
     "name": "from",
     "zh": "自动配平区间起始值",
-    "effect": "飞控自动调参插值段的起点值。"
+    "effect": "飞控自动调参插值段的起点值。",
+    "enZh": "Autotune interval start",
+    "enEffect": "Start value of this flight-control autotune interpolation segment."
   },
   {
     "pathIncludes": "autotune",
     "name": "to",
     "zh": "自动配平区间结束值",
-    "effect": "飞控自动调参插值段的终点值。"
+    "effect": "飞控自动调参插值段的终点值。",
+    "enZh": "Autotune interval end",
+    "enEffect": "End value of this flight-control autotune interpolation segment."
   },
   {
     "pathIncludes": "autotune",
     "name": "speed",
     "zh": "自动配平标定空速 (m/s)",
-    "effect": "该飞控自动调参数据段对应的参考空速。"
+    "effect": "该飞控自动调参数据段对应的参考空速。",
+    "enZh": "Autotune reference airspeed (m/s)",
+    "enEffect": "Reference airspeed for this flight-control autotune data segment."
   },
   {
     "pathIncludes": "physsys",
     "name": "find",
     "zh": "物理骨骼正则匹配规则",
-    "effect": "自动批量匹配悬挂/天线等物理骨骼节点的正则表达式，保持默认。"
+    "effect": "自动批量匹配悬挂/天线等物理骨骼节点的正则表达式，保持默认。",
+    "enZh": "Physics bone regex match rule",
+    "enEffect": "Regex matching suspension or antenna physics skeleton nodes; keep default."
   },
   {
     "pathIncludes": "physsys",
     "name": "limitmin",
     "zh": "物理骨骼运动下限 (x, y, z)",
-    "effect": "限制悬挂摆臂或物理挂件的最小位移/摆动角度。"
+    "effect": "限制悬挂摆臂或物理挂件的最小位移/摆动角度。",
+    "enZh": "Physics bone min limit (x, y, z)",
+    "enEffect": "Minimum displacement or swing angle of this physics bone constraint."
   },
   {
     "pathIncludes": "physsys",
     "name": "limitmax",
     "zh": "物理骨骼运动上限 (x, y, z)",
-    "effect": "限制悬挂摆臂或物理挂件的最大位移/摆动角度。"
+    "effect": "限制悬挂摆臂或物理挂件的最大位移/摆动角度。",
+    "enZh": "Physics bone max limit (x, y, z)",
+    "enEffect": "Maximum displacement or swing angle of this physics bone constraint."
   },
   {
     "pathIncludes": "wingvapors",
     "name": "index",
     "zh": "翼尖拉烟网格顶点索引",
-    "effect": "定义翼尖涡流/水汽特效的三角面片顶点序号，纯视觉参数。"
+    "effect": "定义翼尖涡流/水汽特效的三角面片顶点序号，纯视觉参数。",
+    "enZh": "Wing-vapor mesh vertex index",
+    "enEffect": "Triangle-mesh vertex index for wingtip vapour trail rendering; purely visual."
   },
   {
     "pathIncludes": "afterburner",
     "name": "name",
     "zh": "加力尾焰视觉层名称",
-    "effect": "定义体积加力火焰特效各渲染层的标识名，纯视觉参数。"
+    "effect": "定义体积加力火焰特效各渲染层的标识名，纯视觉参数。",
+    "enZh": "Afterburner plume layer name",
+    "enEffect": "Identifier for a volumetric afterburner flame render layer; purely visual."
   },
   {
     "pathIncludes": "damageeffects",
     "name": "part",
     "zh": "毁伤动作目标部件名",
-    "effect": "指定该条 onHit/onKill 动作连带引爆、起火或折断的目标部件。"
+    "effect": "指定该条 onHit/onKill 动作连带引爆、起火或折断的目标部件。",
+    "enZh": "Damage-action target part",
+    "enEffect": "Target DM part detonated, ignited or severed by this onHit/onKill action."
   },
   {
     "pathIncludes": "weaponslots",
     "name": "dm",
     "zh": "挂架武器毁伤节点 (DM)",
-    "effect": "绑定该挂架武器的内构毁伤节点，受损时该挂架无法发射。"
+    "effect": "绑定该挂架武器的内构毁伤节点，受损时该挂架无法发射。",
+    "enZh": "Pylon weapon damage node (DM)",
+    "enEffect": "Internal DM node bound to this pylon weapon; disabling it stops firing from this slot."
   },
   {
     "pathIncludes": "weaponslots",
     "name": "index",
     "zh": "挂架槽位序号",
-    "effect": "标识该外挂点在挂载矩阵中的编号索引。"
+    "effect": "标识该外挂点在挂载矩阵中的编号索引。",
+    "enZh": "Weapon slot index",
+    "enEffect": "Index number of this hardpoint in the weapon-slot matrix."
   },
   {
     "pathIncludes": "sensors",
     "name": "node",
     "zh": "传感器/雷达天线模型节点",
-    "effect": "绑定雷达或光电传感器在 3D 模型上的安装节点。"
+    "effect": "绑定雷达或光电传感器在 3D 模型上的安装节点。",
+    "enZh": "Sensor / radar antenna 3D node",
+    "enEffect": "3D model mounting node for this radar or electro-optic sensor."
   },
   {
     "pathIncludes": "gunnerfps",
     "name": "pos",
     "zh": "机枪手第一人称视角坐标",
-    "effect": "定义自卫机枪手视角相机在机身内的三维位置。"
+    "effect": "定义自卫机枪手视角相机在机身内的三维位置。",
+    "enZh": "Gunner first-person camera position",
+    "enEffect": "3D position of the defensive gunner camera inside the airframe."
   },
   {
     "pathIncludes": "propeller",
     "name": "pos",
     "zh": "螺旋桨/旋翼桨毂三维坐标",
-    "effect": "定义螺旋桨或主/尾旋翼旋转中心相对于机身的空间坐标。"
+    "effect": "定义螺旋桨或主/尾旋翼旋转中心相对于机身的空间坐标。",
+    "enZh": "Propeller / rotor hub 3D position",
+    "enEffect": "3D coordinates of the propeller or rotor rotation hub relative to the airframe."
   },
   {
     "pathIncludes": "physsys",
     "name": "from",
     "zh": "物理约束起始骨骼节点",
-    "effect": "定义悬挂/天线物理连杆约束的起点骨骼名。"
+    "effect": "定义悬挂/天线物理连杆约束的起点骨骼名。",
+    "enZh": "Physics constraint start bone",
+    "enEffect": "Starting bone node of this suspension/antenna physics linkage constraint."
   },
   {
     "pathIncludes": "physsys",
     "name": "to",
     "zh": "物理约束终止骨骼节点",
-    "effect": "定义悬挂/天线物理连杆约束的终点骨骼名。"
+    "effect": "定义悬挂/天线物理连杆约束的终点骨骼名。",
+    "enZh": "Physics constraint end bone",
+    "enEffect": "Ending bone node of this suspension/antenna physics linkage constraint."
   },
   {
     "pathIncludes": "fueldumpingsettings",
     "name": "maxspeed",
     "zh": "空中放油最大允许速度",
-    "effect": "控制应急放油特效与速率计算的最大参考空速。"
+    "effect": "控制应急放油特效与速率计算的最大参考空速。",
+    "enZh": "Fuel-dump max reference speed",
+    "enEffect": "Maximum reference airspeed for emergency fuel dumping rate and vapour effect."
   },
   {
     "pathIncludes": "winch",
     "name": "length",
     "zh": "牵引拖车缆绳最大长度 (m)",
-    "effect": "定义载具拖车钩缆绳的最大可拉伸距离。"
+    "effect": "定义载具拖车钩缆绳的最大可拉伸距离。",
+    "enZh": "Tow-cable max length (m)",
+    "enEffect": "Maximum stretch length of the vehicle tow rope."
   },
   {
     "pathIncludes": "autopilot",
     "name": "source",
     "zh": "飞控配平参考输入源",
-    "effect": "指定自动配平通道读取的物理输入信号（如旋翼反扭矩）。"
+    "effect": "指定自动配平通道读取的物理输入信号（如旋翼反扭矩）。",
+    "enZh": "Autopilot trim input source",
+    "enEffect": "Physical input signal read by this automatic trim channel (e.g. rotor torque)."
   },
   {
     "pathIncludes": "rwr",
     "name": "text",
     "zh": "RWR 屏幕显示威胁代号文本",
-    "effect": "定义座舱 RWR 显示屏上对该类雷达威胁显示的缩写文字。"
+    "effect": "定义座舱 RWR 显示屏上对该类雷达威胁显示的缩写文字。",
+    "enZh": "RWR threat label text",
+    "enEffect": "Abbreviated threat text shown on the cockpit RWR display for this radar group."
   },
   {
     "pathIncludes": "propellers",
     "name": "transition",
     "zh": "旋翼/螺旋桨阶段过渡阈值",
-    "effect": "控制不同桨叶状态/转速阶段之间的平滑切换节点。"
+    "effect": "控制不同桨叶状态/转速阶段之间的平滑切换节点。",
+    "enZh": "Propeller / rotor stage transition threshold",
+    "enEffect": "Smooth transition threshold between propeller or rotor blade-state stages."
   },
   {
     "pathIncludes": "enginefx",
     "name": "start",
     "zh": "发动机排气管特效起始节点",
-    "effect": "绑定排气管火焰或黑烟特效的起始 3D 节点。"
+    "effect": "绑定排气管火焰或黑烟特效的起始 3D 节点。",
+    "enZh": "Engine exhaust FX start node",
+    "enEffect": "Starting 3D node for engine exhaust flame or smoke particle effects."
   },
   {
     "pathIncludes": "fireextinguisher",
     "name": "num",
     "zh": "机载发动机灭火器可用次数",
-    "effect": "调大（如 10）可大幅增加飞机/直升机空中发动机灭火次数。"
+    "effect": "调大（如 10）可大幅增加飞机/直升机空中发动机灭火次数。",
+    "enZh": "Airborne engine FPE charges",
+    "enEffect": "Number of engine fire-extinguisher charges available in flight."
   },
   {
     "pathIncludes": "fireextinguisher",
     "name": "usetime",
     "zh": "灭火器单次喷射耗时 (s)",
-    "effect": "调小可加快扑灭发动机火灾的速度。"
+    "effect": "调小可加快扑灭发动机火灾的速度。",
+    "enZh": "Fire extinguisher discharge time (s)",
+    "enEffect": "Duration of one extinguisher discharge; lowering puts out engine fires faster."
   },
   {
     "pathIncludes": "fireextinguisher",
     "name": "automatic",
     "zh": "自动触发发动机灭火开关",
-    "effect": "设为 true 可在发动机起火时自动启动灭火系统。"
+    "effect": "设为 true 可在发动机起火时自动启动灭火系统。",
+    "enZh": "Automatic engine fire extinguisher",
+    "enEffect": "If true, automatically triggers the fire extinguisher when an engine fire starts."
   },
   {
     "pathIncludes": "shipcover",
     "name": "part",
     "zh": "水密隔舱对应的舰体分段名",
-    "effect": "绑定该隔舱在 3D 船体毁伤模型中的对应分段。"
+    "effect": "绑定该隔舱在 3D 船体毁伤模型中的对应分段。",
+    "enZh": "Compartment hull section part",
+    "enEffect": "3D hull damage-model section bound to this watertight compartment."
   },
   {
     "pathIncludes": "physsys",
     "name": "pos",
     "zh": "物理约束挂点相对位置 (0–1)",
-    "effect": "定义该悬挂/连杆节点在两点连线上的插值位置比例。"
+    "effect": "定义该悬挂/连杆节点在两点连线上的插值位置比例。",
+    "enZh": "Physics constraint relative position (0-1)",
+    "enEffect": "Interpolated fraction along the line between constraint endpoints."
   },
   {
     "pathIncludes": "commonweapons",
     "name": "node",
     "zh": "武器显隐联动模型节点",
-    "effect": "绑定该武器安装或切换时联动隐藏的模型节点。"
+    "effect": "绑定该武器安装或切换时联动隐藏的模型节点。",
+    "enZh": "Weapon visibility linked model node",
+    "enEffect": "3D model node toggled when this weapon is installed or switched."
   },
   {
     "pathIncludes": "damagepartsdependencymap",
     "name": "dm",
     "zh": "主结构毁伤依赖源节点 (DM)",
-    "effect": "当该主结构受损折断时，连带隐藏其下属附属部件。"
+    "effect": "当该主结构受损折断时，连带隐藏其下属附属部件。",
+    "enZh": "Parent structural damage node (DM)",
+    "enEffect": "Primary structural DM node whose severing hides dependent child parts."
   },
   {
     "pathIncludes": "shipphys/engines",
     "name": "maxspeed",
     "zh": "舰艇主机最大前进航速 (m/s)",
-    "effect": "调大直接提升舰艇全速前进的最高航速（1 m/s ≈ 1.94 节）。"
+    "effect": "调大直接提升舰艇全速前进的最高航速（1 m/s ≈ 1.94 节）。",
+    "enZh": "Naval max forward speed (m/s)",
+    "enEffect": "Ship maximum ahead speed in m/s (1 m/s ≈ 1.94 kn); raising it increases top speed."
   },
   {
     "pathIncludes": "propellers",
     "name": "start",
     "zh": "旋翼/螺旋桨阶段起始阈值",
-    "effect": "定义该桨叶状态阶段开始生效的起始参数值。"
+    "effect": "定义该桨叶状态阶段开始生效的起始参数值。",
+    "enZh": "Propeller / rotor stage start threshold",
+    "enEffect": "Starting parameter threshold where this propeller or rotor blade stage begins."
   },
   {
     "pathIncludes": "rudder",
     "name": "pos",
     "zh": "船舵三维安装坐标 (x, y, z)",
-    "effect": "定义船舵水动力作用点相对于船体重心的位置。"
+    "effect": "定义船舵水动力作用点相对于船体重心的位置。",
+    "enZh": "Rudder 3D mounting position (x, y, z)",
+    "enEffect": "Hydrodynamic centre position of the ship rudder relative to hull centre of gravity."
   },
   {
     "pathIncludes": "fueldumpingsettings",
     "name": "node",
     "zh": "空中放油口模型节点名",
-    "effect": "绑定机翼/机尾放油雾化特效的 3D 节点。"
+    "effect": "绑定机翼/机尾放油雾化特效的 3D 节点。",
+    "enZh": "Fuel-dump nozzle 3D node",
+    "enEffect": "3D wing or tail nozzle node emitting the fuel-dump vapour effect."
   },
   {
     "pathIncludes": "triggergroupuse",
     "name": "primary",
     "zh": "火控指挥仪服务主炮组",
-    "effect": "设为 true 表示该测距/火控系统为主炮提供弹道解算。"
+    "effect": "设为 true 表示该测距/火控系统为主炮提供弹道解算。",
+    "enZh": "Fire-control director serves main battery",
+    "enEffect": "If true, this rangefinder/director computes firing solutions for the primary guns."
   },
   {
     "pathIncludes": "triggergroupuse",
     "name": "secondary",
     "zh": "火控指挥仪服务副炮组",
-    "effect": "设为 true 表示该火控系统为副炮提供弹道解算。"
+    "effect": "设为 true 表示该火控系统为副炮提供弹道解算。",
+    "enZh": "Fire-control director serves secondary battery",
+    "enEffect": "If true, this fire-control system computes firing solutions for auxiliary guns."
   },
   {
     "pathIncludes": "triggergroupuse",
     "name": "machinegun",
     "zh": "火控指挥仪服务防空机炮组",
-    "effect": "设为 true 表示该火控系统为防空炮提供对空解算。"
+    "effect": "设为 true 表示该火控系统为防空炮提供对空解算。",
+    "enZh": "Fire-control director serves AA battery",
+    "enEffect": "If true, this fire-control system computes anti-aircraft solutions for AA guns."
   },
   {
-    "domains": [
-      "ground"
-    ],
+    "domains": ["ground"],
     "pathIncludes": "tracks",
     "name": "width",
     "zh": "履带接地宽度 (m)",
-    "effect": "调大可增大履带接地面积、显著改善泥地/雪地通过性。"
+    "effect": "调大可增大履带接地面积、显著改善泥地/雪地通过性。",
+    "enZh": "Track contact width (m)",
+    "enEffect": "Ground-contact width of the tracks; raising it lowers ground pressure and improves mud/snow mobility."
   },
   {
     "pathIncludes": "params",
     "name": "range",
     "zh": "标称最大航程 (km)",
-    "effect": "资料卡与任务系统参考的标准航程数值。"
+    "effect": "资料卡与任务系统参考的标准航程数值。",
+    "enZh": "Nominal maximum range (km)",
+    "enEffect": "Nominal operating range referenced by stat cards and mission logic."
   },
   {
     "pathIncludes": "turbulence",
     "name": "maxpower",
     "zh": "尾流湍流最大扰动强度",
-    "effect": "飞机尾流对后方近距飞机产生的气流扰动强度。"
+    "effect": "飞机尾流对后方近距飞机产生的气流扰动强度。",
+    "enZh": "Wake turbulence max intensity",
+    "enEffect": "Maximum aerodynamic disturbance induced by wake vortices on trailing aircraft."
   },
   {
     "pathIncludes": "turbulence",
     "name": "segmentlength",
     "zh": "尾流涡旋分段长度 (m)",
-    "effect": "尾流湍流模拟的网格分段步长。"
+    "effect": "尾流湍流模拟的网格分段步长。",
+    "enZh": "Wake vortex segment length (m)",
+    "enEffect": "Simulation segment step length of the trailing wake vortex."
   },
   {
     "pathIncludes": "turbulence",
     "name": "startspeed",
     "zh": "尾流涡旋初始衰减速度",
-    "effect": "控制机翼尾涡消散的初始速度。"
+    "effect": "控制机翼尾涡消散的初始速度。",
+    "enZh": "Wake vortex initial decay speed",
+    "enEffect": "Initial dissipation speed of the wingtip wake vortex."
   },
   {
     "pathIncludes": "turbulence",
     "name": "initialradius",
     "zh": "尾流涡旋初始半径 (m)",
-    "effect": "控制翼尖尾涡刚生成时的半径。"
+    "effect": "控制翼尖尾涡刚生成时的半径。",
+    "enZh": "Wake vortex initial radius (m)",
+    "enEffect": "Initial core radius of newly formed wingtip wake vortices."
   },
   {
     "pathIncludes": "turbulence",
     "name": "radiusspeed",
     "zh": "尾流涡旋扩散速率",
-    "effect": "控制尾涡随时间向外扩散的速度。"
+    "effect": "控制尾涡随时间向外扩散的速度。",
+    "enZh": "Wake vortex expansion rate",
+    "enEffect": "Rate at which the wake vortex radius expands over time."
   },
   {
     "pathIncludes": "boilerexplosionfx",
     "name": "gearfrom",
     "zh": "锅炉爆炸特效触发航速档位",
-    "effect": "定义触发该档位锅炉爆炸特效的最低航速档位。"
+    "effect": "定义触发该档位锅炉爆炸特效的最低航速档位。",
+    "enZh": "Boiler explosion FX min speed gear",
+    "enEffect": "Minimum engine telegraph gear that triggers this boiler-explosion effect."
   },
   {
     "pathIncludes": "boilerexplosionfx",
     "name": "event",
     "zh": "锅炉爆炸视觉特效事件名",
-    "effect": "绑定舰艇锅炉被击穿时播放的蒸汽/爆炸特效。"
+    "effect": "绑定舰艇锅炉被击穿时播放的蒸汽/爆炸特效。",
+    "enZh": "Boiler explosion FX event",
+    "enEffect": "Steam/explosion visual effect played when a ship boiler is penetrated."
   },
   {
     "pathIncludes": "attach",
     "name": "pilot1",
     "zh": "1 号飞行员/乘员模型预设",
-    "effect": "指定座舱内渲染的飞行员 3D 外观模型。"
+    "effect": "指定座舱内渲染的飞行员 3D 外观模型。",
+    "enZh": "Pilot 1 3D model preset",
+    "enEffect": "3D crew model preset rendered for the primary pilot seat."
   },
   {
     "pathIncludes": "autotune",
     "name": "alt",
     "zh": "自动配平标定海拔 (m)",
-    "effect": "飞控自动调参数据点对应的参考海拔高度。"
+    "effect": "飞控自动调参数据点对应的参考海拔高度。",
+    "enZh": "Autotune reference altitude (m)",
+    "enEffect": "Reference altitude for this flight-control autotune data point."
   },
   {
     "pathIncludes": "autotune",
     "name": "roc",
     "zh": "自动配平目标爬升率 (m/s)",
-    "effect": "飞控自动调参标定的参考爬升速率。"
+    "effect": "飞控自动调参标定的参考爬升速率。",
+    "enZh": "Autotune target climb rate (m/s)",
+    "enEffect": "Reference rate of climb calibrated for this autotune data point."
   },
   {
     "pathIncludes": "autotune",
     "name": "para",
     "zh": "自动配平目标气动参数名",
-    "effect": "指定自动配平器微调的气动阻力/升力字段名。"
+    "effect": "指定自动配平器微调的气动阻力/升力字段名。",
+    "enZh": "Autotune target aero parameter",
+    "enEffect": "Aerodynamic lift/drag parameter adjusted by the autotune solver."
   },
   {
     "pathIncludes": "activeprotectionsystem",
     "name": "speed",
     "zh": "主动防护 (APS) 拦截来袭目标速度区间 (m/s)",
-    "effect": "定义主动防御系统可锁定拦截的来袭导弹/炮弹速度范围；调宽可拦截穿甲弹。"
+    "effect": "定义主动防御系统可锁定拦截的来袭导弹/炮弹速度范围；调宽可拦截穿甲弹。",
+    "enZh": "APS intercept target speed range (m/s)",
+    "enEffect": "Incoming projectile speed window that APS can track and intercept; widening allows intercepting faster rounds."
   },
   {
     "pathIncludes": "bombing",
     "name": "roll",
     "zh": "允许投弹最大滚转坡度 (°)",
-    "effect": "飞机滚转超过该角度时锁定投弹；调大至 180 可倒飞任意角度投弹。"
+    "effect": "飞机滚转超过该角度时锁定投弹；调大至 180 可倒飞任意角度投弹。",
+    "enZh": "Max bomb-release bank angle (°)",
+    "enEffect": "Maximum aircraft roll angle allowing bomb release; 180 permits inverted drops."
   },
   {
     "pathIncludes": "bombing",
     "name": "altitude",
     "zh": "允许投弹海拔高度区间 (m)",
-    "effect": "限制可投放该弹药的最低/最高高度范围。"
+    "effect": "限制可投放该弹药的最低/最高高度范围。",
+    "enZh": "Allowed bomb-release altitude range (m)",
+    "enEffect": "Minimum and maximum altitude envelope permitting ordnance release."
   },
   {
     "pathIncludes": "bombing",
     "name": "tangage",
     "zh": "允许投弹俯仰角区间 [俯冲, 仰角] (°)",
-    "effect": "调宽至 [-90, 90] 可解除俯冲/仰角投弹角度限制。"
+    "effect": "调宽至 [-90, 90] 可解除俯冲/仰角投弹角度限制。",
+    "enZh": "Allowed bomb-release pitch range (°)",
+    "enEffect": "Pitch angle window [dive, climb] for ordnance release; [-90, 90] removes pitch locks."
   },
   {
     "pathIncludes": "rwr",
     "name": "search",
     "zh": "RWR 响应敌方搜索雷达信号",
-    "effect": "设为 true 允许该威胁组在被敌方雷达扫描搜索时发出告警。"
+    "effect": "设为 true 允许该威胁组在被敌方雷达扫描搜索时发出告警。",
+    "enZh": "RWR alert on search radar",
+    "enEffect": "If true, alerts when illuminated by an enemy search radar in this threat group."
   },
   {
     "pathIncludes": "rwr",
     "name": "track",
     "zh": "RWR 响应敌方跟踪锁定信号",
-    "effect": "设为 true 允许该威胁组在被敌方雷达持续锁定时发出告警。"
+    "effect": "设为 true 允许该威胁组在被敌方雷达持续锁定时发出告警。",
+    "enZh": "RWR alert on track lock",
+    "enEffect": "If true, alerts when continuously tracked/locked by a radar in this threat group."
   },
   {
     "pathIncludes": "rwr",
     "name": "launch",
     "zh": "RWR 响应敌方导弹发射制导信号",
-    "effect": "设为 true 允许该威胁组在敌方发射雷达弹时发出最高级警报。"
+    "effect": "设为 true 允许该威胁组在敌方发射雷达弹时发出最高级警报。",
+    "enZh": "RWR alert on missile launch",
+    "enEffect": "If true, triggers highest-priority launch warning on radar-guided missile launch."
   },
   {
     "pathIncludes": "cockpit/devices",
     "name": "throttle",
     "zh": "座舱油门杆/油门指示行程",
-    "effect": "绑定座舱油门推杆动画与油门刻度范围。"
+    "effect": "绑定座舱油门推杆动画与油门刻度范围。",
+    "enZh": "Cockpit throttle gauge / lever range",
+    "enEffect": "Scale range for the cockpit throttle lever animation or gauge."
   },
   {
     "pathIncludes": "cockpit/devices",
     "name": "flaps",
     "zh": "座舱襟翼角度表量程",
-    "effect": "绑定座舱仪表盘襟翼展开度指针范围。"
+    "effect": "绑定座舱仪表盘襟翼展开度指针范围。",
+    "enZh": "Cockpit flaps gauge range",
+    "enEffect": "Needle range of the cockpit flap-extension indicator."
   },
   {
     "pathIncludes": "cockpit/devices",
     "name": "rpm",
     "zh": "座舱转速表量程 (RPM)",
-    "effect": "定义座舱发动机转速表指针的刻度范围。"
+    "effect": "定义座舱发动机转速表指针的刻度范围。",
+    "enZh": "Cockpit tachometer range (RPM)",
+    "enEffect": "Scale range of the cockpit engine RPM needle."
   },
   {
     "pathIncludes": "cockpit/devicehints",
     "name": "node",
     "zh": "座舱仪表悬停提示绑定节点",
-    "effect": "将座舱内 3D 仪表模型与提示标签关联，保持默认。"
+    "effect": "将座舱内 3D 仪表模型与提示标签关联，保持默认。",
+    "enZh": "Cockpit gauge hint 3D node",
+    "enEffect": "Links a 3D cockpit instrument mesh to its hover tooltip label; keep default."
   },
   {
     "pathIncludes": "tracks",
     "name": "height",
     "zh": "履带厚度/履带齿高度 (m)",
-    "effect": "影响履带外观厚度与底盘离地间隙微调。"
+    "effect": "影响履带外观厚度与底盘离地间隙微调。",
+    "enZh": "Track thickness / grouser height (m)",
+    "enEffect": "Visual track pad thickness and slight ground-clearance adjustment."
   },
   {
     "pathIncludes": "gear",
     "name": "height",
     "zh": "起落架离地基准高度 (m)",
-    "effect": "定义停机状态下机身相对地面的支撑高度。"
+    "effect": "定义停机状态下机身相对地面的支撑高度。",
+    "enZh": "Landing gear ground clearance (m)",
+    "enEffect": "Static resting height of the airframe above ground on its landing gear."
   },
   {
     "pathIncludes": "weaponslots",
     "name": "light",
     "zh": "外挂轻量化/轻型挂架标记",
-    "effect": "标记该挂架武器是否属于轻型挂载配置。"
+    "effect": "标记该挂架武器是否属于轻型挂载配置。",
+    "enZh": "Light pylon / store flag",
+    "enEffect": "Marks whether this weapon slot or store is treated as a light loadout."
   },
   {
     "pathIncludes": "autopilot",
     "name": "limits",
     "zh": "自动油门输出上下限区间",
-    "effect": "限制自动驾驶油门通道可调节的最小/最大油门值。"
+    "effect": "限制自动驾驶油门通道可调节的最小/最大油门值。",
+    "enZh": "Autothrottle output limits",
+    "enEffect": "Minimum and maximum throttle values allowed for the autopilot throttle channel."
   },
   {
     "pathIncludes": "lerxvapors",
     "name": "density",
     "zh": "边条拉烟水汽浓度",
-    "effect": "控制高机动边条拉烟的浓密程度，纯视觉参数。"
+    "effect": "控制高机动边条拉烟的浓密程度，纯视觉参数。",
+    "enZh": "LERX vapour density",
+    "enEffect": "Opacity/density of high-AoA leading-edge root extension vapour trails; purely visual."
   },
   {
     "pathIncludes": "repairparts",
     "name": "speed",
     "zh": "该部件战地维修速度倍率",
-    "effect": "调大可显著缩短该履带/车轮/模块受损后的维修耗时。"
+    "effect": "调大可显著缩短该履带/车轮/模块受损后的维修耗时。",
+    "enZh": "Field repair speed multiplier",
+    "enEffect": "Repair speed multiplier for this damaged track, wheel or module; raising it shortens repair time."
   },
   {
     "pathIncludes": "countermeasures",
     "name": "node",
     "zh": "干扰弹/定向红外干扰发射口节点",
-    "effect": "绑定热诱弹、箔条或 DIRCM 激光干扰器的 3D 发射节点。"
+    "effect": "绑定热诱弹、箔条或 DIRCM 激光干扰器的 3D 发射节点。",
+    "enZh": "Countermeasure emitter 3D node",
+    "enEffect": "3D model emitter node for flares, chaff or DIRCM jammers."
   },
   {
     "pathIncludes": "multifunctiondisplays",
     "name": "scale",
     "zh": "座舱 MFD 屏幕内容缩放比例",
-    "effect": "调整多功能显示屏界面文字与图表的缩放大小。"
+    "effect": "调整多功能显示屏界面文字与图表的缩放大小。",
+    "enZh": "MFD content scale",
+    "enEffect": "Display scale factor for text and symbology on the cockpit MFD."
   },
   {
     "pathIncludes": "cockpit",
     "name": "size",
     "zh": "座舱数字仪表/提示区尺寸",
-    "effect": "定义座舱内数字钟或仪表提示框的显示尺寸。"
+    "effect": "定义座舱内数字钟或仪表提示框的显示尺寸。",
+    "enZh": "Cockpit digital display size",
+    "enEffect": "Display size of a cockpit digital clock or indicator area."
   },
   {
     "pathIncludes": "physsys",
     "name": "parent",
     "zh": "物理骨骼挂接父节点名",
-    "effect": "指定该悬挂/天线物理节点的上级父骨骼，保持默认。"
+    "effect": "指定该悬挂/天线物理节点的上级父骨骼，保持默认。",
+    "enZh": "Physics bone parent node",
+    "enEffect": "Parent skeleton node that this suspension or antenna bone attaches to; keep default."
   },
   {
     "pathIncludes": "physsys",
     "name": "occurence",
     "zh": "物理骨骼匹配出现序号",
-    "effect": "当存在多个同名子节点时指定绑定第几个节点。"
+    "effect": "当存在多个同名子节点时指定绑定第几个节点。",
+    "enZh": "Physics bone occurrence index",
+    "enEffect": "Selects which matching node to bind when multiple child nodes share a name."
   },
   {
     "pathIncludes": "physsys",
     "name": "point",
     "zh": "物理约束关联质点名",
-    "effect": "指定物理连杆约束所连接的目标质点名称。"
+    "effect": "指定物理连杆约束所连接的目标质点名称。",
+    "enZh": "Physics constraint anchor point",
+    "enEffect": "Target mass-point name connected by this physics linkage constraint."
   },
   {
     "pathIncludes": "hassweepcontrolmode",
     "name": "manual",
     "zh": "支持手动调节机翼后掠角",
-    "effect": "设为 true 允许玩家在空战中手动自由控制可变后掠翼。"
+    "effect": "设为 true 允许玩家在空战中手动自由控制可变后掠翼。",
+    "enZh": "Manual wing-sweep control",
+    "enEffect": "If true, allows the pilot to adjust variable wing sweep manually in flight."
   },
   {
     "pathIncludes": "hassweepcontrolmode",
     "name": "semiauto",
     "zh": "支持半自动机翼后掠控制",
-    "effect": "允许结合自动与手动后掠翼控制模式。"
+    "effect": "允许结合自动与手动后掠翼控制模式。",
+    "enZh": "Semi-automatic wing-sweep control",
+    "enEffect": "Enables combined automatic and manual variable wing-sweep control."
   },
   {
     "pathIncludes": "hassweepcontrolmode",
     "name": "auto",
     "zh": "支持自动按马赫数调节后掠角",
-    "effect": "设为 true 启用按飞行速度自动调节机翼后掠角。"
+    "effect": "设为 true 启用按飞行速度自动调节机翼后掠角。",
+    "enZh": "Automatic Mach wing-sweep control",
+    "enEffect": "If true, adjusts variable wing sweep automatically according to Mach number."
   },
   {
     "pathIncludes": "bailout",
     "name": "minheight",
     "zh": "允许跳伞/弹射最低高度 (m)",
-    "effect": "低于该高度禁止跳伞；设为 0 可支持零高度弹射。"
+    "effect": "低于该高度禁止跳伞；设为 0 可支持零高度弹射。",
+    "enZh": "Min bailout / ejection altitude (m)",
+    "enEffect": "Minimum height above ground for bailout; 0 enables zero-altitude ejection."
   },
   {
     "pathIncludes": "bailout",
     "name": "minspeed",
     "zh": "允许跳伞/弹射最低空速 (km/h)",
-    "effect": "设为 0 支持地面零速度弹射。"
+    "effect": "设为 0 支持地面零速度弹射。",
+    "enZh": "Min bailout / ejection speed (km/h)",
+    "enEffect": "Minimum airspeed for bailout; 0 enables zero-speed ground ejection."
   },
   {
     "pathIncludes": "afterburner",
     "name": "minheight",
     "zh": "加力尾焰最小高度范围",
-    "effect": "控制体积加力尾焰的最小视觉尺度，纯外观参数。"
+    "effect": "控制体积加力尾焰的最小视觉尺度，纯外观参数。",
+    "enZh": "Afterburner plume min length",
+    "enEffect": "Minimum visual scale of the volumetric afterburner flame; purely visual."
   },
   {
     "pathIncludes": "fueldumpingsettings",
     "name": "minspeed",
     "zh": "空中放油最低参考速度",
-    "effect": "放油雾化特效生效的最低空速。"
+    "effect": "放油雾化特效生效的最低空速。",
+    "enZh": "Fuel-dump min reference speed",
+    "enEffect": "Minimum airspeed at which the fuel-dumping vapour effect activates."
   },
   {
     "pathIncludes": "cockpit/devices",
     "name": "pedals",
     "zh": "座舱方向舵脚蹬行程",
-    "effect": "绑定座舱脚蹬随方向舵偏转的动画范围。"
+    "effect": "绑定座舱脚蹬随方向舵偏转的动画范围。",
+    "enZh": "Cockpit rudder pedal range",
+    "enEffect": "Animation deflection range for cockpit rudder pedals."
   },
   {
     "pathIncludes": "commonweapons",
     "name": "light",
     "zh": "武器开火触发炮口动态光照",
-    "effect": "控制该武器射击时是否照亮周边车体/地面，纯视觉参数。"
+    "effect": "控制该武器射击时是否照亮周边车体/地面，纯视觉参数。",
+    "enZh": "Muzzle-flash dynamic light",
+    "enEffect": "Whether firing this weapon casts dynamic muzzle-flash light; purely visual."
   },
   {
     "pathIncludes": "damagepartstofmpartsmap",
     "name": "dm",
     "zh": "映射源内构毁伤节点 (DM)",
-    "effect": "指定该气动部位关联哪些内构毁伤节点，受损将影响气动性能。"
+    "effect": "指定该气动部位关联哪些内构毁伤节点，受损将影响气动性能。",
+    "enZh": "Source damage node (DM)",
+    "enEffect": "Internal DM nodes whose damage degrades the mapped aerodynamic FM part."
   },
   {
     "pathIncludes": "damagepartstofmpartsmap",
     "name": "fm",
     "zh": "映射目标气动模型部件名",
-    "effect": "指定内构受损后对应扣减气动性能的 FM 部件名。"
+    "effect": "指定内构受损后对应扣减气动性能的 FM 部件名。",
+    "enZh": "Target flight-model part (FM)",
+    "enEffect": "Aerodynamic FM surface whose performance is reduced when the mapped DM node takes damage."
   },
   {
     "pathIncludes": "commanderview",
     "name": "optics",
     "zh": "车长周视镜光学分划样式",
-    "effect": "指定车长瞄具视角使用的瞄准分划板预设。"
+    "effect": "指定车长瞄具视角使用的瞄准分划板预设。",
+    "enZh": "Commander sight reticle preset",
+    "enEffect": "Optical reticle preset used in the commander panoramic sight view."
   },
   {
     "pathIncludes": "bailout",
     "name": "part",
     "zh": "弹射联动座椅/舱盖部件名",
-    "effect": "绑定跳伞弹射时依次弹出的座椅或舱盖部件。"
+    "effect": "绑定跳伞弹射时依次弹出的座椅或舱盖部件。",
+    "enZh": "Bailout ejected seat / canopy part",
+    "enEffect": "Seat or canopy 3D part ejected in sequence during bailout."
   },
   {
     "pathIncludes": "modifications",
     "name": "group",
     "zh": "改装件互斥/关联分组名",
-    "effect": "将同类或互斥改装件归入同一逻辑分组。"
+    "effect": "将同类或互斥改装件归入同一逻辑分组。",
+    "enZh": "Modification group name",
+    "enEffect": "Logical group name for related or mutually exclusive modifications."
   },
   {
     "pathIncludes": "autotune",
     "name": "maxheight",
     "zh": "自动配平最高参考海拔 (m)",
-    "effect": "飞控自动调参覆盖的海拔高度上限。"
+    "effect": "飞控自动调参覆盖的海拔高度上限。",
+    "enZh": "Autotune max reference altitude (m)",
+    "enEffect": "Upper altitude bound covered by flight-control autotune."
   },
   {
     "pathIncludes": "afterburner",
     "name": "maxheight",
     "zh": "加力尾焰最大视觉长度",
-    "effect": "控制体积加力火焰的最大延伸长度，纯视觉参数。"
+    "effect": "控制体积加力火焰的最大延伸长度，纯视觉参数。",
+    "enZh": "Afterburner plume max length",
+    "enEffect": "Maximum visual extension length of the volumetric afterburner flame; purely visual."
   },
   {
     "pathIncludes": "gunstabilizer",
     "name": "forceenabled",
     "zh": "强制默认开启稳定器",
-    "effect": "设为 true 使该武器稳定器始终强制处于激活状态。"
+    "effect": "设为 true 使该武器稳定器始终强制处于激活状态。",
+    "enZh": "Force stabilizer always enabled",
+    "enEffect": "If true, keeps this weapon stabilizer permanently active."
   },
   {
     "pathIncludes": "warhead",
     "name": "damage",
     "zh": "战斗部破甲/爆炸基础伤害",
-    "effect": "调大可直接提升该战斗部命中后的基础毁伤威力。"
+    "effect": "调大可直接提升该战斗部命中后的基础毁伤威力。",
+    "enZh": "Warhead base damage",
+    "enEffect": "Base shaped-charge or blast damage dealt on impact; raising it increases lethality."
   },
   {
     "pathIncludes": "splashfirefx",
     "name": "damage",
     "zh": "溅射起火特效触发伤害阈值",
-    "effect": "命中伤害达到此值时播放溅射火焰特效，纯视觉参数。"
+    "effect": "命中伤害达到此值时播放溅射火焰特效，纯视觉参数。",
+    "enZh": "Splash-fire FX damage threshold",
+    "enEffect": "Hit damage threshold to play splash-fire particle effects; purely visual."
   },
   {
     "pathIncludes": "splashfirefx",
     "name": "probability",
     "zh": "溅射起火特效播放概率",
-    "effect": "控制命中后播放溅射火焰特效的概率，纯视觉参数。"
+    "effect": "控制命中后播放溅射火焰特效的概率，纯视觉参数。",
+    "enZh": "Splash-fire FX probability",
+    "enEffect": "Probability of playing the splash-fire particle effect on hit; purely visual."
   },
   {
     "pathIncludes": "attach",
     "name": "gunner1",
     "zh": "1 号机枪手/炮手外观模型",
-    "effect": "指定武器位渲染的乘员 3D 外观模型。"
+    "effect": "指定武器位渲染的乘员 3D 外观模型。",
+    "enZh": "Gunner 1 3D model preset",
+    "enEffect": "3D crew model preset rendered at gunner station 1."
   },
   {
     "pathIncludes": "trackfakewheels",
     "name": "pos",
     "zh": "物理履带虚拟支撑轮坐标",
-    "effect": "用于辅助物理履带贴合车轮弧线的虚拟圆心坐标，纯视觉参数。"
+    "effect": "用于辅助物理履带贴合车轮弧线的虚拟圆心坐标，纯视觉参数。",
+    "enZh": "Track helper-wheel position",
+    "enEffect": "Virtual roller centre guiding physical track curvature around roadwheels; purely visual."
   },
   {
     "pathIncludes": "ammostowages",
     "name": "elevator",
     "zh": "关联扬弹机毁伤节点 (DM)",
-    "effect": "舰艇炮塔对应的扬弹机内构节点，受损将大幅拖慢装填。"
+    "effect": "舰艇炮塔对应的扬弹机内构节点，受损将大幅拖慢装填。",
+    "enZh": "Ammo hoist damage node (DM)",
+    "enEffect": "Ship turret ammunition elevator DM node; damaging it severely slows reload."
   },
   {
     "pathIncludes": "collisions",
     "name": "fx",
     "zh": "弹丸命中材质视觉特效名",
-    "effect": "定义炮弹击中泥土/岩石/钢板/木头等不同材质时播放的爆炸或碎屑特效，纯视觉参数。"
+    "effect": "定义炮弹击中泥土/岩石/钢板/木头等不同材质时播放的爆炸或碎屑特效，纯视觉参数。",
+    "enZh": "Material impact visual FX",
+    "enEffect": "Explosion or debris effect played when hitting dirt, rock, steel or wood; purely visual."
   },
   {
     "pathIncludes": "bullet",
     "name": "speed",
     "zh": "炮弹/弹丸炮口初速 (m/s)",
-    "effect": "调大直接让弹道更平直、提前量更小，并按德马尔公式大幅提升动能穿深。"
+    "effect": "调大直接让弹道更平直、提前量更小，并按德马尔公式大幅提升动能穿深。",
+    "enZh": "Shell muzzle velocity (m/s)",
+    "enEffect": "Initial projectile speed; raising it flattens trajectory, reduces lead and increases De Marre penetration."
   },
   {
     "pathIncludes": "bullet",
     "name": "damagetype",
     "zh": "弹丸毁伤判定类型",
-    "effect": "定义该伤害分支属于超压 (pressure)、破片 (shatter) 还是聚能射流 (cumulative)。"
+    "effect": "定义该伤害分支属于超压 (pressure)、破片 (shatter) 还是聚能射流 (cumulative)。",
+    "enZh": "Projectile damage type",
+    "enEffect": "Specifies whether this damage branch uses pressure, shatter, or cumulative jet mechanics."
   },
   {
     "pathIncludes": "stabilityricochetmodifier",
     "name": "mod1",
     "zh": "弹丸稳定跳弹修正点 1 [角度, 系数]",
-    "effect": "定义小入射角下的跳弹概率修正。"
+    "effect": "定义小入射角下的跳弹概率修正。",
+    "enZh": "Stability ricochet point 1 [angle, factor]",
+    "enEffect": "Ricochet probability modifier at shallow impact angles."
   },
   {
     "pathIncludes": "stabilityricochetmodifier",
     "name": "mod2",
     "zh": "弹丸稳定跳弹修正点 2 [角度, 系数]",
-    "effect": "定义中入射角下的跳弹概率修正。"
+    "effect": "定义中入射角下的跳弹概率修正。",
+    "enZh": "Stability ricochet point 2 [angle, factor]",
+    "enEffect": "Ricochet probability modifier at medium impact angles."
   },
   {
     "pathIncludes": "stabilityricochetmodifier",
     "name": "mod3",
     "zh": "弹丸稳定跳弹修正点 3 [角度, 系数]",
-    "effect": "定义大入射角下的跳弹概率修正。"
+    "effect": "定义大入射角下的跳弹概率修正。",
+    "enZh": "Stability ricochet point 3 [angle, factor]",
+    "enEffect": "Ricochet probability modifier at steep impact angles."
   },
   {
     "pathIncludes": "rocket/guidance",
     "name": "altitude",
     "zh": "导弹发射包线标定海拔 (m)",
-    "effect": "该张导弹射程/截击表对应的参考海拔高度。"
+    "effect": "该张导弹射程/截击表对应的参考海拔高度。",
+    "enZh": "Missile launch-envelope altitude (m)",
+    "enEffect": "Reference altitude for this missile range/engagement table."
   },
   {
     "pathIncludes": "rocket",
     "name": "maxspeed",
     "zh": "导弹最大飞行速度 (m/s)",
-    "effect": "调大可提升导弹末段极速与追击能力。"
+    "effect": "调大可提升导弹末段极速与追击能力。",
+    "enZh": "Missile max flight speed (m/s)",
+    "enEffect": "Maximum velocity cap of the missile; raising it improves terminal speed and pursuit."
   },
   {
     "pathIncludes": "rocket",
     "name": "time",
     "zh": "导弹爆炸烟雾持续时间 (s)",
-    "effect": "控制弹头引爆后烟雾特效保留时长，纯视觉参数。"
+    "effect": "控制弹头引爆后烟雾特效保留时长，纯视觉参数。",
+    "enZh": "Missile explosion smoke duration (s)",
+    "enEffect": "How long explosion smoke lingers after warhead detonation; purely visual."
   },
   {
     "pathIncludes": "bullet/damageeffects",
     "name": "destruction",
     "zh": "弹头引爆即彻底摧毁权重",
-    "effect": "导弹/弹丸命中后触发毁灭性破坏的权重。"
+    "effect": "导弹/弹丸命中后触发毁灭性破坏的权重。",
+    "enZh": "Catastrophic destruction weight",
+    "enEffect": "Probability weight of triggering catastrophic destruction on impact."
   },
   {
     "pathIncludes": "flaps",
     "name": "presents",
     "zh": "该襟翼档位启用开关",
-    "effect": "设为 true 可为原本缺少战斗/起飞襟翼的飞机启用该襟翼档位。"
+    "effect": "设为 true 可为原本缺少战斗/起飞襟翼的飞机启用该襟翼档位。",
+    "enZh": "Flap notch enabled flag",
+    "enEffect": "If true, enables this combat/takeoff/landing flap position on the aircraft."
   },
   {
     "pathIncludes": "transiver",
     "name": "power",
     "zh": "雷达发射机功率 (W)",
-    "effect": "调大可显著提升雷达的最大探测距离与锁定距离。"
+    "effect": "调大可显著提升雷达的最大探测距离与锁定距离。",
+    "enZh": "Radar transmitter power (W)",
+    "enEffect": "Radar transmitter power (W); raising it increases detection and lock-on range."
   },
   {
     "pathIncludes": "illumination",
     "name": "power",
     "zh": "照射雷达发射功率 (W)",
-    "effect": "调大可提高半主动雷达导弹（SARH）的照射引导距离与抗干扰能力。"
+    "effect": "调大可提高半主动雷达导弹（SARH）的照射引导距离与抗干扰能力。",
+    "enZh": "CW illuminator power (W)",
+    "enEffect": "Transmit power of the SARH missile illuminator; raising it extends guidance range."
   },
   {
     "pathIncludes": "ircm",
     "name": "power",
     "zh": "红外干扰机发射功率",
-    "effect": "调大可增强光电/红外干扰机对来袭红外导弹的偏转干扰能力。"
+    "effect": "调大可增强光电/红外干扰机对来袭红外导弹的偏转干扰能力。",
+    "enZh": "IRCM jammer power",
+    "enEffect": "Output power of the infrared countermeasure jammer against incoming IR missiles."
   },
   {
     "pathIncludes": "proximityfuse",
     "name": "radius",
     "zh": "近炸引信触发半径 (m)",
-    "effect": "调大可增大导弹或防空炮弹近炸引信的触发范围，更容易在目标附近引爆。"
+    "effect": "调大可增大导弹或防空炮弹近炸引信的触发范围，更容易在目标附近引爆。",
+    "enZh": "Proximity fuze trigger radius (m)",
+    "enEffect": "Trigger radius of the proximity fuze; raising it makes airburst detonation easier."
   },
   {
     "pathIncludes": "explosive",
     "name": "radius",
     "zh": "高爆杀伤半径 (m)",
-    "effect": "调大可扩大弹头高爆冲击波与杀伤覆盖半径。"
+    "effect": "调大可扩大弹头高爆冲击波与杀伤覆盖半径。",
+    "enZh": "HE blast kill radius (m)",
+    "enEffect": "High-explosive blast and fragmentation kill radius of the warhead."
   },
   {
     "pathIncludes": "smoke",
     "name": "radius",
     "zh": "爆炸烟雾半径 (m)",
-    "effect": "控制爆炸后烟雾粒子扩散半径，纯视觉特效参数。"
+    "effect": "控制爆炸后烟雾粒子扩散半径，纯视觉特效参数。",
+    "enZh": "Explosion smoke radius (m)",
+    "enEffect": "Spread radius of post-detonation smoke particles; purely visual."
   },
   {
     "pathIncludes": "propeller",
     "name": "radius",
     "zh": "螺旋桨/旋翼半径 (m)",
-    "effect": "定义桨盘半径，直接影响旋翼升力与桨尖速度。"
+    "effect": "定义桨盘半径，直接影响旋翼升力与桨尖速度。",
+    "enZh": "Propeller / rotor disc radius (m)",
+    "enEffect": "Blade disc radius affecting thrust/lift and blade tip speed."
   },
   {
     "pathIncludes": "rotor",
     "name": "radius",
     "zh": "旋翼半径 (m)",
-    "effect": "定义直升机旋翼旋转半径，直接影响升力与机动特性。"
+    "effect": "定义直升机旋翼旋转半径，直接影响升力与机动特性。",
+    "enZh": "Helicopter rotor radius (m)",
+    "enEffect": "Radius of the helicopter rotor affecting lift and flight handling."
   },
   {
     "pathIncludes": "seeker",
     "name": "rangemax",
     "zh": "导引头最大锁定距离 (m)",
-    "effect": "调大可让导弹导引头在更远距离截获并锁定目标。"
+    "effect": "调大可让导弹导引头在更远距离截获并锁定目标。",
+    "enZh": "Seeker max lock-on range (m)",
+    "enEffect": "Maximum distance at which the missile seeker can acquire and lock targets."
   },
   {
     "pathIncludes": "transiver",
     "name": "rangemax",
     "zh": "雷达最大探测距离 (m)",
-    "effect": "调大可提高该雷达发射机/通道的最大探测与作用距离。"
+    "effect": "调大可提高该雷达发射机/通道的最大探测与作用距离。",
+    "enZh": "Radar transceiver max range (m)",
+    "enEffect": "Maximum detection and operating range cap of this radar transceiver channel."
   },
   {
     "pathIncludes": "signals",
     "name": "rangemax",
     "zh": "雷达信号最大作用距离 (m)",
-    "effect": "调大可提高该信号波形模式下的最远探测或跟踪距离。"
+    "effect": "调大可提高该信号波形模式下的最远探测或跟踪距离。",
+    "enZh": "Radar signal max range (m)",
+    "enEffect": "Maximum detection or tracking range for this radar signal waveform mode."
   },
   {
     "pathIncludes": "aerodynamics",
     "name": "angle",
     "zh": "翼面安装角 / 偏转角 (°)",
-    "effect": "调整该气动翼面或舵面的几何安装角或最大偏转角。"
+    "effect": "调整该气动翼面或舵面的几何安装角或最大偏转角。",
+    "enZh": "Aerodynamic surface incidence / deflection (°)",
+    "enEffect": "Geometric incidence or maximum deflection angle of this aerodynamic surface."
   },
   {
     "pathIncludes": "flaps",
     "name": "angle",
     "zh": "襟翼偏转角 (°)",
-    "effect": "调整襟翼下偏角度，影响升力增量与诱导阻力。"
+    "effect": "调整襟翼下偏角度，影响升力增量与诱导阻力。",
+    "enZh": "Flap deflection angle (°)",
+    "enEffect": "Downward deflection angle of the flaps, affecting added lift and induced drag."
   },
   {
     "domains": ["weapon"],
     "pathIncludes": "sabot",
     "name": "demarrePenetrationK",
     "zh": "脱落弹托（外壳）德马尔穿深系数",
-    "effect": "仅作用于 APFSDS 脱离的弹托外壳，改钢针真正穿深请改 bullet/damage/kinetic 下的 lanzOdermattWorkingLength。"
+    "effect": "仅作用于 APFSDS 脱离的弹托外壳，改钢针真正穿深请改 bullet/damage/kinetic 下的 lanzOdermattWorkingLength。",
+    "enZh": "Discarding sabot petal De Marre K",
+    "enEffect": "Applies only to the discarded sabot petals of APFSDS; edit lanzOdermattWorkingLength under bullet/damage/kinetic for the penetrator."
   },
   {
     "domains": ["weapon"],
     "pathIncludes": "sabot",
     "name": "demarreSpeedPow",
     "zh": "脱落弹托（外壳）德马尔速度指数",
-    "effect": "仅作用于 APFSDS 脱离的弹托外壳，不影响真正穿甲弹芯穿深。"
+    "effect": "仅作用于 APFSDS 脱离的弹托外壳，不影响真正穿甲弹芯穿深。",
+    "enZh": "Discarding sabot petal De Marre speed exponent",
+    "enEffect": "Applies only to discarded sabot petals, not the APFSDS penetrator core."
   },
   {
     "domains": ["weapon"],
     "pathIncludes": "sabot",
     "name": "demarreMassPow",
     "zh": "脱落弹托（外壳）德马尔弹重指数",
-    "effect": "仅作用于 APFSDS 脱离的弹托外壳，不影响真正穿甲弹芯穿深。"
+    "effect": "仅作用于 APFSDS 脱离的弹托外壳，不影响真正穿甲弹芯穿深。",
+    "enZh": "Discarding sabot petal De Marre mass exponent",
+    "enEffect": "Applies only to discarded sabot petals, not the APFSDS penetrator core."
   },
   {
     "domains": ["weapon"],
     "pathIncludes": "sabot",
     "name": "demarreCaliberPow",
     "zh": "脱落弹托（外壳）德马尔口径指数",
-    "effect": "仅作用于 APFSDS 脱离的弹托外壳，不影响真正穿甲弹芯穿深。"
+    "effect": "仅作用于 APFSDS 脱离的弹托外壳，不影响真正穿甲弹芯穿深。",
+    "enZh": "Discarding sabot petal De Marre caliber exponent",
+    "enEffect": "Applies only to discarded sabot petals, not the APFSDS penetrator core."
   }
 ];
 

@@ -186,6 +186,8 @@ const WPCOST_FIELD_MAP = new Map<string, WpcostFieldSpec>(
   WPCOST_FIELDS.map((spec) => [spec.key, spec]),
 );
 const WPCOST_FIELD_NAME_SET = new Set<string>(WPCOST_FIELDS.map((spec) => spec.key));
+const INT32_MIN = -2147483648;
+const INT32_MAX = 2147483647;
 const INT64_MIN = -9223372036854775808n;
 const INT64_MAX = 9223372036854775807n;
 
@@ -298,12 +300,10 @@ const GLOBAL_BLK_CATALOG: readonly GlobalBlkCatalogItem[] = [
   { pack: 'char.vromfs.bin', path: 'config/pve_awards.blk', category: 'global_economy', titleZh: '守卫/PVE 奖励参数', titleEn: 'PVE Awards Config', descZh: 'PVE 守卫模式波次与结算银狮/研发奖励系数', descEn: 'PVE wave and completion reward multipliers' },
   { pack: 'char.vromfs.bin', path: 'config/bots.blk', category: 'global_economy', titleZh: 'AI 机器人全局配置', titleEn: 'Global AI Bot Config', descZh: 'AI 机器人难度、命名与通用行为配置', descEn: 'Global AI bot naming and behavior parameters' },
   { pack: 'char.vromfs.bin', path: 'config/game_settings.blk', category: 'global_economy', titleZh: '全局游戏杂项设置', titleEn: 'Global Game Settings', descZh: '全局客户端/匹配相关的杂项开关与参数', descEn: 'Miscellaneous global game settings and flags' },
-  // Category 4: Infantry ECS templates (aces.vromfs.bin). Infantry weapons are ECS templates, not
-  // `gamedata/weapons/*.blk` shells, and a unit BLK only carries handling numbers, so the gun itself
-  // is only reachable here. A per-unit private clone would need a duplicated ECS template name, which
-  // this mod does not do yet: these stay game-wide edits, clearly labelled as such.
-  { pack: 'aces.vromfs.bin', path: 'templates/inf/weapons.blk', category: 'infantry_templates', titleZh: '步兵枪械模板（伤害、射速、初速、后坐力）', titleEn: 'Infantry Gun Templates', descZh: '全部步兵枪械的 ECS 模板：射速、后坐力、散布与音效挂点。全局生效——所有单位与 AI 步兵共用同一模板；如需只改某个步兵单位，请用「步兵枪械（按单位）」页签。', descEn: 'ECS templates of every infantry firearm: fire rate, recoil, spread and sound nodes. Game-wide: all units and AI infantry share these templates; use the Infantry Weapon (per unit) tab to change a single unit.' },
-  { pack: 'aces.vromfs.bin', path: 'templates/inf/human_units.blk', category: 'infantry_templates', titleZh: '步兵单位模板（生命值、护甲、挂载武器）', titleEn: 'Infantry Unit Templates', descZh: '步兵 ECS 单位模板：基础生命值、护甲模板、主/副武器与手雷挂载。全局生效，AI 步兵与玩家步兵一同受影响；如需按单位改枪械，请用「步兵枪械（按单位）」页签。', descEn: 'Infantry ECS unit templates: base hit points, armor templates and primary/secondary/grenade mounts. Game-wide: AI infantry is affected together with the player; use the Infantry Weapon (per unit) tab for per-unit gun edits.' },
+  // Category 4: Infantry ECS templates (aces.vromfs.bin). These stay game-wide edits, clearly
+  // labelled as such; per-unit infantry gun and ammo edits live inside the three unit parameter tabs.
+  { pack: 'aces.vromfs.bin', path: 'templates/inf/weapons.blk', category: 'infantry_templates', titleZh: '步兵枪械模板（伤害、射速、初速、后坐力）', titleEn: 'Infantry Gun Templates', descZh: '全部步兵枪械的 ECS 模板：射速、后坐力、散布与音效挂点。全局生效——所有单位与 AI 步兵共用同一模板；如需只改某个步兵单位，请选中该单位后在「快速调校 / 常用载具参数 / 完整载具参数」页签中编辑。', descEn: 'ECS templates of every infantry firearm: fire rate, recoil, spread and sound nodes. Game-wide: all units and AI infantry share these templates; to change only one unit, select that soldier and edit it in Quick Tuning / Common Vehicle Params / Full Vehicle BLK.' },
+  { pack: 'aces.vromfs.bin', path: 'templates/inf/human_units.blk', category: 'infantry_templates', titleZh: '步兵单位模板（生命值、护甲、挂载武器）', titleEn: 'Infantry Unit Templates', descZh: '步兵 ECS 单位模板：基础生命值、护甲模板、主/副武器与手雷挂载。全局生效，AI 步兵与玩家步兵一同受影响；如需按单位改枪械，请选中该单位后在「快速调校 / 常用载具参数 / 完整载具参数」页签中编辑。', descEn: 'Infantry ECS unit templates: base hit points, armor templates and primary/secondary/grenade mounts. Game-wide: AI infantry is affected together with the player; for per-unit gun edits, select that soldier and edit it in Quick Tuning / Common Vehicle Params / Full Vehicle BLK.' },
 ];
 
 /** Infantry gun fields the unit page exposes (root parameters only, see INFANTRY_GUN_ROOT_ONLY_OPS). */
@@ -831,7 +831,9 @@ export function coerceSingleBlkValue(type: AnyBlkType, rawVal: unknown): { ok: t
   if (type === 'int') {
     const n = Number(rawVal);
     if (!Number.isFinite(n)) return { ok: false };
-    return { ok: true, value: Math.trunc(n) };
+    const t = Math.trunc(n);
+    if (t < INT32_MIN || t > INT32_MAX) return { ok: false };
+    return { ok: true, value: t };
   }
   if (type === 'real') {
     const n = Number(rawVal);
@@ -899,11 +901,15 @@ export function sanitizeGenericBlkOps(rawOps: unknown): GenericBlkOpSpec[] {
     const type: AnyBlkType = typeof opRec.type === 'string' && VALID_BLK_TYPES.has(opRec.type as AnyBlkType)
       ? (opRec.type as AnyBlkType)
       : 'real';
-    const pathArr = Array.isArray(opRec.path)
+    const rawPathSegs = Array.isArray(opRec.path)
       ? opRec.path.filter((p): p is string => typeof p === 'string' && p.trim().length > 0).map((p) => p.trim())
       : typeof opRec.path === 'string' && opRec.path.trim().length > 0
         ? opRec.path.split('/').map((s) => s.trim()).filter((s) => s.length > 0)
         : [];
+    if (rawPathSegs.some((seg) => seg.includes('::') || seg.includes('/') || seg.includes('\\') || /[\x00-\x1f]/.test(seg))) {
+      continue;
+    }
+    const pathArr = rawPathSegs;
     const repeated = opRec.repeated === true;
 
     let coercedValue: unknown;
@@ -1105,11 +1111,19 @@ function readStore(storage: ServerModContextView['storage']): VehicleEditorStore
     }
   }
 
+const FORBIDDEN_PROFILE_KEYS = new Set([
+  '__proto__', 'constructor', 'prototype', 'toString', 'valueOf', 'hasOwnProperty',
+  'isPrototypeOf', 'propertyIsEnumerable', 'toLocaleString',
+]);
+function isSafeProfileId(pid: string): boolean {
+  return Boolean(pid) && /^[a-z0-9_-]{1,48}$/i.test(pid) && !FORBIDDEN_PROFILE_KEYS.has(pid) && !(pid in Object.prototype);
+}
+
   // Restore multi-profile presets if present, otherwise seed default profile from top-level vehicles
   if (obj.profiles && typeof obj.profiles === 'object' && !Array.isArray(obj.profiles)) {
     const nextProfiles: Record<string, VehicleEditorProfile> = {};
     for (const [pid, rawProf] of Object.entries(obj.profiles as Record<string, unknown>)) {
-      if (!pid || !/^[a-z0-9_-]{1,48}$/i.test(pid) || !rawProf || typeof rawProf !== 'object' || Array.isArray(rawProf)) continue;
+      if (!isSafeProfileId(pid) || !rawProf || typeof rawProf !== 'object' || Array.isArray(rawProf)) continue;
       const pr = rawProf as Record<string, unknown>;
       const name = typeof pr.name === 'string' && pr.name.trim() ? pr.name.trim().slice(0, 60) : pid;
       const updatedAt = typeof pr.updatedAt === 'string' ? pr.updatedAt : new Date().toISOString();
@@ -1125,7 +1139,7 @@ function readStore(storage: ServerModContextView['storage']): VehicleEditorStore
     }
     if (Object.keys(nextProfiles).length > 0) {
       store.profiles = nextProfiles;
-      const activeId = typeof obj.activeProfile === 'string' && nextProfiles[obj.activeProfile]
+      const activeId = typeof obj.activeProfile === 'string' && Object.hasOwn(nextProfiles, obj.activeProfile)
         ? obj.activeProfile
         : Object.keys(nextProfiles)[0]!;
       store.activeProfile = activeId;
@@ -1438,6 +1452,8 @@ type SerializedBlkOp =
 export function preparePatchOpsForBlkTree(
   stockTree: BlkBlock | undefined,
   rawOps: Iterable<GenericBlkOpSpec>,
+  targetLabel?: string,
+  skippedTargets?: Set<string>,
 ): SerializedBlkOp[] {
   const ops: SerializedBlkOp[] = [];
   for (const op of rawOps) {
@@ -1494,7 +1510,12 @@ export function preparePatchOpsForBlkTree(
       }
     }
 
-    if (!valid) continue;
+    if (!valid) {
+      if (skippedTargets && targetLabel) {
+        skippedTargets.add(`${targetLabel}:${op.path.join('/')}/${op.name}`);
+      }
+      continue;
+    }
     ops.push(...pendingAddBlocks, ...expandGenericOp(op));
   }
   return ops;
@@ -1589,29 +1610,38 @@ function beltsOfReplacedGuns(
   unitBlk: string,
   aces: readonly { targetBlk: string; ops: readonly { path: readonly string[]; name: string; value: unknown }[] }[],
 ): Set<string> {
-  const unit = inspector.inspectAcesBlk(unitBlk);
-  if (!unit.ok) return new Set();
   const isWeapon = (v: unknown): v is string => typeof v === 'string' && /^gamedata\/weapons\/.+\.blk$/i.test(v.replaceAll('\\', '/'));
   const norm = (v: string) => v.replaceAll('\\', '/').toLowerCase();
-  const overrides = new Map<string, string>();
-  for (const patch of aces) {
-    if (patch.targetBlk.toLowerCase() !== unitBlk.toLowerCase()) continue;
-    for (const op of patch.ops) if (op.name.toLowerCase() === 'blk' && isWeapon(op.value)) overrides.set(op.path.join('/').toLowerCase(), norm(op.value));
+  const hostBlks = [norm(unitBlk)];
+  const allVehBlks = inspector.findVehicleAcesBlks(vehId);
+  for (const b of allVehBlks) {
+    const l = norm(b);
+    if (l.includes('/weaponpresets/') && !hostBlks.includes(l)) hostBlks.push(l);
   }
   const replaced = new Set<string>();
   const used = new Set<string>();
-  for (const p of unit.params) {
-    if (p.name.toLowerCase() !== 'blk' || !isWeapon(p.value)) continue;
-    const stock = norm(p.value);
-    const now = overrides.get((p.pathStr ?? '').toLowerCase()) ?? stock;
-    if (now !== stock) replaced.add(stock);
-    used.add(now);
+  const hostRefs = new Set<string>();
+  for (const host of hostBlks) {
+    const inspected = inspector.inspectAcesBlk(host);
+    if (!inspected.ok) continue;
+    const overrides = new Map<string, string>();
+    for (const patch of aces) {
+      if (norm(patch.targetBlk) !== host) continue;
+      for (const op of patch.ops) if (op.name.toLowerCase() === 'blk' && isWeapon(op.value)) overrides.set(op.path.join('/').toLowerCase(), norm(op.value));
+    }
+    for (const p of inspected.params) {
+      if (p.name.toLowerCase() !== 'blk' || !isWeapon(p.value)) continue;
+      const stock = norm(p.value);
+      hostRefs.add(stock);
+      const now = overrides.get((p.pathStr ?? '').toLowerCase()) ?? stock;
+      if (now !== stock) replaced.add(stock);
+      used.add(now);
+    }
   }
-  // Weapons the unit reaches only through preset files stay on the vehicle.
-  const unitRefs = new Set(unit.params.filter((p) => p.name.toLowerCase() === 'blk' && isWeapon(p.value)).map((p) => norm(p.value as string)));
-  for (const b of inspector.findVehicleAcesBlks(vehId)) {
+  // Weapons reachable only through containers or other files stay on the vehicle.
+  for (const b of allVehBlks) {
     const l = norm(b);
-    if (l.startsWith('gamedata/weapons/') && !unitRefs.has(l)) used.add(l);
+    if (l.startsWith('gamedata/weapons/') && !hostRefs.has(l)) used.add(l);
   }
   const offered = new Set<string>();
   for (const w of used) for (const n of weaponBeltNames(inspector, w)) offered.add(n.toLowerCase());
@@ -1938,11 +1968,25 @@ export function syncClientBlkPatches(
           effectiveWeaponPatches.push({ targetBlk: siblingLow, ops: patch.ops });
         }
       }
+      const autoRawSiblingText = new Map<string, string>();
       for (const rawKey of Object.keys(entry.acesRawTexts ?? {})) {
         const low = rawKey.toLowerCase();
-        if (!low.startsWith('gamedata/weapons/') || low.includes('/containers/') || seenEffectiveWeapons.has(low)) continue;
-        seenEffectiveWeapons.add(low);
-        effectiveWeaponPatches.push({ targetBlk: low, ops: [] });
+        if (!low.startsWith('gamedata/weapons/') || low.includes('/containers/')) continue;
+        if (!seenEffectiveWeapons.has(low)) {
+          seenEffectiveWeapons.add(low);
+          effectiveWeaponPatches.push({ targetBlk: low, ops: [] });
+        }
+        const siblingLow = low.endsWith('_default.blk')
+          ? `${low.slice(0, -'_default.blk'.length)}.blk`
+          : `${low.slice(0, -'.blk'.length)}_default.blk`;
+        if (!explicitWeaponTargets.has(siblingLow) && !seenEffectiveWeapons.has(siblingLow)) {
+          const srcRaw = entry.acesRawTexts?.[rawKey];
+          if (srcRaw) {
+            seenEffectiveWeapons.add(siblingLow);
+            autoRawSiblingText.set(siblingLow, srcRaw);
+            effectiveWeaponPatches.push({ targetBlk: siblingLow, ops: [] });
+          }
+        }
       }
 
       const safeVeh = vehId.toLowerCase().replace(/[^a-z0-9_-]/g, '_');
@@ -1977,7 +2021,7 @@ export function syncClientBlkPatches(
         }
 
         const hasAnyRef = totalRefCount > 0 || totalContainerRefCount > 0;
-        const rawWeaponText = entry.acesRawTexts?.[targetLower];
+        const rawWeaponText = entry.acesRawTexts?.[targetLower] ?? autoRawSiblingText.get(targetLower);
         const stockTree = hasAnyRef
           ? (rawWeaponText ? (() => { try { return parseBlkText(rawWeaponText); } catch { return inspector.readStockAcesBlkTree(patch.targetBlk); } })() : inspector.readStockAcesBlkTree(patch.targetBlk))
           : undefined;
@@ -2435,7 +2479,8 @@ export function syncClientBlkPatches(
       if (!bulletTree) {
         // Without the private-weapon switch (or without the stock bullet) a damage/velocity edit would
         // have to be written to the shared bullet file, which is exactly what this feature must not do.
-        skippedTargets.add('infantry-bullet:' + vehId + ':' + stockBullet + ':PRIVATE_WEAPONS_OFF');
+        skippedTargets.add('infantry-bullet:' + vehId + ':' + stockBullet + (usePrivateWeapons ? ':BULLET_NOT_FOUND' : ':PRIVATE_WEAPONS_OFF'));
+        if (!hasGunOps) continue;
       } else {
         for (const op of edit.bulletOps) applyGenericOpToBlkTree(bulletTree, op);
         const canonBullet = canonicalizeWeaponBlkPath(stockBullet, weaponLangMap);
@@ -2618,6 +2663,7 @@ export function syncClientBlkPatches(
 
   // Collect verbatim raw BLK overrides (written as unformatted .blk files; takes precedence over .patch.jsonc for same target)
   for (const vehId of sortedIds) {
+    if (validVehicleIds.size > 0 && !validVehicleIds.has(vehId)) continue;
     const entry = store.vehicles[vehId];
     if (!entry?.acesRawTexts) continue;
     for (const [rawPath, rawText] of Object.entries(entry.acesRawTexts)) {
@@ -3090,7 +3136,18 @@ export default {
     let lastPatchStats: PatchSyncStats = { wpcostOps: 0, acesFiles: 0, privateWeapons: 0, aiClones: 0 };
     const hookState = createHookRuntimeState();
     // Record AI stock clones that already existed on disk at startup (i.e. already packed by launcher)
+    // and which vehicles had aces edits packed into the running client so reverting/switching profiles
+    // mid-session never exposes already-packed modified client BLKs to AI before restart.
     const bootReadyAiClones = scanBootReadyAiClones(ctx.modDir);
+    const bootModifiedAcesIds = new Set<string>();
+    for (const [vehId, ov] of Object.entries(store.vehicles)) {
+      const hasAcesEdits = ov.aces.length > 0
+        || (ov.acesRawTexts !== undefined && Object.keys(ov.acesRawTexts).length > 0)
+        || (ov.infantryGun !== undefined && (ov.infantryGun.gunOps.length > 0 || ov.infantryGun.bulletOps.length > 0));
+      if (hasAcesEdits && bootReadyAiClones.has(vehId.toLowerCase())) {
+        bootModifiedAcesIds.add(vehId);
+      }
+    }
     let gameParamDefaults: Record<string, number> | undefined;
     let combinedLangCache: CombinedLangData | undefined;
 
@@ -3324,8 +3381,9 @@ export default {
               }
             }
 
-            // Step B (Physics/weapon isolation): redirect aces-modified vehicles (table or raw BLK) to stock __wto_ai clones
-            const activeReadyClones = new Set<string>();
+            // Step B (Physics/weapon isolation): redirect aces-modified vehicles (table, raw BLK, or
+            // packed at boot before a mid-session reset/profile switch) to stock __wto_ai clones
+            const activeReadyClones = new Set<string>(bootModifiedAcesIds);
             for (const [vehId, ov] of Object.entries(store.vehicles)) {
               const hasAcesEdits = ov.aces.length > 0
                 || (ov.acesRawTexts !== undefined && Object.keys(ov.acesRawTexts).length > 0)
@@ -3378,19 +3436,20 @@ export default {
       degradedHooks: hookState.failures.map((failure) => failure.hook),
     }));
 
-    let cachedAssets: Record<string, { contentType: string; body: string }> | null = null;
+    let cachedAssets: Record<string, { contentType: string; body: string; version: string }> | null = null;
     let cachedAssetVersions: Record<string, string> | null = null;
     const getAssets = () => {
       if (!cachedAssets) {
         // Read every asset once: the `?v=` hash is computed from the very bytes that are served,
         // so a frontend change invalidates itself instead of relying on a hand-bumped version.
         const bodies = renderPanelAssets();
-        cachedAssetVersions = panelAssetVersions(bodies);
+        const versions = panelAssetVersions(bodies);
+        cachedAssetVersions = versions;
         cachedAssets = {
-          '/panel.css': { contentType: 'text/css; charset=utf-8', body: bodies['panel.css'] },
-          '/i18n.js': { contentType: 'application/javascript; charset=utf-8', body: bodies['i18n.js'] },
-          '/tuning.js': { contentType: 'application/javascript; charset=utf-8', body: bodies['tuning.js'] },
-          '/app.js': { contentType: 'application/javascript; charset=utf-8', body: bodies['app.js'] },
+          '/panel.css': { contentType: 'text/css; charset=utf-8', body: bodies['panel.css'], version: versions.CSS },
+          '/i18n.js': { contentType: 'application/javascript; charset=utf-8', body: bodies['i18n.js'], version: versions.I18N },
+          '/tuning.js': { contentType: 'application/javascript; charset=utf-8', body: bodies['tuning.js'], version: versions.TUNING },
+          '/app.js': { contentType: 'application/javascript; charset=utf-8', body: bodies['app.js'], version: versions.APP },
         };
       }
       return cachedAssets;
@@ -3401,10 +3460,16 @@ export default {
       return cachedAssetVersions ?? panelAssetVersions();
     };
 
+    const PANEL_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'";
+
     ctx.routes.http.register('/panel', () => ({
       status: 200,
       contentType: 'text/html; charset=utf-8',
-      headers: { 'cache-control': 'no-store' },
+      headers: {
+        'cache-control': 'no-store',
+        'x-content-type-options': 'nosniff',
+        'content-security-policy': PANEL_CSP,
+      },
       body: renderPanelHtml(getAssetVersions()),
     }));
 
@@ -3416,30 +3481,43 @@ export default {
         return {
           status: 404,
           contentType: 'text/plain; charset=utf-8',
-          headers: { 'cache-control': 'no-store' },
+          headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
           body: 'Not Found',
         };
       }
+      const versionMatched = Boolean(asset.version && req.query.v === asset.version);
       return {
         status: 200,
         contentType: asset.contentType,
-        // The URL carries the content hash, so these bytes can never go stale: a change to any
-        // frontend file produces a new ?v= and a cache miss, without a manual version bump.
-        headers: { 'cache-control': 'public, max-age=31536000, immutable' },
+        // Only emit immutable long-term caching when the request carries the exact current content hash.
+        headers: {
+          'cache-control': versionMatched ? 'public, max-age=31536000, immutable' : 'no-cache',
+          'x-content-type-options': 'nosniff',
+        },
         body: asset.body,
       };
     });
 
     // Serialize all mutating POST handlers so async /api/batch yields cannot race with
-    // concurrent saves, resets, profile switches, or disk patch cleanup.
+    // concurrent saves, resets, profile switches, or disk patch cleanup. Also snapshot `store`
+    // before mutating so a failed disk sync rolls back in-memory state and live catalogue overrides.
     let writeLockChain: Promise<void> = Promise.resolve();
     const withWriteLock = async <T>(fn: () => T | Promise<T>): Promise<T> => {
       const prev = writeLockChain;
       let release!: () => void;
       writeLockChain = new Promise<void>((resolve) => { release = resolve; });
       await prev;
+      const storeSnapshot = JSON.stringify(store);
       try {
         return await fn();
+      } catch (err) {
+        try {
+          store = JSON.parse(storeSnapshot) as VehicleEditorStore;
+          reapplyAllLiveOverrides();
+        } catch {
+          // Best-effort rollback
+        }
+        throw err;
       } finally {
         release();
       }
@@ -3531,7 +3609,7 @@ export default {
           matched.sort((a, b) => Number(b.overrideCount ?? 0) - Number(a.overrideCount ?? 0) || String(a.nameEn).localeCompare(String(b.nameEn)));
         }
 
-        const activeProf = store.profiles[store.activeProfile];
+        const activeProf = Object.hasOwn(store.profiles, store.activeProfile) ? store.profiles[store.activeProfile] : undefined;
         return jsonResponse({
           ok: true,
           total: matched.length,
@@ -3994,9 +4072,24 @@ export default {
 
         let nextAces = [...existingDest.aces];
         let remappedFiles = 0;
+        const toBlks = inspector.findVehicleAcesBlks(toId);
+        const toBlkSet = new Set(toBlks.map((b) => b.toLowerCase()));
+        // Also collect weapon BLKs already swapped onto destination (or newly mapped below)
+        const registerSwappedBlks = (patches: readonly AcesPatchEntry[]): void => {
+          for (const patch of patches) {
+            for (const op of patch.ops) {
+              if (op.name.toLowerCase() === 'blk' && op.type === 'string' && typeof op.value === 'string') {
+                const norm = op.value.trim().replaceAll('\\', '/').replace(/^\/+/, '').toLowerCase();
+                if ((norm.startsWith('gamedata/weapons/') || norm.startsWith('gamedata/sensors/')) && norm.endsWith('.blk')) {
+                  toBlkSet.add(norm);
+                }
+              }
+            }
+          }
+        };
+        registerSwappedBlks(existingDest.aces);
         if (includeAces && src.aces.length > 0) {
           const fromBlks = inspector.findVehicleAcesBlks(fromId);
-          const toBlks = inspector.findVehicleAcesBlks(toId);
           const findPrimary = (list: string[]) => findPrimaryUnitBlk(list)?.toLowerCase();
           const findFm = (list: string[]) => list.find((b) => b.toLowerCase().includes('/flightmodels/fm/'))?.toLowerCase();
           const fromPrimary = findPrimary(fromBlks);
@@ -4004,15 +4097,33 @@ export default {
           const fromFm = findFm(fromBlks);
           const toFm = findFm(toBlks);
 
-          const mappedPatches: AcesPatchEntry[] = [];
+          // First map primary unit & FM patches so any swapped weapons carried over become known on destination.
+          const mappedUnitAndFm: AcesPatchEntry[] = [];
+          const sharedCandidates: AcesPatchEntry[] = [];
           for (const patch of src.aces) {
             const tl = patch.targetBlk.toLowerCase();
-            let destBlk: string | undefined;
-            if (fromPrimary && tl === fromPrimary) destBlk = toPrimary;
-            else if (fromFm && tl === fromFm) destBlk = toFm;
-            else if (tl.startsWith('gamedata/weapons/') || tl.startsWith('gamedata/sensors/')) destBlk = tl;
-            if (destBlk && inspector.hasAcesBlk(destBlk) !== false) {
-              mappedPatches.push({ targetBlk: destBlk, ops: JSON.parse(JSON.stringify(patch.ops)) as GenericBlkOpSpec[] });
+            if (fromPrimary && tl === fromPrimary) {
+              if (toPrimary && inspector.hasAcesBlk(toPrimary) !== false) {
+                mappedUnitAndFm.push({ targetBlk: toPrimary, ops: JSON.parse(JSON.stringify(patch.ops)) as GenericBlkOpSpec[] });
+                remappedFiles++;
+              }
+            } else if (fromFm && tl === fromFm) {
+              if (toFm && inspector.hasAcesBlk(toFm) !== false) {
+                mappedUnitAndFm.push({ targetBlk: toFm, ops: JSON.parse(JSON.stringify(patch.ops)) as GenericBlkOpSpec[] });
+                remappedFiles++;
+              }
+            } else if (tl.startsWith('gamedata/weapons/') || tl.startsWith('gamedata/sensors/')) {
+              sharedCandidates.push(patch);
+            }
+          }
+          registerSwappedBlks(mappedUnitAndFm);
+          const mappedPatches: AcesPatchEntry[] = [...mappedUnitAndFm];
+          // Only carry weapon/sensor patches that destination actually mounts so private-weapon cloning
+          // never falls back to patching an unmounted shared weapon globally.
+          for (const patch of sharedCandidates) {
+            const tl = patch.targetBlk.toLowerCase();
+            if (toBlkSet.has(tl) && inspector.hasAcesBlk(tl) !== false) {
+              mappedPatches.push({ targetBlk: tl, ops: JSON.parse(JSON.stringify(patch.ops)) as GenericBlkOpSpec[] });
               remappedFiles++;
             }
           }
@@ -4027,15 +4138,37 @@ export default {
         }
         // Never overwrite destination vehicle's whole wpcostRawText with another vehicle's block
         // (its portable numeric summary fields were already merged into nextWpcost above);
-        // aces raw files are only carried for shared weapon/sensor BLKs.
+        // aces raw files are only carried for weapon/sensor BLKs actually mounted on destination.
         const nextWpcostRawText = existingDest.wpcostRawText;
         let nextAcesRawTexts: Record<string, string> | undefined = existingDest.acesRawTexts ? { ...existingDest.acesRawTexts } : undefined;
         if (includeAces && src.acesRawTexts) {
           for (const [k, v] of Object.entries(src.acesRawTexts)) {
             const kl = k.toLowerCase();
             if (!kl.startsWith('gamedata/weapons/') && !kl.startsWith('gamedata/sensors/')) continue;
+            if (!toBlkSet.has(kl) || inspector.hasAcesBlk(kl) === false) continue;
             nextAcesRawTexts = { ...(nextAcesRawTexts ?? {}), [kl]: v };
             remappedFiles++;
+          }
+        }
+        // Carry per-unit infantryGun overrides when both soldiers share the same stock gun template.
+        let nextInfantryGun = existingDest.infantryGun;
+        if (includeAces && src.infantryGun) {
+          const toInf = inspector.resolveInfantryWeapon(toId);
+          if (toInf.ok && toInf.unitTemplate && toInf.gunTemplate && toInf.gunTemplate === src.infantryGun.gunTemplate) {
+            const bulletMatches = !src.infantryGun.bulletBlk
+              || (toInf.bulletBlk !== undefined && toInf.bulletBlk.toLowerCase() === src.infantryGun.bulletBlk.toLowerCase());
+            const copiedGunOps = JSON.parse(JSON.stringify(src.infantryGun.gunOps)) as GenericBlkOpSpec[];
+            const copiedBulletOps = bulletMatches ? (JSON.parse(JSON.stringify(src.infantryGun.bulletOps)) as GenericBlkOpSpec[]) : [];
+            if (copiedGunOps.length > 0 || (bulletMatches && copiedBulletOps.length > 0 && toInf.bulletBlk)) {
+              nextInfantryGun = {
+                unitTemplate: toInf.unitTemplate,
+                gunTemplate: toInf.gunTemplate,
+                gunOps: copiedGunOps,
+                ...(bulletMatches && toInf.bulletBlk ? { bulletBlk: toInf.bulletBlk.toLowerCase() } : {}),
+                bulletOps: copiedBulletOps,
+              };
+              remappedFiles++;
+            }
           }
         }
         const copiedEntry: StoredVehicleOverrides = {
@@ -4044,7 +4177,7 @@ export default {
           aces: nextAces,
           ...(nextWpcostRawText ? { wpcostRawText: nextWpcostRawText } : {}),
           ...(nextAcesRawTexts && Object.keys(nextAcesRawTexts).length > 0 ? { acesRawTexts: nextAcesRawTexts } : {}),
-          ...(existingDest.infantryGun !== undefined ? { infantryGun: existingDest.infantryGun } : {}),
+          ...(nextInfantryGun !== undefined ? { infantryGun: nextInfantryGun } : {}),
         };
         if (hasAnyVehicleOverride(copiedEntry)) {
           store.vehicles[toId] = copiedEntry;
@@ -4075,7 +4208,7 @@ export default {
         const rawName = typeof payload?.name === 'string' ? payload.name.trim() : '';
         if (!rawName) return jsonResponse({ ok: false, error: 'MISSING_PROFILE_NAME' }, 400);
         const cloneCurrent = payload?.cloneCurrent === true;
-        if (store.profiles[store.activeProfile]) {
+        if (Object.hasOwn(store.profiles, store.activeProfile)) {
           store.profiles[store.activeProfile]!.vehicles = cloneVehiclesRecord(store.vehicles);
           store.profiles[store.activeProfile]!.globals = cloneGlobalsRecord(store.globals);
           store.profiles[store.activeProfile]!.updatedAt = new Date().toISOString();
@@ -4235,7 +4368,7 @@ export default {
             if (!resolved.ok
               || resolved.unitTemplate !== importedInfantryGun.unitTemplate
               || resolved.gunTemplate !== importedInfantryGun.gunTemplate
-              || (importedInfantryGun.bulletBlk && resolved.bulletBlk !== importedInfantryGun.bulletBlk)) {
+              || (importedInfantryGun.bulletBlk && (!resolved.bulletBlk || resolved.bulletBlk.toLowerCase() !== importedInfantryGun.bulletBlk.toLowerCase()))) {
               importedInfantryGun = undefined;
             }
           }

@@ -59,7 +59,7 @@ function openPack(packName) {
 const aces = openPack('aces.vromfs.bin');
 const charPack = openPack('char.vromfs.bin');
 function readBlk(pack, blkPath) {
-  const normalized = blkPath.trim().replaceAll('\\\\', '/').replace(/^\/+/, '').toLowerCase();
+  const normalized = blkPath.trim().replaceAll('\\', '/').replace(/^\/+/, '').toLowerCase();
   const actual = pack.lowerToActual.get(normalized);
   if (!actual) return undefined;
   const raw = getFile(pack.archive, actual);

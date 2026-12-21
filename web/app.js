@@ -36,6 +36,30 @@ for (const [dom, dict] of Object.entries(DOMAIN_PARAM_META_EN)) {
   DOMAIN_META_EN_LOWER[dom] = map;
 }
 
+// Pre-indexed L1 context rules by lower-cased parameter name (O(1) bucket lookup instead of scanning 435+ rules).
+const CONTEXT_RULES_BY_NAME = new Map();
+if (typeof CONTEXT_PARAM_META !== 'undefined' && Array.isArray(CONTEXT_PARAM_META)) {
+  for (const rule of CONTEXT_PARAM_META) {
+    const key = String(rule.name || '').toLowerCase();
+    const compiled = {
+      rule,
+      domains: rule.domains && rule.domains.length > 0 ? rule.domains : null,
+      pathLower: String(rule.pathIncludes || '').toLowerCase(),
+    };
+    let bucket = CONTEXT_RULES_BY_NAME.get(key);
+    if (!bucket) { bucket = []; CONTEXT_RULES_BY_NAME.set(key, bucket); }
+    bucket.push(compiled);
+  }
+}
+
+// Pre-compiled regex tables for describeGlobalFamily (compiled once instead of ~90 RegExp per param).
+const COMPILED_GLOBAL_FAMILY_FAM = typeof GLOBAL_FAMILY_FAM !== 'undefined'
+  ? GLOBAL_FAMILY_FAM.map(([re, zhF, enF]) => [new RegExp(re), zhF, enF])
+  : [];
+const COMPILED_GLOBAL_FAMILY_KW = typeof GLOBAL_FAMILY_KW !== 'undefined'
+  ? GLOBAL_FAMILY_KW.map(([re, zhK, enK]) => [new RegExp(re), zhK, enK])
+  : [];
+
 /** The keyed object block that holds a parameter (e.g. `gun_mods__slots:object/scope:object` → `scope`). */
 function pathSlotName(pathStr) {
   const segs = String(pathStr || '').split('/');
@@ -93,12 +117,12 @@ function matchInstrumentSuffix(name) {
   const m = /^([a-z_]+?)([0-9]+)(?:_(hour|min|10k))?$/i.exec(raw);
   if (m) {
     const base = m[1].toLowerCase().replace(/_+$/, '');
-    if (INSTRUMENT_BASE_ZH[base]) return { base, index: m[2], suffix: m[3] ? m[3].toLowerCase() : '' };
+    if (ownLookup(INSTRUMENT_BASE_ZH, base)) return { base, index: m[2], suffix: m[3] ? m[3].toLowerCase() : '' };
   }
   const m2 = /^([a-z_]+?)(?:_(hour|min|10k))?$/i.exec(raw);
   if (m2) {
     const base = m2[1].toLowerCase().replace(/_+$/, '');
-    if (INSTRUMENT_BASE_ZH[base]) return { base, index: '', suffix: m2[2] ? m2[2].toLowerCase() : '' };
+    if (ownLookup(INSTRUMENT_BASE_ZH, base)) return { base, index: '', suffix: m2[2] ? m2[2].toLowerCase() : '' };
   }
   return null;
 }
@@ -271,7 +295,7 @@ const EN_CORE_EFFECTS = {
 // Nozzle/Gear/Mass/Propeller/APS/DamageEffects blocks) plus GUI consumers found
 // in gui scripts; units stay engine-internal unless a field proves them.
 function famPick(map, lang, key) {
-  const e = Object.hasOwn(map, key) ? map[key] : null;
+  const e = ownLookup(map, key);
   if (!e) return null;
   return lang === 'en' ? { zh: e[2], effect: e[3] } : { zh: e[0], effect: e[1] };
 }
@@ -293,6 +317,7 @@ const AIRCRAFT_PASSPORT = {
   rudderangles: ['方向舵偏转角范围 [°,°]', '方向舵最大偏转角（p2 两点）。', 'Rudder deflection range [°,°]', 'Maximum rudder deflection (two-point p2).'],
   vnemach: ['最大使用马赫数', '结构不超速马赫数（Vne 的马赫值）。', 'Never-exceed Mach number', 'Structural never-exceed speed expressed as a Mach number.'],
   arcaderudersensmultiplier: ['街机方向舵灵敏度倍率', '街机模式下方向舵灵敏度的倍率。', 'Arcade rudder sensitivity multiplier', 'Rudder sensitivity multiplier in arcade mode.'],
+  arcaderuddersensmultiplier: ['街机方向舵灵敏度倍率', '街机模式下方向舵灵敏度的倍率。', 'Arcade rudder sensitivity multiplier', 'Rudder sensitivity multiplier in arcade mode.'],
   arcadelimitwepmultiplier: ['街机WEP限制倍率', '街机模式下WEP（战争应急功率）的限制倍率；WEP 为功率挡位而非武器。', 'Arcade WEP-limit multiplier', 'Multiplier limiting WEP (war emergency power) in arcade mode; WEP is a power setting, not a weapon.'],
   ruddersens: ['方向舵灵敏度', '方向舵操纵灵敏度系数。', 'Rudder sensitivity', 'Rudder control sensitivity coefficient.'],
   elevatorsens: ['升降舵灵敏度', '升降舵操纵灵敏度系数。', 'Elevator sensitivity', 'Elevator control sensitivity coefficient.'],
@@ -478,10 +503,11 @@ function describeAircraftFamily(p, lang) {
   }
 
   // Engine/Nozzle: control-input to thrust-vector deflection mappings (optionally speed-node suffixed).
-  const td = /^(aileron|elevator|rudder|vtol|reverse|flaps|airbrake)tothrust(deflection)?(\d*)$/.exec(lower);
+  const td = /^(ailerons?|elevator|rudder|vtol|reverse|flaps|airbrake)tothrust(deflection)?(\d*)$/.exec(lower);
   if (td) {
-    const surfZh = { ailerons: '副翼', elevator: '升降舵', rudder: '方向舵', vtol: '矢量喷管', reverse: '反推', flaps: '襟翼', airbrake: '减速板' }[td[1]] || td[1];
-    const surfEn = { ailerons: 'aileron', elevator: 'elevator', rudder: 'rudder', vtol: 'thrust-vector', reverse: 'reverse', flaps: 'flap', airbrake: 'airbrake' }[td[1]] || td[1];
+    const surfKey = td[1] === 'aileron' ? 'ailerons' : td[1];
+    const surfZh = ownLookup({ ailerons: '副翼', elevator: '升降舵', rudder: '方向舵', vtol: '矢量喷管', reverse: '反推', flaps: '襟翼', airbrake: '减速板' }, surfKey) || td[1];
+    const surfEn = ownLookup({ ailerons: 'aileron', elevator: 'elevator', rudder: 'rudder', vtol: 'thrust-vector', reverse: 'reverse', flaps: 'flap', airbrake: 'airbrake' }, surfKey) || td[1];
     const nodeZh = td[3] ? '（速度节点 ' + td[3] + '）' : '';
     const nodeEn = td[3] ? ' (speed node ' + td[3] + ')' : '';
     return isEn
@@ -493,7 +519,7 @@ function describeAircraftFamily(p, lang) {
   if (pathLower.includes('autopilot')) {
     const chM = /autopilot\/(roll|pitch|yaw|throttle|aim)/.exec(pathLower);
     const ch = chM ? chM[1] : '';
-    const chZh = { roll: '滚转', pitch: '俯仰', yaw: '偏航', throttle: '油门', aim: '瞄准' }[ch] || '';
+    const chZh = ownLookup({ roll: '滚转', pitch: '俯仰', yaw: '偏航', throttle: '油门', aim: '瞄准' }, ch) || '';
     const rateM = /^ratemax(\d+)$/.exec(lower);
     if (rateM) {
       return isEn
@@ -507,7 +533,7 @@ function describeAircraftFamily(p, lang) {
         ? { zh: (aoaM[1] ? 'Manoeuvre ' : '') + 'AoA limit multiplier (group ' + aoaM[2] + ')', effect: 'Multiplier on the autopilot angle-of-attack limit.' }
         : { zh: '自动驾驶' + man + '迎角限制倍率（第 ' + aoaM[2] + ' 组）', effect: '自动驾驶' + man + '迎角限制的倍率。' };
     }
-    const e = AIRCRAFT_AUTOPILOT[lower];
+    const e = ownLookup(AIRCRAFT_AUTOPILOT, lower);
     if (e) {
       return isEn
         ? { zh: 'Autopilot ' + e[1] + (ch ? ' (' + ch + ')' : ''), effect: 'Engine-internal ' + e[1] + ' of this autopilot channel.' }
@@ -602,7 +628,7 @@ function describeAircraftFamily(p, lang) {
       radius: ['尾流半径', '尾流特效的半径。', 'Jet-wash radius', 'Radius of the jet-wash effect.'],
       timetolive: ['尾流存活时间', '尾流特效的存活时间。', 'Jet-wash lifetime', 'Lifetime of the jet-wash effect.'],
     };
-    const r = jw[lower];
+    const r = ownLookup(jw, lower);
     if (r) return isEn ? { zh: r[2], effect: r[3] } : { zh: r[0], effect: r[1] };
   }
 
@@ -635,12 +661,12 @@ function describeAircraftFamily(p, lang) {
   // autoTune: tuning-tool block, no client-side consumer found.
   if (pathLower.includes('autotune')) {
     const at = { mutationrate: ['调参变异率', 'tuning mutation rate'], stamprate: ['调参印记率', 'tuning stamp rate'], climbmult: ['爬升倍率', 'climb multiplier'], climbat: ['爬升高度', 'climb altitude'] };
-    const r = at[lower];
+    const r = ownLookup(at, lower);
     if (r) return isEn ? { zh: r[1], effect: 'Offline tuning-tool parameter (' + r[1] + '); no client-side consumer found, verify in game.' } : { zh: r[0], effect: '离线调参工具参数（' + r[0] + '）；未见客户端调用点，待实机确认。' };
   }
 
   // Helicopter / shared fixed-wing name-based fields (no block match).
-  const xr = Object.hasOwn(AIRCRAFT_X, lower) ? AIRCRAFT_X[lower] : null;
+  const xr = ownLookup(AIRCRAFT_X, lower);
   if (xr) return isEn ? { zh: xr[2], effect: xr[3] } : { zh: xr[0], effect: xr[1] };
 
   return null;
@@ -674,33 +700,29 @@ function describeWeaponFamily(p, lang) {
   }
 
   // DamageEffects: per-part on-hit / on-kill effects.
-  if (pathLower.includes('onhit') || pathLower.includes('damagetffects')) {
+  if (pathLower.includes('onhit') || pathLower.includes('damageeffects')) {
     if (lower === 'break_fuse') return isEn ? { zh: 'Impact-fuse trigger', effect: 'Fuse action triggered when this round hits the named part (1 = enabled; engine value).' } : { zh: '命中引信击发', effect: '该弹命中指定内构部位时触发的引信动作（1 = 启用；引擎内部值）。' };
     if (lower === 'destruction') return isEn ? { zh: 'Part destruction on kill', effect: 'Whether the named part is destroyed when killed (1 = enabled; engine value).' } : { zh: '击杀时部件摧毁', effect: '该部件被击杀时是否摧毁（1 = 启用；引擎内部值）。' };
   }
 
   // Cumulative (HE) damage block.
   if (pathLower.includes('cumulativedamage')) {
-    const cd = WEAPON_FAMILY_CD;
-    const r = cd[lower];
+    const r = ownLookup(WEAPON_FAMILY_CD, lower);
     if (r) return isEn ? { zh: r[2], effect: r[3] } : { zh: r[0], effect: r[1] };
   }
 
   // Guidance / line-of-sight autopilot (beam-riding rockets).
   if (pathLower.includes('lineofsightautopilot') || pathLower.includes('accelcontrol') || pathLower.includes('guidance')) {
-    const g = WEAPON_FAMILY_G;
-    const r = g[lower];
+    const r = ownLookup(WEAPON_FAMILY_G, lower);
     if (r) return isEn ? { zh: r[2], effect: r[3] } : { zh: r[0], effect: r[1] };
   }
 
   // Torpedo running / drop parameters.
-  const torp = WEAPON_FAMILY_TORP;
-  const tr = torp[lower];
+  const tr = ownLookup(WEAPON_FAMILY_TORP, lower);
   if (tr && (pathLower.includes('torpedo') || pathLower.includes('arcadeprop'))) return isEn ? { zh: tr[2], effect: tr[3] } : { zh: tr[0], effect: tr[1] };
 
   // Bomb / rocket effect + misc structural fields.
-  const wf = WEAPON_FAMILY_WF;
-  const wr = wf[lower];
+  const wr = ownLookup(WEAPON_FAMILY_WF, lower);
   if (wr) return isEn ? { zh: wr[2], effect: wr[3] } : { zh: wr[0], effect: wr[1] };
 
   // Sound / reload resources.
@@ -767,7 +789,7 @@ function describeGroundFamily(p, lang) {
         self: ['含自身', '自身是否计入拦截目标（引擎内部值）。', 'Include self', 'Whether the own vehicle counts as a target.'],
         ally: ['含队友', '队友是否计入拦截目标（引擎内部值）。', 'Include ally', 'Whether allies count as targets.'],
       };
-      const r = tgt[lower];
+      const r = ownLookup(tgt, lower);
       if (r) return isEn ? { zh: r[2], effect: r[3] } : { zh: r[0], effect: r[1] };
     }
     // ammo / shatter sub-block.
@@ -782,9 +804,10 @@ function describeGroundFamily(p, lang) {
         damagescale: ['破片伤害缩放', '破片伤害的缩放（引擎内部值）。', 'Shatter damage scale', 'Damage scale of the shatter fragments.'],
         angles: ['破片散射角范围', '破片散射角度范围（引擎内部值）。', 'Shatter angles', 'Scatter angle range of the shatter fragments.'],
         breachconeangle: ['贯穿锥角', '破片毁伤的贯穿锥角（引擎内部值）。', 'Breach cone angle', 'Breach cone angle of the shatter damage.'],
+        userealshatters: ['真实破片开关', '是否使用真实破片（引擎内部值）。', 'Use real shatters', 'Whether real shatter fragments are used.'],
         usesrealshatters: ['真实破片开关', '是否使用真实破片（引擎内部值）。', 'Use real shatters', 'Whether real shatter fragments are used.'],
       };
-      const r = sh[lower];
+      const r = ownLookup(sh, lower);
       if (r) return isEn ? { zh: r[2], effect: r[3] } : { zh: r[0], effect: r[1] };
     }
     // module-level fields.
@@ -810,7 +833,7 @@ function describeGroundFamily(p, lang) {
       reloadtime: ['APS 重装时间', 'APS 拦截弹的重装时间（引擎内部值）。', 'APS reload time', 'Reload time of the APS interceptor.'],
       shotcount: ['APS 拦截弹数', 'APS 的拦截弹携带数量（引擎内部值）。', 'APS shot count', 'Number of APS interceptors carried.'],
     };
-    const r = aps[lower];
+    const r = ownLookup(aps, lower);
     if (r) return isEn ? { zh: r[2], effect: r[3] } : { zh: r[0], effect: r[1] };
   }
 
@@ -879,7 +902,7 @@ function describeGlobalFamily(p, lang) {
   const lower = name.toLowerCase();
   const isEn = lang === 'en';
 
-  const bal = Object.hasOwn(GLOBAL_BAL, lower) ? GLOBAL_BAL[lower] : null;
+  const bal = ownLookup(GLOBAL_BAL, lower);
   if (bal) return isEn ? { zh: bal[2], effect: bal[3] } : { zh: bal[0], effect: bal[1] };
 
   // Material / armour classes (c_wood*, c_dural*, percal, vests, controls).
@@ -890,9 +913,9 @@ function describeGlobalFamily(p, lang) {
       : { zh: '材质类别（' + name + '）', effect: '防护模型的材质类别（' + mat[0] + '）；防护数值为引擎内部值。' };
   }
 
-  // Known purpose families, stated by name prefix.
-  const FAM = GLOBAL_FAMILY_FAM.map(([re, zhF, enF]) => [new RegExp(re), zhF, enF]);
-  for (const [re, zhF, enF] of FAM) {
+  // Known purpose families, stated by name prefix (pre-compiled once at startup).
+  for (let i = 0; i < COMPILED_GLOBAL_FAMILY_FAM.length; i++) {
+    const [re, zhF, enF] = COMPILED_GLOBAL_FAMILY_FAM[i];
     if (re.test(lower)) {
       return isEn
         ? { zh: 'Global config: ' + enF, effect: 'Global config block field (' + name + '); the engine interprets the value.' }
@@ -900,9 +923,9 @@ function describeGlobalFamily(p, lang) {
     }
   }
 
-  // Name-keyword inference for the remaining singletons.
-  const KW = GLOBAL_FAMILY_KW.map(([re, zhK, enK]) => [new RegExp(re), zhK, enK]);
-  for (const [re, zhK, enK] of KW) {
+  // Name-keyword inference for the remaining singletons (pre-compiled once at startup).
+  for (let i = 0; i < COMPILED_GLOBAL_FAMILY_KW.length; i++) {
+    const [re, zhK, enK] = COMPILED_GLOBAL_FAMILY_KW[i];
     if (re.test(lower)) {
       return isEn
         ? { zh: 'Global config: ' + enK + ' (' + name + ')', effect: 'Global config block field named by its ' + enK + ' role; the engine interprets the exact value.' }
@@ -920,7 +943,7 @@ function describeGlobalFamily(p, lang) {
 
 // ─── Helicopter / shared fixed-wing name-based fields ────────────────────────
 const AIRCRAFT_X = {
-  viewdistkinSight: ['视距内视距系数', '视距内的视距系数（引擎内部值）。', 'View-dist K in sight', 'View-distance factor in sight (engine value).'],
+  viewdistkinsight: ['视距内视距系数', '视距内的视距系数（引擎内部值）。', 'View-dist K in sight', 'View-distance factor in sight (engine value).'],
   tpscameratargetoffsetatzoom: ['变焦时TPS摄像机目标偏移', '变焦时第三人称摄像机目标偏移（引擎内部值）。', 'TPS camera target offset at zoom', 'Third-person camera target offset when zoomed (engine value).'],
   type: ['类型', '载具类型字段。', 'Type', 'Vehicle type field.'],
   paratrooper: ['伞兵', '伞兵运输/伞兵单位字段。', 'Paratrooper', 'Paratrooper transport/unit field.'],
@@ -986,7 +1009,7 @@ function describeNavalFamily(p, lang) {
   const name = p.name || '';
   const lower = name.toLowerCase();
   const isEn = lang === 'en';
-  const e = Object.hasOwn(NAVAL, lower) ? NAVAL[lower] : null;
+  const e = ownLookup(NAVAL, lower);
   if (e) return isEn ? { zh: e[2], effect: e[3] } : { zh: e[0], effect: e[1] };
   return null;
 }
@@ -1020,7 +1043,20 @@ function describeParamEn(p, domain) {
     return { zh: 'Item instance id', effect: 'Instance id of this gun or item (item__id), generated by the game; keep the default.' };
   }
 
-  // Infantry firearms: the domain dictionary is authoritative, then the keyed object blocks.
+  // L1. Context-sensitive rules run FIRST (matching Chinese precedence, including infantry_weapon).
+  const ctxBucketEn = CONTEXT_RULES_BY_NAME.get(lower);
+  if (ctxBucketEn) {
+    for (let i = 0; i < ctxBucketEn.length; i++) {
+      const entry = ctxBucketEn[i];
+      if (entry.domains && !entry.domains.includes(domain)) continue;
+      if (!entry.rule.enZh && !entry.rule.enEffect) continue;
+      if (pathLower.includes(entry.pathLower)) {
+        return { zh: entry.rule.enZh || humanizeParamKey(name), effect: entry.rule.enEffect || '' };
+      }
+    }
+  }
+
+  // L2. Per-domain English dictionaries (including infantry_weapon + keyed path rules).
   if (domain === 'infantry_weapon') {
     const enMeta = ownLookup(DOMAIN_PARAM_META_EN.infantry_weapon || {}, name)
       || ownLookup(DOMAIN_META_EN_LOWER.infantry_weapon || {}, lower);
@@ -1038,16 +1074,6 @@ function describeParamEn(p, domain) {
     }
   }
 
-  // L1. Context-sensitive rules must answer in English too, or the same field would keep the
-  // generic "engine power" wording on the English side while Chinese says RWR / extinguisher.
-  for (const rule of CONTEXT_PARAM_META) {
-    if (rule.domains && rule.domains.length > 0 && !rule.domains.includes(domain)) continue;
-    if (!rule.enZh && !rule.enEffect) continue;
-    if (rule.name.toLowerCase() === lower && pathLower.includes(rule.pathIncludes.toLowerCase())) {
-      return { zh: rule.enZh || humanizeParamKey(name), effect: rule.enEffect || '' };
-    }
-  }
-  // L2. Small per-domain English maps for fields whose Chinese entry was reworded.
   const enDomain = ownLookup(DOMAIN_PARAM_META_EN, domain);
   if (enDomain) {
     const enExact = ownLookup(enDomain, name) || ownLookup(DOMAIN_META_EN_LOWER[domain] || {}, lower);
@@ -1092,7 +1118,8 @@ function describeParamEn(p, domain) {
     }
     if (pathLower.includes('fueldumpingsettings')) {
       const fd = { burntriggerjetlength: 'fuel-dump burn trigger jet length', burntriggermaxdistance: 'fuel-dump burn trigger max distance', maxemission: 'fuel-dump max emission rate', signal: 'fuel-dump signal type', loswidthincrease: 'fuel-dump line-of-sight width increase' };
-      if (fd[lower]) return { zh: fd[lower].charAt(0).toUpperCase() + fd[lower].slice(1), effect: 'Engine-internal ' + fd[lower] + ' parameter in the fuel-dumping settings.' };
+      const fdVal = ownLookup(fd, lower);
+      if (fdVal) return { zh: fdVal.charAt(0).toUpperCase() + fdVal.slice(1), effect: 'Engine-internal ' + fdVal + ' parameter in the fuel-dumping settings.' };
     }
     if (pathLower.includes('hook')) {
       if (lower === 'coeffhookj') return { zh: 'Arresting hook J coefficient', effect: 'J coefficient of the arresting-hook spring/damper model.' };
@@ -1110,7 +1137,8 @@ function describeParamEn(p, domain) {
     }
     if (pathLower.includes('autopilot/')) {
       const ap = { posmax: 'position limit', posdeadzone: 'position dead zone', posholdveltreshold: 'position-hold speed threshold', anglelimbyraltitude: 'angle limit by radio altitude', headingdeadzone: 'heading dead zone', headingholdratetreshold: 'heading-hold rate threshold', axestreshold: 'axis threshold', rolllimbyraltitude: 'roll limit by radio altitude', pitchlimbyraltitude: 'pitch limit by radio altitude', veldeadzone: 'velocity dead zone' };
-      if (ap[lower]) return { zh: 'Autopilot ' + ap[lower] + ' (engine value)', effect: 'Engine-internal ' + ap[lower] + ' of this autopilot channel.' };
+      const apVal = ownLookup(ap, lower);
+      if (apVal) return { zh: 'Autopilot ' + apVal + ' (engine value)', effect: 'Engine-internal ' + apVal + ' of this autopilot channel.' };
     }
     if (pathLower.includes('cockpit/devices')) {
       if (lower === 'prop_rpm') return { zh: 'Propeller RPM indicator parameter', effect: 'Display parameter of the cockpit propeller RPM gauge.' };
@@ -1293,15 +1321,19 @@ function describeParam(p, domain) {
     return { zh: targetName + ' 设定数值', effect: '针对「' + (parentRaw || '当前动作') + '」写入的目标数值。' };
   }
 
-  // L1. Context-sensitive rules (evaluated FIRST; supports optional `domains` scoping)
-  for (const rule of CONTEXT_PARAM_META) {
-    if (rule.domains && rule.domains.length > 0 && !rule.domains.includes(domain)) continue;
-    if (rule.name.toLowerCase() === lower && pathLower.includes(rule.pathIncludes.toLowerCase())) {
-      return { zh: rule.zh, effect: rule.effect };
+  // L1. Context-sensitive rules (evaluated FIRST; pre-indexed by lower-cased name)
+  const ctxBucket = CONTEXT_RULES_BY_NAME.get(lower);
+  if (ctxBucket) {
+    for (let i = 0; i < ctxBucket.length; i++) {
+      const entry = ctxBucket[i];
+      if (entry.domains && !entry.domains.includes(domain)) continue;
+      if (pathLower.includes(entry.pathLower)) {
+        return { zh: entry.rule.zh, effect: entry.rule.effect };
+      }
     }
   }
 
-  // L2. Per-domain dedicated dictionary (all 7 domains: wpcost, ground, aircraft, helicopter, naval, weapon, sensor)
+  // L2. Per-domain dedicated dictionary (all 10 domains)
   const domDict = ownLookup(DOMAIN_PARAM_META, domain);
   if (domDict) {
     const domExact = ownLookup(domDict, name);
@@ -1356,7 +1388,8 @@ function describeParam(p, domain) {
     }
     if (pathLower.includes('fueldumpingsettings')) {
       const fd = { burntriggerjetlength: '放油燃烧触发射流长度', burntriggermaxdistance: '放油燃烧触发最大距离', maxemission: '放油最大排放率', signal: '放油信号类型', loswidthincrease: '放油视线宽度增量' };
-      if (fd[lower]) return { zh: fd[lower], effect: '空中放油设置中的' + fd[lower] + '参数；引擎内部值。' };
+      const fdVal = ownLookup(fd, lower);
+      if (fdVal) return { zh: fdVal, effect: '空中放油设置中的' + fdVal + '参数；引擎内部值。' };
     }
     if (pathLower.includes('hook')) {
       if (lower === 'coeffhookj') return { zh: '着舰钩 J 系数', effect: '着舰钩阻尼/弹簧模型的 J 系数。' };
@@ -1374,7 +1407,8 @@ function describeParam(p, domain) {
     }
     if (pathLower.includes('autopilot/')) {
       const ap = { posmax: '位置上限', posdeadzone: '位置死区', posholdveltreshold: '位置保持速度阈值', anglelimbyraltitude: '随无线电高度的角度限制', headingdeadzone: '航向死区', headingholdratetreshold: '航向保持速率阈值', axestreshold: '轴阈值', rolllimbyraltitude: '随无线电高度的滚转限制', pitchlimbyraltitude: '随无线电高度的俯仰限制', veldeadzone: '速度死区' };
-      if (ap[lower]) return { zh: '自动驾驶' + ap[lower] + '（引擎内部值）', effect: '该自动驾驶通道的' + ap[lower] + '参数。' };
+      const apVal = ownLookup(ap, lower);
+      if (apVal) return { zh: '自动驾驶' + apVal + '（引擎内部值）', effect: '该自动驾驶通道的' + apVal + '参数。' };
     }
     if (pathLower.includes('cockpit/devices')) {
       if (lower === 'prop_rpm') return { zh: '螺旋桨转速指示参数', effect: '座舱螺旋桨转速表的显示参数。' };
@@ -1639,7 +1673,7 @@ function describeParam(p, domain) {
   const thrustDefM = /^(Ailerons|Elevator|Rudder|Vtol|Reverse|Flaps|Airbrake)ToThrust(Deflection)?$/i.exec(name);
   if (thrustDefM) {
     const srcMap = { ailerons: '副翼', elevator: '升降舵', rudder: '方向舵', vtol: '垂起矢量', reverse: '反推', flaps: '襟翼', airbrake: '减速板' };
-    const srcZh = srcMap[thrustDefM[1].toLowerCase()] || thrustDefM[1];
+    const srcZh = ownLookup(srcMap, thrustDefM[1].toLowerCase()) || thrustDefM[1];
     const isDef = Boolean(thrustDefM[2]);
     return {
       zh: srcZh + (isDef ? '→矢量喷口偏转角映射' : '→喷口推力分配映射'),
@@ -1678,7 +1712,7 @@ function describeParam(p, domain) {
       ceiling: ['增压器第 ' + st + ' 级高空衰减上限 (m)', '定义该级增压器高空功率曲线的最高参考海拔。'],
       poweratceiling: ['增压器第 ' + st + ' 级高空上限功率 (hp)', '调大可提高高空稀薄大气下的剩余输出功率。'],
     };
-    const d = descMap[k];
+    const d = ownLookup(descMap, k);
     if (d) return { zh: d[0], effect: d[1] };
   }
 
@@ -2419,6 +2453,7 @@ const UI_TEXT = {
     catWorldPhysics: '⚙ 物理与战场规则',
     catGlobalEconomy: '💰 经济、乘员与研发',
     catProjectileTypes: '🎯 弹种全局预设 (179)',
+    catInfantryTemplates: '🎖 步兵模板 (templates/inf)',
     openCustomGlobal: '+ 打开自定义路径的全局 BLK 文件',
     customPathPh: '如 gamedata/damage_model/projectile_types/ap.blk',
     openBtn: '打开',
@@ -2494,6 +2529,7 @@ const UI_TEXT = {
     catWorldPhysics: '⚙ World Physics & Rules',
     catGlobalEconomy: '💰 Economy, Crew & Research',
     catProjectileTypes: '🎯 Global Projectile Presets (179)',
+    catInfantryTemplates: '🎖 Infantry Templates (templates/inf)',
     openCustomGlobal: '+ Open global BLK from a custom path',
     customPathPh: 'e.g. gamedata/damage_model/projectile_types/ap.blk',
     openBtn: 'Open',
@@ -2637,7 +2673,16 @@ function applyUiLanguage() {
   setTxt('wpkTitle', '跨车武器 / 导弹替换选择器', 'Universal Weapon / Missile Swapper');
   setPh('wpkSearch', '搜索全游任意武器中英文名或路径（如 霹雳-12、阿姆拉姆、aim_120、rvv_sd、FAB-5000、125mm）...', 'Search any weapon by name or path (e.g. aim_120, rvv_sd, fab_5000, 125mm)...');
   setTxt('btnWpkClose', '取消', 'Cancel');
+  setPh('spkSearch', '搜索雷达/RWR/MLWS/光电（如 apg、zhuk、alr、aar_47、spo、ols）...', 'Search radar/RWR/MLWS/IRST (e.g. apg, zhuk, alr, aar_47, spo, ols)...');
+  setTxt('btnSpkClose', '取消', 'Cancel');
   setTxt('btnDiffClose', '关闭', 'Close');
+  // Re-localize already-populated country dropdown options on language switch.
+  const cSelLang = document.getElementById('countrySelect');
+  if (cSelLang && cSelLang.options.length > 1) {
+    for (let i = 1; i < cSelLang.options.length; i++) {
+      cSelLang.options[i].textContent = countryLabel(cSelLang.options[i].value);
+    }
+  }
   if (typeof updatePrivateWeaponsBtn === 'function') updatePrivateWeaponsBtn();
   if (typeof updateAiIsolationBtn === 'function') updateAiIsolationBtn();
   if (typeof updateGlobalPageButtonLabel === 'function') updateGlobalPageButtonLabel();
@@ -2654,6 +2699,7 @@ function applyUiLanguage() {
     gCatSel.options[2].textContent = t('catWorldPhysics');
     gCatSel.options[3].textContent = t('catGlobalEconomy');
     gCatSel.options[4].textContent = t('catProjectileTypes');
+    if (gCatSel.options.length >= 6) gCatSel.options[5].textContent = t('catInfantryTemplates');
   }
   const gOpenSum = document.querySelector('#globalWorkspace details summary');
   if (gOpenSum) gOpenSum.textContent = t('openCustomGlobal');
@@ -2734,6 +2780,8 @@ let acesSectionFilter = '';
 let acesAllOpen = true;
 let acesRawMode = false;
 let acesRawBaselineText = '';
+let acesRawStockByBlk = new Map();
+let acesRawLoadedBlkKey = '';
 let acesRawPreviewInspected = null;
 
 let commonBundle = null;
@@ -2745,6 +2793,7 @@ let wpSectionFilter = '';
 let wpAllOpen = true;
 let wpRawMode = false;
 let wpRawBaselineText = '';
+let wpRawStockText = null;
 let wpRawPreviewInspected = null;
 const blkPageSize = 150;
 
@@ -2808,11 +2857,20 @@ function parseInputToBlkValue(rawStr, type, repeated, baseVal) {
     const isVecType = type.startsWith('point') || type.startsWith('ipoint') || type === 'color' || type === 'matrix';
     if (isVecType) {
       const bracketed = str.match(/\[[^\]]+\]/g);
-      const items = bracketed && bracketed.length > 0
-        ? bracketed
-        : (type === 'color' && !/[;\n]/.test(str) && str.split(',').every((t) => /^\s*\d+\s*$/.test(t)))
-          ? str.split(',').map((s) => s.trim()).filter(Boolean)
-          : str.split(/[;\n]+/).map((s) => s.trim()).filter(Boolean);
+      if (bracketed && bracketed.length > 0) {
+        return bracketed.map((s) => parseSingleVal(s, type));
+      }
+      if (type === 'color' && !/[;\n]/.test(str)) {
+        const toks = str.split(',').map((s) => s.trim()).filter(Boolean);
+        // 4 comma-separated 0..255 integers without brackets represent a single RGBA color, not 4 packed ints.
+        if (toks.length === 4 && toks.every((tok) => /^\d+$/.test(tok) && Number(tok) <= 255)) {
+          return [parseSingleVal(str, type)];
+        }
+        if (toks.every((tok) => /^\d+$/.test(tok))) {
+          return toks.map((s) => parseSingleVal(s, type));
+        }
+      }
+      const items = str.split(/[;\n]+/).map((s) => s.trim()).filter(Boolean);
       return items.map((s) => parseSingleVal(s, type));
     }
     const items = str.split(/[,\n]+/).map((s) => s.trim()).filter(Boolean);
@@ -2825,7 +2883,7 @@ function parseSingleVal(rawStr, type, baseVal) {
   if (type === 'int' || type === 'real') {
     const s = String(rawStr ?? '').trim();
     if (s === '') return NaN;
-    const exprM = /^([*/+]|-=|\+=|\*=|\/=)\s*(-?\d+(?:\.\d+)?)$/.exec(s);
+    const exprM = /^([*/+]|-=|\+=|\*=|\/=)\s*(-?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)$/i.exec(s);
     if (exprM && typeof baseVal === 'number' && Number.isFinite(baseVal)) {
       const op = exprM[1][0];
       const rhs = Number(exprM[2]);
@@ -2863,7 +2921,8 @@ function parseSingleVal(rawStr, type, baseVal) {
 
 function isValidSingleBlkValue(val, type) {
   if (val === undefined) return false;
-  if (type === 'int' || type === 'real') return typeof val === 'number' && Number.isFinite(val);
+  if (type === 'int') return typeof val === 'number' && Number.isFinite(val) && Number.isInteger(val) && val >= -2147483648 && val <= 2147483647;
+  if (type === 'real') return typeof val === 'number' && Number.isFinite(val);
   if (type === 'bool') return typeof val === 'boolean';
   if (type === 'string') return typeof val === 'string';
   if (type === 'int64') {
@@ -3103,7 +3162,7 @@ async function loadList(resetPage) {
     return '<div class="veh-item' + active + '" data-id="' + esc(item.id) + '">'
       + '<div class="veh-title"><span>' + esc(title) + '</span>' + modBadge + '</div>'
       + '<div class="veh-sub"><span class="mono">' + esc(item.id) + '</span>'
-      + '<span>' + esc(countryLabel(item.country)) + ' · R' + (ROMAN_RANKS[item.rank] || item.rank) + ' · RB ' + mrankToBr(item.economicRankHistorical) + '</span></div>'
+      + '<span>' + esc(countryLabel(item.country)) + ' · R' + esc(ROMAN_RANKS[item.rank] || item.rank) + ' · RB ' + mrankToBr(item.economicRankHistorical) + '</span></div>'
       + '</div>';
   }).join('');
 
@@ -3168,6 +3227,7 @@ window.addEventListener('beforeunload', (ev) => {
 
 let selectVehSeq = 0;
 async function selectVehicle(id, skipDirtyCheck) {
+  if (!skipDirtyCheck && selectedId && selectedId === id) return;
   if (!skipDirtyCheck && hasPendingWork() && selectedId && selectedId !== id) {
     const choice = await openUnsavedGuardModal();
     if (choice === 'cancel') return;
@@ -3177,14 +3237,14 @@ async function selectVehicle(id, skipDirtyCheck) {
     }
   }
   const reqSeq = ++selectVehSeq;
+  const data = await apiGet('/vehicle?id=' + encodeURIComponent(id));
+  if (reqSeq !== selectVehSeq) return;
+  if (!data.ok) { showToast((lang === 'zh' ? '加载载具失败：' : 'Failed to load vehicle: ') + (data.error || 'error'), 'err'); return; }
   selectedId = id;
   setDirty(false);
   for (const el of document.querySelectorAll('.veh-item')) {
     el.classList.toggle('active', el.getAttribute('data-id') === id);
   }
-  const data = await apiGet('/vehicle?id=' + encodeURIComponent(id));
-  if (reqSeq !== selectVehSeq || selectedId !== id) return;
-  if (!data.ok) { showToast((lang === 'zh' ? '加载载具失败：' : 'Failed to load vehicle: ') + (data.error || 'error'), 'err'); return; }
   currentDetail = data.vehicle;
   draftWpcost = { ...currentDetail.base, ...(currentDetail.overrides || {}) };
 
@@ -3212,13 +3272,17 @@ async function selectVehicle(id, skipDirtyCheck) {
   acesRawMode = false;
   wpRawMode = false;
   acesRawBaselineText = '';
+  acesRawStockByBlk = new Map();
+  acesRawLoadedBlkKey = '';
   wpRawBaselineText = '';
+  wpRawStockText = null;
   acesRawPreviewInspected = null;
   wpRawPreviewInspected = null;
 
   acesInspected = null;
   commonBundle = null;
   tuneState.clear();
+  if (typeof tuneCards !== 'undefined') tuneCards = [];
   wpInspected = null;
   acesSectionFilter = '';
   wpSectionFilter = '';
@@ -3257,7 +3321,7 @@ function updateModSummaryBadges() {
   const wpRawTextCount = draftWpcostRawText ? 1 : 0;
   let wpCount = 0;
   for (const [k, v] of Object.entries(draftWpcost)) {
-    const bv = currentDetail.base[k];
+    const bv = ownLookup(currentDetail.base, k);
     if (v !== undefined && (bv === undefined || Math.abs(Number(v) - Number(bv)) > 1e-6)) wpCount++;
   }
   const el = document.getElementById('vehModSummary');
@@ -3607,10 +3671,14 @@ function renderCommonPhysView() {
   const MOUNT_OVERRIDE_NAMES = ['shotFreq', 'reloadTime', 'bulletsCartridge'];
   const unitOvMap = primaryUnitFile ? ovMapForFile(primaryUnitFile) : null;
   const unitWeaponIndex = primaryUnitFile ? buildWeaponIndex(primaryUnitFile.params, unitOvMap) : null;
-  const unitStock = (pathStr, name) => {
-    const q = primaryUnitFile ? primaryUnitFile.params.find((x) => x.pathStr === pathStr && x.name === name) : null;
-    return q ? q.value : undefined;
-  };
+  const unitStockMap = new Map();
+  if (primaryUnitFile) {
+    for (const x of primaryUnitFile.params) {
+      const uk = paramKey(x.pathStr, x.name);
+      if (!unitStockMap.has(uk)) unitStockMap.set(uk, x.value);
+    }
+  }
+  const unitStock = (pathStr, name) => unitStockMap.get(paramKey(pathStr, name));
   const mountsByWeapon = new Map();
   if (primaryUnitFile) {
     for (const q of primaryUnitFile.params) {
@@ -3791,7 +3859,9 @@ function renderCommonPhysView() {
         }
       }
 
-      const privateBadge = (privateWeaponsEnabled
+      // Infantry gun template edits stay unit-private even when privateWeaponsEnabled is off; only ammo sharing flips.
+      const isSharedNow = !privateWeaponsEnabled && (isWeaponFile || (isInfantryWeapon && item.file.infantryKind === 'bullet'));
+      const privateBadge = (!isSharedNow
         ? '<span class="badge ok" style="font-size:10px;padding:1px 5px" title="' + esc(t('igPrivateTip')) + '">'
           + esc(t('igPrivateBadge')) + '</span>'
         : '<span class="shared-tag" title="' + esc(t('sharedTip')) + '">' + esc(t('sharedTag')) + '</span>');
@@ -3799,6 +3869,7 @@ function renderCommonPhysView() {
         ? privateBadge
         : ''
         + (item.mirrors.length ? '<span class="sync-tag" title="' + esc(t('copySyncTip')) + '">' + esc(t('copySyncTag')) + ' ×' + item.mirrors.length + '</span>' : '');
+      const isCustomApsRow = p.isCustom && (p.pathStr || '').toLowerCase().startsWith('activeprotectionsystem');
       const locHint = (wepTag ? '[' + wepTag + '] ' : '') + blkShort + (p.pathStr ? ' · ' + p.pathStr : '');
       html += '<tr class="' + (changed ? 'changed' : '') + '">'
         + '<td><div class="param-zh">'
@@ -3811,7 +3882,7 @@ function renderCommonPhysView() {
         + '<td><div class="param-effect">' + esc(desc.effect) + '</div></td>'
         + '<td>' + inputHtml + '<div class="stock-val mono">' + esc(t('stockValPrefix')) + esc(stockStr) + (curHint ? ' → ' + esc(curHint) : '') + '</div>'
         + (mountNote ? '<div class="stock-val" style="color:var(--muted)">' + esc(mountNote) + '</div>' : '') + '</td>'
-        + '<td>' + (changed ? '<button class="small danger" data-crevert="' + rowIdx + '" title="' + esc(lang === 'zh' ? '恢复为原版；快速调校与此页共用同一份草稿，快速调校中对应数值也会一起恢复。' : 'Restore stock; Quick Tuning shares this draft, so its matching value is restored too.') + '">' + esc(t('revert')) + '</button>' : '<span style="color:var(--muted);font-size:11px">' + esc(t('stock')) + '</span>') + '</td>'
+        + '<td>' + (changed && !isCustomApsRow ? '<button class="small danger" data-crevert="' + rowIdx + '" title="' + esc(lang === 'zh' ? '恢复为原版；快速调校与此页共用同一份草稿，快速调校中对应数值也会一起恢复。' : 'Restore stock; Quick Tuning shares this draft, so its matching value is restored too.') + '">' + esc(t('revert')) + '</button>' : '<span style="color:var(--muted);font-size:11px">' + esc(isCustomApsRow ? (lang === 'zh' ? '随APS移除' : 'Via APS') : t('stock')) + '</span>') + '</td>'
         + '</tr>';
     }
     // A soldier takes no sensors: the "+ add sensor" row would write into the unit BLK's sensors block.
@@ -3821,7 +3892,8 @@ function renderCommonPhysView() {
       const hasDraftCm = [...getOrCreateAcesFileMap(primaryUnitFile.blkPath).values()].some((op) => ((op.path || [])[0] || '').toLowerCase() === 'countermeasure');
       html += '<tr><td colspan="4" style="padding:8px 10px;background:#0e141c"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
         + '<button class="small primary" data-caddsensor="1">' + esc(t('addSensorBtn')) + '</button>'
-        + (isAirDomain ? ('<button class="small' + (hasStockCm || hasDraftCm ? '' : ' primary') + '" data-caddcmsys="1" title="' + (lang === 'zh' ? '写入标准 MLWS+RWR 自动干扰物对抗程序块（支持自动识别红外/雷达导弹并抛射热诱与箔条）' : 'Inject standard MLWS+RWR auto-countermeasure program block (auto flare/chaff for IR/ARH/SARH/SACLOS missiles)') + '">' + esc(t('addCmSysBtn')) + (hasStockCm ? (lang === 'zh' ? ' (原版已有)' : ' (Stock)') : hasDraftCm ? (lang === 'zh' ? ' (已添加)' : ' (Added)') : '') + '</button>') : '')
+        + (isAirDomain ? ('<button class="small' + (hasStockCm || hasDraftCm ? '' : ' primary') + '" data-caddcmsys="1" data-hasstockcm="' + (hasStockCm ? '1' : '0') + '" title="' + (lang === 'zh' ? '写入标准 MLWS+RWR 自动干扰物对抗程序块（支持自动识别红外/雷达导弹并抛射热诱与箔条）' : 'Inject standard MLWS+RWR auto-countermeasure program block (auto flare/chaff for IR/ARH/SARH/SACLOS missiles)') + '">' + esc(t('addCmSysBtn')) + (hasStockCm ? (lang === 'zh' ? ' (原版已有)' : ' (Stock)') : hasDraftCm ? (lang === 'zh' ? ' (已添加)' : ' (Added)') : '') + '</button>') : '')
+        + (isAirDomain && hasDraftCm && !hasStockCm ? ('<button class="small danger" data-cremovecmsys="1">' + esc(lang === 'zh' ? '移除已加干扰物系统' : 'Remove Added CM System') + '</button>') : '')
         + '<span style="font-size:11px;color:var(--muted)">'
         + (lang === 'zh' ? '加装 MLWS 后需同时具备「干扰物对抗系统」才会自动抛射热诱/箔条。' : 'MLWS requires a Countermeasure System block to auto-release flares/chaff.')
         + '</span></div></td></tr>';
@@ -3864,8 +3936,11 @@ function renderCommonPhysView() {
     const hintEl = container.querySelector('[data-chint="' + idx + '"]');
     if (hintEl && el.tagName === 'INPUT') {
       el.addEventListener('input', () => {
-        const v = Number(el.value);
-        hintEl.textContent = Number.isFinite(v) ? formatReadableHint(p.name, v, p.pathStr).replace(/^[（ (]+|[）)]$/g, '') : '';
+        const link = renderedRows[idx].mountLink;
+        const prevOv0 = renderedRows[idx].ov.get(paramKey(p.pathStr, p.name));
+        const curBase = link ? mountState(renderedRows[idx], link).cur : (prevOv0 ? prevOv0.value : p.value);
+        const v = (p.type === 'int' || p.type === 'real') && !p.repeated ? parseSingleVal(el.value, p.type, curBase) : Number(el.value);
+        hintEl.textContent = (typeof v === 'number' && Number.isFinite(v)) ? formatReadableHint(p.name, v, p.pathStr).replace(/^[（ (]+|[）)]$/g, '') : '';
       });
     }
     el.addEventListener('change', () => {
@@ -3884,6 +3959,7 @@ function renderCommonPhysView() {
           if (valuesEqual(parsed, fallback)) unitOvMap.delete(key);
           else unitOvMap.set(key, { path: pth.split('/'), name: p.name, type: p.type, value: parsed, ...(stockOwn === undefined ? { createBlocks: true } : {}) });
         }
+        tuneState.clear();
         setDirty(true);
         updateModSummaryBadges();
         renderCommonPhysView();
@@ -3907,22 +3983,25 @@ function renderCommonPhysView() {
           });
         }
       }
+      tuneState.clear();
       setDirty(true);
       updateModSummaryBadges();
       renderCommonPhysView();
+      renderTuningView();
     });
   }
   for (const btn of container.querySelectorAll('[data-cpickwep]')) {
     btn.addEventListener('click', () => {
       const row = renderedRows[Number(btn.getAttribute('data-cpickwep'))];
-      const { file, p } = row;
+      const { file, p, mirrors } = row;
       const ovMap = row.ov;
       openWeaponPickerModal(p, file, ovMap, () => {
+        tuneState.clear();
         setDirty(true);
         updateModSummaryBadges();
         renderCommonPhysView();
         renderTuningView();
-      });
+      }, mirrors);
     });
   }
   for (const btn of container.querySelectorAll('[data-cpicksensor]')) {
@@ -3967,8 +4046,17 @@ function renderCommonPhysView() {
     });
   }
   for (const btn of container.querySelectorAll('[data-caddcmsys]')) {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       if (!primaryUnitFile) return;
+      if (btn.getAttribute('data-hasstockcm') === '1') {
+        const ok = await openConfirmModal(
+          lang === 'zh' ? '覆盖原版干扰物对抗系统' : 'Overwrite Stock Countermeasure System',
+          lang === 'zh'
+            ? '该载具原版已配置干扰物对抗系统（countermeasure）。确定要用标准模板覆盖它吗？'
+            : 'This vehicle already has a stock countermeasure block. Overwrite it with the standard template?'
+        );
+        if (!ok) return;
+      }
       const ovMap = getOrCreateAcesFileMap(primaryUnitFile.blkPath);
       const stdCmOps = [
         { path: ['countermeasure'], name: 'sensorsFusion', type: 'bool', value: true },
@@ -4031,6 +4119,18 @@ function renderCommonPhysView() {
       );
     });
   }
+  for (const btn of container.querySelectorAll('[data-cremovecmsys]')) {
+    btn.addEventListener('click', () => {
+      if (!primaryUnitFile) return;
+      const ovMap = getOrCreateAcesFileMap(primaryUnitFile.blkPath);
+      for (const [k, op] of [...ovMap.entries()]) {
+        if (((op.path || [])[0] || '').toLowerCase() === 'countermeasure') ovMap.delete(k);
+      }
+      setDirty(true);
+      updateModSummaryBadges();
+      renderCommonPhysView();
+    });
+  }
   for (const btn of container.querySelectorAll('[data-caddaps]')) {
     btn.addEventListener('click', () => {
       if (!primaryUnitFile) return;
@@ -4089,9 +4189,11 @@ function renderCommonPhysView() {
       const ovMap = row.ov;
       for (const target of [p, ...mirrors]) ovMap.delete(paramKey(target.pathStr, target.name));
       if (row.mountLink) for (const pth of row.mountLink.all) unitOvMap.delete(paramKey(pth, p.name));
+      tuneState.clear();
       setDirty(true);
       updateModSummaryBadges();
       renderCommonPhysView();
+      renderTuningView();
     });
   }
   if (tabEl) tabEl.scrollTop = prevScroll;
@@ -4103,12 +4205,20 @@ async function loadAcesBlk(blkPath) {
   const reqSeq = ++acesLoadSeq;
   const reqVehId = currentDetail.id;
   acesCurrentBlkPath = (blkPath || '').trim();
+  if (acesRawMode) {
+    acesRawLoadedBlkKey = '';
+    const ta = document.getElementById('acesRawTextarea');
+    if (ta) {
+      ta.readOnly = true;
+      ta.value = lang === 'zh' ? '// 正在切换目标 BLK...' : '// Switching target BLK...';
+    }
+  }
   document.getElementById('acesManualPath').value = isInfantrySourceKey(acesCurrentBlkPath) ? '' : acesCurrentBlkPath;
   const infSrc = infantrySourceFor(acesCurrentBlkPath);
   if (isInfantrySourceKey(acesCurrentBlkPath) && !infSrc) {
     // The chain may not be resolved yet (first open, or the unit page was never visited).
     await loadInfantryGun();
-    if (selectedId !== reqVehId) return;
+    if (reqSeq !== acesLoadSeq || selectedId !== reqVehId) return;
     renderInfantryAcesSource(acesCurrentBlkPath);
     return;
   }
@@ -4128,6 +4238,17 @@ async function loadAcesBlk(blkPath) {
     if (res.ok) {
       acesCurrentBlkPath = res.blkPath;
       document.getElementById('acesManualPath').value = res.blkPath;
+      const fSel = document.getElementById('acesFileSelect');
+      if (fSel) {
+        let matchedOpt = [...fSel.options].find((o) => o.value.toLowerCase() === res.blkPath.toLowerCase());
+        if (!matchedOpt) {
+          matchedOpt = document.createElement('option');
+          matchedOpt.value = res.blkPath;
+          matchedOpt.textContent = res.blkPath;
+          fSel.appendChild(matchedOpt);
+        }
+        fSel.value = matchedOpt.value;
+      }
       document.getElementById('acesSourceBadge').textContent = (res.source === 'stock' ? (lang === 'zh' ? '原版备份 stock' : 'Stock') : (lang === 'zh' ? '当前包' : 'Active')) + ' · ' + res.params.length + (lang === 'zh' ? ' 项' : ' params');
       const bSel = document.getElementById('acesBlockSelect');
       bSel.innerHTML = '<option value="">' + (lang === 'zh' ? '全部数据块' : 'All Blocks') + ' (' + res.blockPaths.length + ')</option>'
@@ -4413,6 +4534,7 @@ function renderGroupedBlkExplorer(opts) {
   }
 
   let stockValMap = null;
+  let rawDiffKeys = null;
   if (stockBaseline && stockBaseline.ok && Array.isArray(stockBaseline.params)) {
     if (!stockBaseline._paramMap) {
       const m = new Map();
@@ -4420,12 +4542,19 @@ function renderGroupedBlkExplorer(opts) {
       stockBaseline._paramMap = m;
     }
     stockValMap = stockBaseline._paramMap;
+    // Precompute raw-diff keys once per (inspected, stockBaseline) pair instead of O(N log N) JSON.stringify in sort().
+    if (!inspected._rawDiffCache || inspected._rawDiffCache.stock !== stockBaseline) {
+      const diffs = new Set();
+      for (const p of inspected._cache.baseCombined) {
+        const k = paramKey(p.pathStr, p.name);
+        const sp = stockValMap.get(k);
+        if (!sp || !valuesEqual(p.value, sp.value)) diffs.add(k);
+      }
+      inspected._rawDiffCache = { stock: stockBaseline, diffs };
+    }
+    rawDiffKeys = inspected._rawDiffCache.diffs;
   }
-  const isRowRawDiff = (p) => {
-    if (!stockValMap || p.isCustom) return false;
-    const sp = stockValMap.get(paramKey(p.pathStr, p.name));
-    return !sp || !valuesEqual(p.value, sp.value);
-  };
+  const isRowRawDiff = (p) => Boolean(rawDiffKeys && !p.isCustom && rawDiffKeys.has(paramKey(p.pathStr, p.name)));
 
   const q = searchText.trim().toLowerCase();
   const baseFiltered = combined.filter((p) => {
@@ -4539,24 +4668,24 @@ function renderGroupedBlkExplorer(opts) {
 
     let lastSubPath = null;
     let curSbId = '';
-    const subCounts = new Map();
-    for (const { p } of rows) {
-      const lbl = p.pathStr || '(root 根级)';
-      subCounts.set(lbl, (subCounts.get(lbl) || 0) + 1);
-    }
     let sbSeq = 0;
-    for (const { p, idx } of rows) {
+    for (let ri = 0; ri < rows.length; ri++) {
+      const { p, idx } = rows[ri];
       const subLabel = p.pathStr || (lang === 'zh' ? '(root 根级)' : '(root)');
       if (subLabel !== lastSubPath) {
         lastSubPath = subLabel;
         curSbId = 'sb_' + (++sbSeq);
         const summary = blockSummaryMap.get(p.pathStr || '');
         const summaryHtml = summary ? (' <span class="badge info" style="font-size:11px;margin-left:6px">' + esc(summary) + '</span>') : '';
-        const cnt = subCounts.get(p.pathStr || '(root 根级)') || 0;
+        // Count the contiguous chunk length so split sub-blocks (via priority/pinMod) show accurate counts.
+        let chunkCnt = 1;
+        while (ri + chunkCnt < rows.length && (rows[ri + chunkCnt].p.pathStr || (lang === 'zh' ? '(root 根级)' : '(root)')) === subLabel) {
+          chunkCnt++;
+        }
         html += '<tr class="subblock-row" data-sb-toggle="' + esc(curSbId) + '" title="' + (lang === 'zh' ? '点击折叠 / 展开此子块' : 'Click to collapse / expand sub-block') + '"><td colspan="4">'
           + '<span class="subblock-arrow">▾</span> <span class="mono">' + esc(subLabel) + '</span>'
           + summaryHtml
-          + ' <span style="color:var(--muted);font-weight:400;margin-left:6px">(' + cnt + (lang === 'zh' ? ' 项)' : ')') + '</span>'
+          + ' <span style="color:var(--muted);font-weight:400;margin-left:6px">(' + chunkCnt + (lang === 'zh' ? ' 项)' : ')') + '</span>'
           + '</td></tr>';
       }
       const k = paramKey(p.pathStr, p.name);
@@ -4565,14 +4694,14 @@ function renderGroupedBlkExplorer(opts) {
       const curVal = changed ? ov.value : p.value;
       const stockP = stockValMap ? stockValMap.get(k) : null;
       const isRawAdded = Boolean(stockValMap && !stockP && !p.isCustom);
-      const isRawChanged = Boolean(stockValMap && stockP && !valuesEqual(p.value, stockP.value));
+      const isRawChanged = Boolean(stockValMap && stockP && isRowRawDiff(p));
       const stockStr = p.isCustom
         ? (lang === 'zh' ? '(新增字段)' : '(Custom)')
         : isRawAdded
           ? (lang === 'zh' ? '(原始文本新增)' : '(Added in raw)')
           : isRawChanged
-            ? (formatBlkVal(stockP.value, stockP.type, stockP.repeated) + formatReadableHint(stockP.name, stockP.value))
-            : (formatBlkVal(p.value, p.type, p.repeated) + formatReadableHint(p.name, p.value));
+            ? (formatBlkVal(stockP.value, stockP.type, stockP.repeated) + formatReadableHint(stockP.name, stockP.value, stockP.pathStr))
+            : (formatBlkVal(p.value, p.type, p.repeated) + formatReadableHint(p.name, p.value, p.pathStr));
       let inputHtml = '';
       if (p.type === 'bool' && !p.repeated) {
         inputHtml = '<select data-bi="' + idx + '">'
@@ -4585,10 +4714,11 @@ function renderGroupedBlkExplorer(opts) {
         const stepAttr = p.type === 'real' ? ' step="any"' : p.type === 'int' ? ' step="1"' : '';
         const valLower = String(curVal || p.value || '').trim().replace(/\\/g, '/').toLowerCase();
         const pathLowerForWep = (p.pathStr || '').toLowerCase();
+        const allowCrossEdit = domain !== 'global' && !globalPageOpen;
         const isPresetRef = valLower.includes('/weaponpresets/') || pathLowerForWep.includes('weapon_presets');
-        const isWeaponBlkField = !p.repeated && p.type === 'string' && p.name.toLowerCase() === 'blk' && !isPresetRef
+        const isWeaponBlkField = allowCrossEdit && !p.repeated && p.type === 'string' && p.name.toLowerCase() === 'blk' && !isPresetRef
           && (valLower.includes('gamedata/weapons/') || pathLowerForWep.includes('commonweapons') || pathLowerForWep.includes('weaponslots') || /^weapon(\[\d+\])?$/.test(pathLowerForWep));
-        const isSensorBlkField = !p.repeated && p.type === 'string' && p.name.toLowerCase() === 'blk'
+        const isSensorBlkField = allowCrossEdit && !p.repeated && p.type === 'string' && p.name.toLowerCase() === 'blk'
           && (valLower.includes('gamedata/sensors/') || pathLowerForWep.startsWith('sensors/'));
         if (isWeaponBlkField) {
           inputHtml = '<div style="display:flex;gap:4px;align-items:center">'
@@ -4717,7 +4847,7 @@ function renderInfantryAcesSource(key) {
   if (!src) {
     document.getElementById('acesSourceBadge').textContent = lang === 'zh' ? '未解析到步兵枪械链' : 'No infantry gun chain';
     document.getElementById('acesSectionsContainer').innerHTML = '<div class="section" style="text-align:center;color:#ffb4ae;padding:20px">'
-      + esc(infantryHintHtml().replace(/<[^>]+>/g, '')) + '</div>';
+      + infantryHintHtml() + '</div>';
     return;
   }
   acesInspected = { ...src.inspected, blkPath: key };
@@ -4842,8 +4972,10 @@ function seedInfGunDrafts() {
  * Load the unit's gun/bullet chain and seed the drafts from whatever was saved before (including
  * edits written by the older dedicated tab), so opening any tab shows the stored values.
  */
+let infGunLoadSeq = 0;
 async function loadInfantryGun() {
   if (!currentDetail) return;
+  const reqSeq = ++infGunLoadSeq;
   const reqVehId = currentDetail.id;
   if (!isInfantryUnitClass(currentDetail.unitClass)) {
     infantryGunData = null;
@@ -4857,7 +4989,7 @@ async function loadInfantryGun() {
   } catch (err) {
     data = { ok: false, error: String((err && err.message) || err) };
   }
-  if (selectedId !== reqVehId) return;
+  if (reqSeq !== infGunLoadSeq || selectedId !== reqVehId) return;
   infantryGunData = data;
   seedInfGunDrafts();
 }
@@ -4973,7 +5105,7 @@ function infantryHintHtml() {
       + (infantryGunData && infantryGunData.error ? ' <span class="mono">(' + esc(infantryGunData.error) + ')</span>' : '');
   }
   const res = infantryGunData.resolution || {};
-  const privateOn = infantryGunData.privateWeaponsEnabled !== false;
+  const privateOn = privateWeaponsEnabled !== false;
   const chainTitle = [res.unitBlkPath, res.ecsTemplate, res.gunTemplate, res.bulletBlk].filter(Boolean).join(' → ');
   return '<span style="color:var(--muted)" title="' + esc(chainTitle) + '">'
     + esc(privateOn ? t('igIsolationOn') : t('igIsolationOff')) + '</span>';
@@ -4990,16 +5122,6 @@ function syncInfantryHints() {
   }
 }
 
-/** Reset gun + bullet drafts of the current unit (the "revert all gun edits" action). */
-function revertInfantryDrafts() {
-  if (!infantryGunReady()) return false;
-  if (draftInfGunOps.size === 0 && draftInfBulletOps.size === 0) return false;
-  draftInfGunOps = new Map();
-  draftInfBulletOps = new Map();
-  setDirty(true);
-  updateModSummaryBadges();
-  return true;
-}
 let isSavingVehicle = false;
 async function saveCurrentVehicle() {
   if (!currentDetail || isSavingVehicle) return false;
@@ -5013,7 +5135,7 @@ async function saveCurrentVehicle() {
     for (const [blkPath, opMap] of draftAcesByFile.entries()) {
       if (opMap.size > 0) acesPatches.push({ targetBlk: blkPath, ops: [...opMap.values()] });
     }
-    const acesRawTexts = {};
+    const acesRawTexts = Object.create(null);
     for (const [blkPath, rawText] of draftAcesRawTexts.entries()) {
       if (typeof rawText === 'string' && rawText.length > 0) acesRawTexts[blkPath] = rawText;
     }
@@ -5086,6 +5208,7 @@ async function saveCurrentVehicle() {
       syncWpRawModeUi();
       tuneState.clear();
       if (activeTab === 'tuning') renderTuningView();
+      else if (typeof tuneCards !== 'undefined') tuneCards = [];
       if (activeTab === 'commonPhys') renderCommonPhysView();
       if (activeTab === 'aces') renderAcesBlkView();
       if (activeTab === 'wpcostRaw') renderWpcostRawView();
@@ -5131,8 +5254,10 @@ for (const id of ['minBrInput', 'maxBrInput']) {
     searchTimer = setTimeout(() => loadList(true), 220);
   });
 }
+let commonSearchTimer = null;
 document.getElementById('commonSearchInput').addEventListener('input', () => {
-  if (commonBundle) renderCommonPhysView();
+  clearTimeout(commonSearchTimer);
+  commonSearchTimer = setTimeout(() => { if (commonBundle) renderCommonPhysView(); }, 140);
 });
 document.getElementById('btnClearFilter').addEventListener('click', () => {
   document.getElementById('qInput').value = '';
@@ -5181,7 +5306,11 @@ document.getElementById('btnCommonToggleAll').addEventListener('click', () => { 
 document.getElementById('acesFileSelect').addEventListener('change', (e) => loadAcesBlk(e.target.value));
 document.getElementById('btnLoadAcesPath').addEventListener('click', () => loadAcesBlk(document.getElementById('acesManualPath').value));
 
-document.getElementById('acesSearchInput').addEventListener('input', () => { acesPage = 0; renderAcesBlkView(); });
+let acesSearchTimer = null;
+document.getElementById('acesSearchInput').addEventListener('input', () => {
+  clearTimeout(acesSearchTimer);
+  acesSearchTimer = setTimeout(() => { acesPage = 0; renderAcesBlkView(); }, 140);
+});
 document.getElementById('acesBlockSelect').addEventListener('change', () => { acesPage = 0; renderAcesBlkView(); });
 document.getElementById('acesOnlyModCheck').addEventListener('change', () => { acesPage = 0; renderAcesBlkView(); });
 document.getElementById('acesPinModCheck').addEventListener('change', () => { acesPage = 0; renderAcesBlkView(); });
@@ -5223,7 +5352,11 @@ document.getElementById('btnAddCustomAces').addEventListener('click', () => {
   showToast((lang === 'zh' ? '已添加自定义参数：' : 'Added custom param: ') + (fullPathStr ? fullPathStr + '/' : '') + n, 'ok');
 });
 
-document.getElementById('wpSearchInput').addEventListener('input', () => { wpPage = 0; renderWpcostRawView(); });
+let wpSearchTimer = null;
+document.getElementById('wpSearchInput').addEventListener('input', () => {
+  clearTimeout(wpSearchTimer);
+  wpSearchTimer = setTimeout(() => { wpPage = 0; renderWpcostRawView(); }, 140);
+});
 document.getElementById('wpBlockSelect').addEventListener('change', () => { wpPage = 0; renderWpcostRawView(); });
 document.getElementById('wpOnlyModCheck').addEventListener('change', () => { wpPage = 0; renderWpcostRawView(); });
 document.getElementById('wpPinModCheck').addEventListener('change', () => { wpPage = 0; renderWpcostRawView(); });
@@ -5231,9 +5364,10 @@ document.getElementById('wpPrevBtn').addEventListener('click', () => { if (wpPag
 document.getElementById('wpNextBtn').addEventListener('click', () => { wpPage++; renderWpcostRawView(); });
 document.getElementById('btnWpToggleAll').addEventListener('click', () => { wpAllOpen = !wpAllOpen; renderWpcostRawView(); });
 
+let isResettingVehicle = false;
 document.getElementById('btnSaveVehicle').addEventListener('click', saveCurrentVehicle);
 document.getElementById('btnResetVehicle').addEventListener('click', async () => {
-  if (!currentDetail) return;
+  if (!currentDetail || isResettingVehicle || isSavingVehicle) return;
   const targetId = currentDetail.id;
   const ok = await openConfirmModal(
     lang === 'zh' ? '还原当前载具' : 'Reset Current Vehicle',
@@ -5245,30 +5379,42 @@ document.getElementById('btnResetVehicle').addEventListener('click', async () =>
         + ' for "' + currentDetail.nameEn + '"?'),
   );
   if (!ok) return;
-  const res = await apiPost('/vehicle/reset', { id: targetId });
-  if (res.ok) {
-    await selectVehicle(targetId, true);
-    await loadList(false);
-    showToast(lang === 'zh' ? '已还原该载具为原版参数。' : 'Vehicle reset to stock.', 'ok');
-  } else {
-    showToast((lang === 'zh' ? '还原失败：' : 'Reset failed: ') + (res.error || 'error'), 'err');
+  isResettingVehicle = true;
+  try {
+    const res = await apiPost('/vehicle/reset', { id: targetId });
+    if (res.ok) {
+      await selectVehicle(targetId, true);
+      await loadList(false);
+      showToast(lang === 'zh' ? '已还原该载具为原版参数。' : 'Vehicle reset to stock.', 'ok');
+    } else {
+      showToast((lang === 'zh' ? '还原失败：' : 'Reset failed: ') + (res.error || 'error'), 'err');
+    }
+  } finally {
+    isResettingVehicle = false;
   }
 });
 
+let isResettingAll = false;
 document.getElementById('btnResetAll').addEventListener('click', async () => {
+  if (isResettingAll || isSavingVehicle) return;
   const ok = await openConfirmModal(
     lang === 'zh' ? '清空全部自定义参数' : 'Reset All Vehicles',
     lang === 'zh' ? '确定要清空所有载具的自定义修改并删除已生成的客户端增量补丁吗？此操作无法撤销。' : 'Clear all custom overrides and generated client patches? This cannot be undone.',
   );
   if (!ok) return;
-  const res = await apiPost('/vehicle/reset', { all: true });
-  if (res.ok) {
-    setDirty(false);
-    if (selectedId) await selectVehicle(selectedId, true);
-    await loadList(false);
-    showToast(lang === 'zh' ? '已还原全部载具参数，客户端补丁已清空。' : 'All vehicle overrides cleared.', 'ok');
-  } else {
-    showToast((lang === 'zh' ? '清空失败：' : 'Reset all failed: ') + (res.error || 'error'), 'err');
+  isResettingAll = true;
+  try {
+    const res = await apiPost('/vehicle/reset', { all: true });
+    if (res.ok) {
+      setDirty(false);
+      if (selectedId) await selectVehicle(selectedId, true);
+      await loadList(false);
+      showToast(lang === 'zh' ? '已还原全部载具参数，客户端补丁已清空。' : 'All vehicle overrides cleared.', 'ok');
+    } else {
+      showToast((lang === 'zh' ? '清空失败：' : 'Reset all failed: ') + (res.error || 'error'), 'err');
+    }
+  } finally {
+    isResettingAll = false;
   }
 });
 
@@ -5349,17 +5495,24 @@ document.getElementById('btnExport').addEventListener('click', async () => {
   }
 });
 document.getElementById('btnExportClose').addEventListener('click', () => exportModal.classList.remove('open'));
+let isExportingDisk = false;
 document.getElementById('btnExportSaveDisk').addEventListener('click', async () => {
-  const res = exportMode === 'single' && exportVehicleId
-    ? await apiPost('/vehicle/export/save', { id: exportVehicleId })
-    : await apiPost('/export/save', {});
-  if (res.ok) {
-    const savedEl = document.getElementById('exportSavedPath');
-    savedEl.style.display = 'block';
-    savedEl.textContent = (lang === 'zh' ? '✓ 已保存到本地文件：' : '✓ Saved to disk: ') + res.filePath;
-    showToast((lang === 'zh' ? '已导出备份到：' : 'Exported backup to: ') + res.filePath, 'ok');
-  } else {
-    showToast((lang === 'zh' ? '保存备份文件失败: ' : 'Save failed: ') + (res.error || 'error'), 'err');
+  if (isExportingDisk) return;
+  isExportingDisk = true;
+  try {
+    const res = exportMode === 'single' && exportVehicleId
+      ? await apiPost('/vehicle/export/save', { id: exportVehicleId })
+      : await apiPost('/export/save', {});
+    if (res.ok) {
+      const savedEl = document.getElementById('exportSavedPath');
+      savedEl.style.display = 'block';
+      savedEl.textContent = (lang === 'zh' ? '✓ 已保存到本地文件：' : '✓ Saved to disk: ') + res.filePath;
+      showToast((lang === 'zh' ? '已导出备份到：' : 'Exported backup to: ') + res.filePath, 'ok');
+    } else {
+      showToast((lang === 'zh' ? '保存备份文件失败: ' : 'Save failed: ') + (res.error || 'error'), 'err');
+    }
+  } finally {
+    isExportingDisk = false;
   }
 });
 document.getElementById('btnExportCopyJson').addEventListener('click', async () => {
@@ -5427,6 +5580,8 @@ async function applyImportedJsonText(rawText) {
     if (globalPageOpen) {
       await loadGlobalCatalog();
       if (globalSelectedItem) await selectGlobalFile(globalSelectedItem, true);
+    } else {
+      resetGlobalWorkspaceState();
     }
     showToast(
       lang === 'zh'
@@ -5524,7 +5679,9 @@ document.getElementById('btnPrivateWeapons').addEventListener('click', async () 
   const res = await apiPost('/settings', { privateWeapons: nextVal });
   if (res.ok) {
     privateWeaponsEnabled = Boolean(res.settings && res.settings.privateWeapons);
+    if (infantryGunData) infantryGunData.privateWeaponsEnabled = privateWeaponsEnabled;
     updatePrivateWeaponsBtn();
+    syncInfantryHints();
     await loadList(false);
     if (currentDetail && activeTab === 'commonPhys') renderCommonPhysView();
     if (currentDetail && activeTab === 'aces') renderAcesBlkView();
@@ -5561,7 +5718,7 @@ function wpkCatLabel(key) {
   return pair ? (lang === 'zh' ? pair[0] : pair[1]) : key;
 }
 
-function openWeaponPickerModal(targetParam, inspected, overridesMap, onMutate) {
+function openWeaponPickerModal(targetParam, inspected, overridesMap, onMutate, mirrors) {
   const curKey = paramKey(targetParam.pathStr, targetParam.name);
   const curOv = overridesMap.get(curKey);
   const curVal = String(curOv ? curOv.value : targetParam.value || '');
@@ -5576,7 +5733,8 @@ function openWeaponPickerModal(targetParam, inspected, overridesMap, onMutate) {
   }
   if (sameTargets.length === 0) sameTargets.push(targetParam);
 
-  wpkContext = { targetParam, sameTargets, overridesMap, onMutate };
+  const singleTargets = [targetParam, ...(Array.isArray(mirrors) ? mirrors : [])];
+  wpkContext = { targetParam, singleTargets, sameTargets, overridesMap, onMutate };
   if (curValNorm.includes('/rocketguns/')) wpkCategory = 'missile';
   else if (curValNorm.includes('/bombguns/')) wpkCategory = 'bomb';
   else if (curValNorm.includes('/groundmodels_weapons/')) wpkCategory = 'ground';
@@ -5597,7 +5755,13 @@ async function loadWeaponCatalogList() {
   const reqSeq = ++wpkLoadSeq;
   const q = document.getElementById('wpkSearch').value.trim();
   const res = await apiGet('/weapons/catalog?q=' + encodeURIComponent(q) + '&category=' + encodeURIComponent(wpkCategory) + '&limit=150');
-  if (reqSeq !== wpkLoadSeq || !res.ok) return;
+  if (reqSeq !== wpkLoadSeq) return;
+  if (!res.ok) {
+    document.getElementById('wpkStats').textContent = (lang === 'zh' ? '加载武器库失败：' : 'Failed to load weapon catalog: ') + (res.error || 'error');
+    document.getElementById('wpkList').innerHTML = '';
+    showToast((lang === 'zh' ? '加载武器库失败：' : 'Failed to load weapon catalog: ') + (res.error || 'error'), 'err');
+    return;
+  }
 
   const chipsEl = document.getElementById('wpkCategoryChips');
   let chipsHtml = '';
@@ -5638,23 +5802,27 @@ async function loadWeaponCatalogList() {
       if (!wpkContext) return;
       const chosenPath = row.getAttribute('data-wpkpath');
       const replaceAll = document.getElementById('wpkReplaceAllSame').checked;
-      const targets = replaceAll ? wpkContext.sameTargets : [wpkContext.targetParam];
+      const targets = replaceAll ? wpkContext.sameTargets : (wpkContext.singleTargets || [wpkContext.targetParam]);
       for (const p of targets) {
         const k = paramKey(p.pathStr, p.name);
         if (!p.isCustom && String(p.value || '').toLowerCase() === chosenPath.toLowerCase()) {
           wpkContext.overridesMap.delete(k);
         } else {
-          wpkContext.overridesMap.set(k, { path: [...p.path], name: p.name, type: 'string', value: chosenPath });
+          const prevOv = wpkContext.overridesMap.get(k);
+          wpkContext.overridesMap.set(k, {
+            path: [...p.path], name: p.name, type: 'string', value: chosenPath,
+            ...((p.isCustom || (prevOv && prevOv.createBlocks)) && p.path.length > 0 ? { createBlocks: true } : {}),
+          });
         }
       }
       const sel = document.getElementById('acesFileSelect');
-      if (sel && ![...sel.options].some((o) => o.value.toLowerCase() === chosenPath.toLowerCase())) {
+      if (sel && !globalPageOpen && ![...sel.options].some((o) => o.value.toLowerCase() === chosenPath.toLowerCase())) {
         const opt = document.createElement('option');
         opt.value = chosenPath;
         opt.textContent = chosenPath + ' (新替换)';
         sel.appendChild(opt);
       }
-      const jumpAfter = Boolean(document.getElementById('wpkJumpEdit') && document.getElementById('wpkJumpEdit').checked);
+      const jumpAfter = !globalPageOpen && Boolean(document.getElementById('wpkJumpEdit') && document.getElementById('wpkJumpEdit').checked);
       weaponPickerModal.classList.remove('open');
       wpkContext.onMutate();
       if (jumpAfter) {
@@ -5742,7 +5910,13 @@ async function loadSensorCatalogList() {
   const reqSeq = ++spkLoadSeq;
   const q = document.getElementById('spkSearch').value.trim();
   const res = await apiGet('/sensors/catalog?q=' + encodeURIComponent(q) + '&category=' + encodeURIComponent(spkCategory) + '&limit=150');
-  if (reqSeq !== spkLoadSeq || !res.ok) return;
+  if (reqSeq !== spkLoadSeq) return;
+  if (!res.ok) {
+    document.getElementById('spkStats').textContent = (lang === 'zh' ? '加载传感器库失败：' : 'Failed to load sensor catalog: ') + (res.error || 'error');
+    document.getElementById('spkList').innerHTML = '';
+    showToast((lang === 'zh' ? '加载传感器库失败：' : 'Failed to load sensor catalog: ') + (res.error || 'error'), 'err');
+    return;
+  }
 
   const chipsEl = document.getElementById('spkCategoryChips');
   let chipsHtml = '';
@@ -5824,9 +5998,9 @@ document.getElementById('btnTogglePatchPreview').addEventListener('click', () =>
     for (const [blkPath, opMap] of draftAcesByFile.entries()) {
       if (opMap.size > 0) acesPatches.push({ targetBlk: blkPath, ops: [...opMap.values()] });
     }
-    const wpcostChanges = {};
+    const wpcostChanges = Object.create(null);
     for (const [key, val] of Object.entries(draftWpcost)) {
-      const bv = currentDetail?.base?.[key];
+      const bv = ownLookup(currentDetail && currentDetail.base, key);
       if (val !== undefined && (bv === undefined || Math.abs(Number(val) - Number(bv)) > 1e-6)) wpcostChanges[key] = val;
     }
     const previewPayload = {
@@ -5837,6 +6011,17 @@ document.getElementById('btnTogglePatchPreview').addEventListener('click', () =>
     };
     if (draftWpcostRawText) previewPayload.wpcostRawText = draftWpcostRawText;
     if (draftAcesRawTexts.size > 0) previewPayload.acesRawTexts = Object.fromEntries(draftAcesRawTexts.entries());
+    if (currentDetail && isInfantryUnitClass(currentDetail.unitClass) && infantryGunData && infantryGunData.ok
+      && (draftInfGunOps.size > 0 || draftInfBulletOps.size > 0)) {
+      previewPayload.infantryGun = {
+        unitTemplate: infantryGunData.resolution.unitTemplate,
+        gunTemplate: infantryGunData.resolution.gunTemplate,
+        gunOps: [...draftInfGunOps.values()],
+        ...(draftInfBulletOps.size > 0 && infantryGunData.resolution.bulletBlk
+          ? { bulletBlk: infantryGunData.resolution.bulletBlk, bulletOps: [...draftInfBulletOps.values()] }
+          : {}),
+      };
+    }
     prevEl.value = JSON.stringify(previewPayload, null, 2);
     listEl.style.display = 'none';
     prevEl.style.display = 'block';
@@ -6007,13 +6192,15 @@ function openDiffModal() {
       btn.addEventListener('click', () => {
         const r = rows[Number(btn.getAttribute('data-diffrev'))];
         if (r.kind === 'wpcost') {
-          if (currentDetail.base[r.key] === undefined) delete draftWpcost[r.key];
-          else draftWpcost[r.key] = currentDetail.base[r.key];
+          const baseVal = ownLookup(currentDetail.base, r.key);
+          if (baseVal === undefined) delete draftWpcost[r.key];
+          else draftWpcost[r.key] = baseVal;
           renderWpcostFields();
         } else if (r.kind === 'wpcostRawText') {
           draftWpcostRawText = null;
           wpRawPreviewInspected = null;
-          refreshWpRawPreview().then(() => {
+          refreshWpRawPreview().then((ok) => {
+            if (!ok) return;
             syncWpRawModeUi();
             if (wpRawMode) loadWpRawText();
             else if (activeTab === 'wpcostRaw') renderWpcostRawView();
@@ -6021,11 +6208,13 @@ function openDiffModal() {
         } else if (r.kind === 'wpcostRaw') {
           draftWpcostRaw.delete(r.key);
           if (activeTab === 'wpcostRaw') renderWpcostRawView();
+          if (activeTab === 'tuning') { tuneState.clear(); renderTuningView(); }
         } else if (r.kind === 'acesRawText') {
           draftAcesRawTexts.delete(r.blkPath);
           if ((acesCurrentBlkPath || '').trim().toLowerCase() === r.blkPath) {
             acesRawPreviewInspected = null;
-            refreshAcesRawPreview().then(() => {
+            refreshAcesRawPreview().then((ok) => {
+              if (!ok) return;
               syncAcesRawModeUi();
               if (acesRawMode) loadAcesRawText();
               else if (activeTab === 'aces') renderAcesBlkView();
@@ -6114,8 +6303,11 @@ function getCurrentFilterPayload() {
 const profilesModal = document.getElementById('profilesModal');
 async function loadProfilesList() {
   const res = await apiGet('/profiles');
-  if (!res.ok) return;
   const listEl = document.getElementById('profilesList');
+  if (!res.ok) {
+    listEl.innerHTML = '<div style="padding:14px;text-align:center;color:#ffb4ae">' + esc((lang === 'zh' ? '加载方案列表失败：' : 'Failed to load profiles: ') + (res.error || 'error')) + '</div>';
+    return;
+  }
   listEl.innerHTML = (res.profiles || []).map((pr) => {
     const activeBadge = pr.active ? ('<span class="mod-dot">' + (lang === 'zh' ? '当前' : 'ACTIVE') + '</span>') : '';
     const switchBtn = pr.active ? '' : ('<button class="small primary" data-pswitch="' + esc(pr.id) + '">' + (lang === 'zh' ? '切换' : 'Switch') + '</button>');
@@ -6136,7 +6328,7 @@ async function loadProfilesList() {
             if (!saved) return;
           }
           if (globalDirty) {
-            const gSaved = await saveCurrentGlobal();
+            const gSaved = await saveCurrentGlobalFile();
             if (!gSaved) return;
           }
         }
@@ -6152,6 +6344,8 @@ async function loadProfilesList() {
         if (globalPageOpen) {
           await loadGlobalCatalog();
           if (globalSelectedItem) await selectGlobalFile(globalSelectedItem, true);
+        } else {
+          resetGlobalWorkspaceState();
         }
         showToast((lang === 'zh' ? '已切换到方案：' : 'Switched to profile: ') + r.name, 'ok');
       } else {
@@ -6192,7 +6386,7 @@ document.getElementById('btnCreateProfile').addEventListener('click', async () =
         if (!saved) return;
       }
       if (globalDirty) {
-        const gSaved = await saveCurrentGlobal();
+        const gSaved = await saveCurrentGlobalFile();
         if (!gSaved) return;
       }
     }
@@ -6208,6 +6402,8 @@ document.getElementById('btnCreateProfile').addEventListener('click', async () =
     if (globalPageOpen) {
       await loadGlobalCatalog();
       if (globalSelectedItem) await selectGlobalFile(globalSelectedItem, true);
+    } else {
+      resetGlobalWorkspaceState();
     }
     showToast((lang === 'zh' ? '已新建并切换到方案：' : 'Created & switched to profile: ') + r.name, 'ok');
   } else {
@@ -6219,12 +6415,17 @@ document.getElementById('btnCreateProfile').addEventListener('click', async () =
 const copyVehModal = document.getElementById('copyVehModal');
 let copyVehTimer = null;
 let copyTargetSeq = 0;
+let isCopyingVehicle = false;
 async function loadCopyTargets() {
   const reqSeq = ++copyTargetSeq;
   const q = document.getElementById('copyVehSearch').value.trim();
   const res = await apiGet('/vehicles?q=' + encodeURIComponent(q) + '&limit=40');
-  if (reqSeq !== copyTargetSeq || !res.ok) return;
+  if (reqSeq !== copyTargetSeq) return;
   const listEl = document.getElementById('copyVehList');
+  if (!res.ok) {
+    listEl.innerHTML = '<div style="padding:14px;text-align:center;color:#ffb4ae">' + esc((lang === 'zh' ? '加载目标载具失败：' : 'Failed to load targets: ') + (res.error || 'error')) + '</div>';
+    return;
+  }
   const items = (res.items || []).filter((it) => it.id !== selectedId);
   if (!items.length) {
     listEl.innerHTML = '<div style="padding:14px;text-align:center;color:var(--muted)">' + (lang === 'zh' ? '未找到匹配目标载具。' : 'No matching target vehicles.') + '</div>';
@@ -6236,22 +6437,27 @@ async function loadCopyTargets() {
     + '</div>').join('');
   for (const row of listEl.querySelectorAll('[data-copyto]')) {
     row.addEventListener('click', async () => {
-      if (!currentDetail) return;
-      const toId = row.getAttribute('data-copyto');
-      const includeWpcost = document.getElementById('copyIncWpcost').checked;
-      const includeAces = document.getElementById('copyIncAces').checked;
-      const r = await apiPost('/vehicle/copy', { fromId: currentDetail.id, toId, includeWpcost, includeAces });
-      if (r.ok) {
-        copyVehModal.classList.remove('open');
-        await loadList(false);
-        showToast(
-          lang === 'zh'
-            ? ('已将配置复制到 ' + toId + '（映射 ' + r.remappedFiles + ' 个 BLK 文件）！')
-            : ('Copied config to ' + toId + ' (remapped ' + r.remappedFiles + ' BLK files)!'),
-          'ok'
-        );
-      } else {
-        showToast((lang === 'zh' ? '复制失败: ' : 'Copy failed: ') + (r.error || 'error'), 'err');
+      if (!currentDetail || isCopyingVehicle) return;
+      isCopyingVehicle = true;
+      try {
+        const toId = row.getAttribute('data-copyto');
+        const includeWpcost = document.getElementById('copyIncWpcost').checked;
+        const includeAces = document.getElementById('copyIncAces').checked;
+        const r = await apiPost('/vehicle/copy', { fromId: currentDetail.id, toId, includeWpcost, includeAces });
+        if (r.ok) {
+          copyVehModal.classList.remove('open');
+          await loadList(false);
+          showToast(
+            lang === 'zh'
+              ? ('已将配置复制到 ' + toId + '（映射 ' + r.remappedFiles + ' 个 BLK 文件）！')
+              : ('Copied config to ' + toId + ' (remapped ' + r.remappedFiles + ' BLK files)!'),
+            'ok'
+          );
+        } else {
+          showToast((lang === 'zh' ? '复制失败: ' : 'Copy failed: ') + (r.error || 'error'), 'err');
+        }
+      } finally {
+        isCopyingVehicle = false;
       }
     });
   }
@@ -6280,10 +6486,28 @@ document.getElementById('btnBatchModal').addEventListener('click', () => {
 });
 document.getElementById('btnBatchClose').addEventListener('click', () => batchModal.classList.remove('open'));
 
+function parseBatchFactor(inputId, min, max, fallback) {
+  const raw = String(document.getElementById(inputId)?.value ?? '').trim();
+  if (raw === '') return fallback;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < min || n > max) return NaN;
+  return n;
+}
+
+let isRunningBatch = false;
 async function runBatchAction(action, labelZh, labelEn) {
+  if (isRunningBatch) return;
   const filter = getCurrentFilterPayload();
-  const rewardFactor = Number(document.getElementById('batchRewardFactor').value) || 2;
-  const combatFactor = Number(document.getElementById('batchCombatFactor').value) || 2;
+  const rewardFactor = parseBatchFactor('batchRewardFactor', 0.1, 100, 2);
+  const combatFactor = parseBatchFactor('batchCombatFactor', 0.1, 20, 2);
+  if (action === 'rewardMul' && !Number.isFinite(rewardFactor)) {
+    showToast(lang === 'zh' ? '收益倍率必须在 0.1 ~ 100 之间' : 'Reward multiplier must be between 0.1 and 100', 'err');
+    return;
+  }
+  if ((action === 'turretSpeedMul' || action === 'fireRateMul' || action === 'bulletsMul' || action === 'powerMul') && !Number.isFinite(combatFactor)) {
+    showToast(lang === 'zh' ? '实战性能倍率必须在 0.1 ~ 20 之间' : 'Combat multiplier must be between 0.1 and 20', 'err');
+    return;
+  }
   batchModal.classList.remove('open');
   if (hasPendingWork()) {
     const choice = await openUnsavedGuardModal();
@@ -6300,40 +6524,50 @@ async function runBatchAction(action, labelZh, labelEn) {
       : ('Apply "' + labelEn + '" to all currently filtered vehicles?')
   );
   if (!ok) return;
-  const res = await apiPost('/batch', { action, filter, rewardFactor, combatFactor });
-  if (res.ok) {
-    await loadList(false);
-    if (selectedId) await selectVehicle(selectedId, true);
-    showToast(
-      lang === 'zh'
-        ? ('批量操作完成，共处理 ' + res.affectedCount + ' 辆载具。')
-        : ('Batch completed: ' + res.affectedCount + ' vehicles updated.'),
-      'ok'
-    );
-  } else {
-    showToast((lang === 'zh' ? '批量操作失败: ' : 'Batch failed: ') + (res.error || 'error'), 'err');
+  isRunningBatch = true;
+  try {
+    const res = await apiPost('/batch', { action, filter, rewardFactor: Number.isFinite(rewardFactor) ? rewardFactor : 2, combatFactor: Number.isFinite(combatFactor) ? combatFactor : 2 });
+    if (res.ok) {
+      await loadList(false);
+      if (selectedId) await selectVehicle(selectedId, true);
+      showToast(
+        lang === 'zh'
+          ? ('批量操作完成，共处理 ' + res.affectedCount + ' 辆载具。')
+          : ('Batch completed: ' + res.affectedCount + ' vehicles updated.'),
+        'ok'
+      );
+    } else {
+      showToast((lang === 'zh' ? '批量操作失败: ' : 'Batch failed: ') + (res.error || 'error'), 'err');
+    }
+  } finally {
+    isRunningBatch = false;
   }
 }
 document.getElementById('btnBatchFreeRepair').addEventListener('click', () => runBatchAction('freeRepair', '全部 0 维修费', 'Zero Repair Cost'));
 document.getElementById('btnBatchCheapBuy').addEventListener('click', () => runBatchAction('cheapBuy', '1 银狮购车 / 0 研发点', '1 SL Buy / 0 RP'));
 document.getElementById('btnBatchRewardMul').addEventListener('click', () => {
-  const f = Number(document.getElementById('batchRewardFactor').value) || 2;
+  const f = parseBatchFactor('batchRewardFactor', 0.1, 100, 2);
+  if (!Number.isFinite(f)) { showToast(lang === 'zh' ? '收益倍率必须在 0.1 ~ 100 之间' : 'Reward multiplier must be between 0.1 and 100', 'err'); return; }
   runBatchAction('rewardMul', f + '× 银狮与研发收益倍率', f + 'x SL & RP Multipliers');
 });
 document.getElementById('btnBatchTurretMul').addEventListener('click', () => {
-  const f = Number(document.getElementById('batchCombatFactor').value) || 2;
+  const f = parseBatchFactor('batchCombatFactor', 0.1, 20, 2);
+  if (!Number.isFinite(f)) { showToast(lang === 'zh' ? '实战性能倍率必须在 0.1 ~ 20 之间' : 'Combat multiplier must be between 0.1 and 20', 'err'); return; }
   runBatchAction('turretSpeedMul', '炮塔/转塔转速 ×' + f, 'Turret Traverse x' + f);
 });
 document.getElementById('btnBatchFireRateMul').addEventListener('click', () => {
-  const f = Number(document.getElementById('batchCombatFactor').value) || 2;
+  const f = parseBatchFactor('batchCombatFactor', 0.1, 20, 2);
+  if (!Number.isFinite(f)) { showToast(lang === 'zh' ? '实战性能倍率必须在 0.1 ~ 20 之间' : 'Combat multiplier must be between 0.1 and 20', 'err'); return; }
   runBatchAction('fireRateMul', '装填与射速 ×' + f, 'Reload / Fire Rate x' + f);
 });
 document.getElementById('btnBatchBulletsMul').addEventListener('click', () => {
-  const f = Number(document.getElementById('batchCombatFactor').value) || 2;
+  const f = parseBatchFactor('batchCombatFactor', 0.1, 20, 2);
+  if (!Number.isFinite(f)) { showToast(lang === 'zh' ? '实战性能倍率必须在 0.1 ~ 20 之间' : 'Combat multiplier must be between 0.1 and 20', 'err'); return; }
   runBatchAction('bulletsMul', '主副武器备弹量 ×' + f, 'Ammo Capacity x' + f);
 });
 document.getElementById('btnBatchPowerMul').addEventListener('click', () => {
-  const f = Number(document.getElementById('batchCombatFactor').value) || 2;
+  const f = parseBatchFactor('batchCombatFactor', 0.1, 20, 2);
+  if (!Number.isFinite(f)) { showToast(lang === 'zh' ? '实战性能倍率必须在 0.1 ~ 20 之间' : 'Combat multiplier must be between 0.1 and 20', 'err'); return; }
   runBatchAction('powerMul', '发动机马力/推力 ×' + f, 'Engine Power / Thrust x' + f);
 });
 document.getElementById('btnBatchResetFiltered').addEventListener('click', () => runBatchAction('resetFiltered', '还原当前筛选范围内的已修改载具', 'Reset Filtered Vehicles'));
@@ -6406,13 +6640,16 @@ async function loadAcesRawText() {
   const ta = document.getElementById('acesRawTextarea');
   if (draftAcesRawTexts.has(blkKey)) {
     const saved = draftAcesRawTexts.get(blkKey);
-    acesRawBaselineText = saved;
+    // Never overwrite stock baseline with an unsaved draft: preserve stock text from acesRawStockByBlk.
+    acesRawBaselineText = acesRawStockByBlk.has(blkKey) ? acesRawStockByBlk.get(blkKey) : null;
+    acesRawLoadedBlkKey = blkKey;
     ta.readOnly = false;
     ta.value = saved;
     updateRawTextStats('acesRawStats', saved);
     syncAcesRawModeUi();
     return;
   }
+  acesRawLoadedBlkKey = '';
   ta.readOnly = true;
   ta.value = lang === 'zh' ? '// 正在读取原始 BLK 文本...' : '// Loading raw BLK text...';
   try {
@@ -6424,7 +6661,9 @@ async function loadAcesRawText() {
       showToast((lang === 'zh' ? '读取原始 BLK 失败：' : 'Failed to load raw BLK: ') + (res.error || 'unknown'), 'err');
       return;
     }
-    acesRawBaselineText = res.text;
+    if (!res.hasSavedRaw) acesRawStockByBlk.set(blkKey, res.text);
+    acesRawBaselineText = res.hasSavedRaw ? (acesRawStockByBlk.has(blkKey) ? acesRawStockByBlk.get(blkKey) : null) : res.text;
+    acesRawLoadedBlkKey = blkKey;
     ta.readOnly = false;
     ta.value = res.text;
     updateRawTextStats('acesRawStats', res.text);
@@ -6470,7 +6709,7 @@ async function loadWpRawText() {
   const reqVehId = currentDetail.id;
   const ta = document.getElementById('wpRawTextarea');
   if (draftWpcostRawText !== null && draftWpcostRawText.length > 0) {
-    wpRawBaselineText = draftWpcostRawText;
+    wpRawBaselineText = wpRawStockText;
     ta.readOnly = false;
     ta.value = draftWpcostRawText;
     updateRawTextStats('wpRawStats', draftWpcostRawText);
@@ -6487,7 +6726,8 @@ async function loadWpRawText() {
       showToast((lang === 'zh' ? '读取 wpcost 原始块失败：' : 'Failed to load wpcost raw block: ') + (res.error || 'unknown'), 'err');
       return;
     }
-    wpRawBaselineText = res.text;
+    if (!res.hasSavedRaw) wpRawStockText = res.text;
+    wpRawBaselineText = res.hasSavedRaw ? wpRawStockText : res.text;
     ta.readOnly = false;
     ta.value = res.text;
     updateRawTextStats('wpRawStats', res.text);
@@ -6621,23 +6861,26 @@ document.getElementById('btnAcesRawValidate').addEventListener('click', () => va
 document.getElementById('btnAcesRawCopy').addEventListener('click', () => copyRawBlkText(document.getElementById('acesRawTextarea').value));
 const acesRawTa = document.getElementById('acesRawTextarea');
 bindRawTextareaTabKey(acesRawTa);
+let acesRawUiTimer = null;
 acesRawTa.addEventListener('input', () => {
   if (acesRawTa.readOnly) return;
   const blkKey = (acesCurrentBlkPath || '').trim().toLowerCase();
-  if (!blkKey) return;
+  if (!blkKey || acesRawLoadedBlkKey !== blkKey) return;
   const val = acesRawTa.value;
-  updateRawTextStats('acesRawStats', val);
-  const hasSavedOnServer = Boolean(currentDetail && currentDetail.acesRawTexts && currentDetail.acesRawTexts[blkKey]);
-  if (val === acesRawBaselineText && !hasSavedOnServer) {
+  const savedMap = currentDetail && currentDetail.acesRawTexts ? currentDetail.acesRawTexts : null;
+  const hasSavedOnServer = Boolean(savedMap && Object.keys(savedMap).some((k) => k.toLowerCase() === blkKey && savedMap[k]));
+  if (acesRawBaselineText !== null && val === acesRawBaselineText && !hasSavedOnServer) {
     draftAcesRawTexts.delete(blkKey);
+  } else {
+    draftAcesRawTexts.set(blkKey, val);
+    setDirty(true);
+  }
+  clearTimeout(acesRawUiTimer);
+  acesRawUiTimer = setTimeout(() => {
+    updateRawTextStats('acesRawStats', acesRawTa.value);
     updateModSummaryBadges();
     syncAcesRawModeUi();
-    return;
-  }
-  draftAcesRawTexts.set(blkKey, val);
-  setDirty(true);
-  updateModSummaryBadges();
-  syncAcesRawModeUi();
+  }, 120);
 });
 
 document.getElementById('btnWpRawMode').addEventListener('click', async () => {
@@ -6674,21 +6917,23 @@ document.getElementById('btnWpRawValidate').addEventListener('click', () => vali
 document.getElementById('btnWpRawCopy').addEventListener('click', () => copyRawBlkText(document.getElementById('wpRawTextarea').value));
 const wpRawTa = document.getElementById('wpRawTextarea');
 bindRawTextareaTabKey(wpRawTa);
+let wpRawUiTimer = null;
 wpRawTa.addEventListener('input', () => {
   if (wpRawTa.readOnly) return;
   const val = wpRawTa.value;
-  updateRawTextStats('wpRawStats', val);
   const hasSavedOnServer = Boolean(currentDetail && currentDetail.wpcostRawText);
-  if (val === wpRawBaselineText && !hasSavedOnServer) {
+  if (wpRawBaselineText !== null && val === wpRawBaselineText && !hasSavedOnServer) {
     draftWpcostRawText = null;
+  } else {
+    draftWpcostRawText = val;
+    setDirty(true);
+  }
+  clearTimeout(wpRawUiTimer);
+  wpRawUiTimer = setTimeout(() => {
+    updateRawTextStats('wpRawStats', wpRawTa.value);
     updateModSummaryBadges();
     syncWpRawModeUi();
-    return;
-  }
-  draftWpcostRawText = val;
-  setDirty(true);
-  updateModSummaryBadges();
-  syncWpRawModeUi();
+  }, 120);
 });
 
 // =========================================================================
@@ -6702,13 +6947,27 @@ let globalDraftOps = new Map();
 let globalDraftRawText = null;
 let globalSavedRawText = null;
 let globalRawMode = false;
-let globalRawBaselineText = '';
+let globalRawBaselineText = null;
+let globalRawStockText = null;
 let globalRawPreviewInspected = null;
 let globalPage = 0;
 let globalSectionFilter = '';
 let globalAllOpen = true;
 let globalDirty = false;
 let lastModifiedGlobalsCount = 0;
+
+function resetGlobalWorkspaceState() {
+  globalSelectedItem = null;
+  globalInspected = null;
+  globalRawPreviewInspected = null;
+  globalDraftOps = new Map();
+  globalDraftRawText = null;
+  globalSavedRawText = null;
+  globalRawMode = false;
+  globalRawBaselineText = null;
+  globalRawStockText = null;
+  setGlobalDirty(false);
+}
 
 function updateGlobalPageButtonLabel(count) {
   if (typeof count === 'number') lastModifiedGlobalsCount = count;
@@ -6870,7 +7129,7 @@ async function loadGlobalRawText() {
   const reqPath = globalSelectedItem.path;
   const ta = document.getElementById('gRawTextarea');
   if (globalDraftRawText !== null && globalDraftRawText.length > 0) {
-    globalRawBaselineText = globalDraftRawText;
+    globalRawBaselineText = globalRawStockText;
     ta.readOnly = false;
     ta.value = globalDraftRawText;
     updateRawTextStats('gRawStats', globalDraftRawText);
@@ -6888,7 +7147,8 @@ async function loadGlobalRawText() {
       showToast((lang === 'zh' ? '读取全局原始 BLK 失败：' : 'Failed to load global raw BLK: ') + (res.error || 'unknown'), 'err');
       return;
     }
-    globalRawBaselineText = res.text;
+    if (!res.hasSavedRaw) globalRawStockText = res.text;
+    globalRawBaselineText = res.hasSavedRaw ? globalRawStockText : res.text;
     ta.readOnly = false;
     ta.value = res.text;
     updateRawTextStats('gRawStats', res.text);
@@ -6936,6 +7196,7 @@ function renderGlobalSourceBadge(res) {
     : (lang === 'zh' ? '读取失败: ' : 'Load failed: ') + (res.error || 'unknown');
 }
 async function selectGlobalFile(item, skipDirtyCheck) {
+  if (!skipDirtyCheck && globalSelectedItem && globalSelectedItem.pack === item.pack && globalSelectedItem.path === item.path) return;
   if (!skipDirtyCheck && globalDirty && globalSelectedItem && (globalSelectedItem.pack !== item.pack || globalSelectedItem.path !== item.path)) {
     const choice = await openUnsavedGuardModal();
     if (choice === 'cancel') return;
@@ -6945,35 +7206,31 @@ async function selectGlobalFile(item, skipDirtyCheck) {
     }
   }
   const reqSeq = ++globalSelectSeq;
-  globalSelectedItem = item;
-  globalInspected = null;
-  globalRawPreviewInspected = null;
-  globalDraftOps = new Map();
-  globalDraftRawText = null;
-  globalSavedRawText = null;
-  globalRawMode = false;
-  globalRawBaselineText = '';
-  globalPage = 0;
-  globalSectionFilter = '';
-  setGlobalDirty(false);
-  renderGlobalFileList();
-
-  document.getElementById('globalEmptyState').style.display = 'none';
-  document.getElementById('globalEditorContent').style.display = 'flex';
-  document.getElementById('gFileTitle').textContent = lang === 'zh' ? item.titleZh : item.titleEn;
-  document.getElementById('gFilePack').textContent = item.pack;
-  document.getElementById('gFilePath').textContent = item.path;
-  document.getElementById('gFileDesc').textContent = lang === 'zh' ? item.descZh : item.descEn;
-  document.getElementById('gSectionsContainer').innerHTML = '<div class="section" style="text-align:center;color:var(--muted);padding:20px">'
-    + (lang === 'zh' ? '正在解码全局 BLK 参数...' : 'Decoding global BLK parameters...')
-    + '</div>';
-  syncGlobalRawModeUi();
-
   try {
     const q = new URLSearchParams({ pack: item.pack, path: item.path });
     const res = await apiGet('/globals/inspect?' + q.toString());
-    if (reqSeq !== globalSelectSeq || !globalSelectedItem || globalSelectedItem.pack !== item.pack || globalSelectedItem.path !== item.path) return;
+    if (reqSeq !== globalSelectSeq) return;
+    globalSelectedItem = item;
     globalInspected = res;
+    globalRawPreviewInspected = null;
+    globalDraftOps = new Map();
+    globalDraftRawText = null;
+    globalSavedRawText = null;
+    globalRawMode = false;
+    globalRawBaselineText = null;
+    globalRawStockText = null;
+    globalPage = 0;
+    globalSectionFilter = '';
+    setGlobalDirty(false);
+    renderGlobalFileList();
+
+    document.getElementById('globalEmptyState').style.display = 'none';
+    document.getElementById('globalEditorContent').style.display = 'flex';
+    document.getElementById('gFileTitle').textContent = lang === 'zh' ? item.titleZh : item.titleEn;
+    document.getElementById('gFilePack').textContent = item.pack;
+    document.getElementById('gFilePath').textContent = item.path;
+    document.getElementById('gFileDesc').textContent = lang === 'zh' ? item.descZh : item.descEn;
+
     for (const op of res.ops || []) {
       globalDraftOps.set(paramKey((op.path || []).join('/'), op.name), op);
     }
@@ -6994,8 +7251,7 @@ async function selectGlobalFile(item, skipDirtyCheck) {
     renderGlobalBlkView();
   } catch (err) {
     if (reqSeq !== globalSelectSeq) return;
-    document.getElementById('gSectionsContainer').innerHTML = '<div class="section" style="text-align:center;color:#ffb4ae;padding:20px">'
-      + (lang === 'zh' ? '加载全局 BLK 失败：' : 'Failed to load global BLK: ') + esc(err && err.message ? err.message : String(err)) + '</div>';
+    showToast((lang === 'zh' ? '加载全局 BLK 失败：' : 'Failed to load global BLK: ') + (err && err.message ? err.message : String(err)), 'err');
   }
 }
 
@@ -7052,6 +7308,11 @@ async function toggleGlobalWorkspace(open) {
     if (choice === 'save') {
       const saved = await saveCurrentVehicle();
       if (!saved) return;
+    } else if (choice === 'discard') {
+      setDirty(false);
+      tuneState.clear();
+      if (typeof tuneCards !== 'undefined') tuneCards = [];
+      if (selectedId) await selectVehicle(selectedId, true);
     }
   } else if (!open && globalDirty) {
     const choice = await openUnsavedGuardModal();
@@ -7059,6 +7320,9 @@ async function toggleGlobalWorkspace(open) {
     if (choice === 'save') {
       const saved = await saveCurrentGlobalFile();
       if (!saved) return;
+    } else if (choice === 'discard') {
+      setGlobalDirty(false);
+      if (globalSelectedItem) await selectGlobalFile(globalSelectedItem, true);
     }
   }
   globalPageOpen = open;
@@ -7069,6 +7333,8 @@ async function toggleGlobalWorkspace(open) {
     await loadGlobalCatalog();
     if (!globalSelectedItem && globalCatalogItems.length > 0) {
       await selectGlobalFile(globalCatalogItems[0], true);
+    } else if (globalSelectedItem) {
+      await selectGlobalFile(globalSelectedItem, true);
     }
   }
 }
@@ -7144,20 +7410,22 @@ document.getElementById('btnGRawValidate').addEventListener('click', () => valid
 document.getElementById('btnGRawCopy').addEventListener('click', () => copyRawBlkText(document.getElementById('gRawTextarea').value));
 const gRawTa = document.getElementById('gRawTextarea');
 bindRawTextareaTabKey(gRawTa);
+let gRawUiTimer = null;
 gRawTa.addEventListener('input', () => {
   if (gRawTa.readOnly) return;
   const val = gRawTa.value;
-  updateRawTextStats('gRawStats', val);
-  if (val === globalRawBaselineText && !globalSavedRawText) {
+  if (globalRawBaselineText !== null && val === globalRawBaselineText && !globalSavedRawText) {
     globalDraftRawText = null;
+  } else {
+    globalDraftRawText = val;
+    setGlobalDirty(true);
+  }
+  clearTimeout(gRawUiTimer);
+  gRawUiTimer = setTimeout(() => {
+    updateRawTextStats('gRawStats', gRawTa.value);
     updateGlobalModSummary();
     syncGlobalRawModeUi();
-    return;
-  }
-  globalDraftRawText = val;
-  setGlobalDirty(true);
-  updateGlobalModSummary();
-  syncGlobalRawModeUi();
+  }, 120);
 });
 
 document.getElementById('btnAddCustomG').addEventListener('click', () => {
@@ -7196,30 +7464,67 @@ document.getElementById('btnAddCustomG').addEventListener('click', () => {
   showToast((lang === 'zh' ? '已添加全局自定义参数 ' : 'Added global custom param ') + name, 'ok');
 });
 
+let isResettingGlobal = false;
 document.getElementById('btnSaveGlobalFile').addEventListener('click', saveCurrentGlobalFile);
 document.getElementById('btnResetGlobalFile').addEventListener('click', async () => {
-  if (!globalSelectedItem) return;
+  if (!globalSelectedItem || isResettingGlobal || isSavingGlobal) return;
   const targetItem = globalSelectedItem;
   const ok = await openConfirmModal(
     lang === 'zh' ? '还原当前全局文件' : 'Reset Global File',
     (lang === 'zh' ? '确定要清空全局文件「' : 'Reset all overrides for "') + targetItem.path + (lang === 'zh' ? '」的全部修改并还原为原版吗？' : '"?'),
   );
   if (!ok) return;
-  const res = await apiPost('/globals/reset', { pack: targetItem.pack, path: targetItem.path });
-  if (res.ok) {
-    await loadGlobalCatalog();
-    await selectGlobalFile(targetItem, true);
-    await loadList(false);
-    showToast(lang === 'zh' ? '已还原该全局文件为原版。' : 'Global file reset to stock.', 'ok');
-  } else {
-    showToast((lang === 'zh' ? '还原失败：' : 'Reset failed: ') + (res.error || 'error'), 'err');
+  isResettingGlobal = true;
+  try {
+    const res = await apiPost('/globals/reset', { pack: targetItem.pack, path: targetItem.path });
+    if (res.ok) {
+      await loadGlobalCatalog();
+      await selectGlobalFile(targetItem, true);
+      await loadList(false);
+      showToast(lang === 'zh' ? '已还原该全局文件为原版。' : 'Global file reset to stock.', 'ok');
+    } else {
+      showToast((lang === 'zh' ? '还原失败：' : 'Reset failed: ') + (res.error || 'error'), 'err');
+    }
+  } finally {
+    isResettingGlobal = false;
   }
 });
 
-// Ctrl+S / Cmd+S quick save shortcut
+// Close non-blocking modals on backdrop click and Escape key
+for (const m of [weaponPickerModal, sensorPickerModal, diffModal, profilesModal, copyVehModal, batchModal, exportModal, importModal]) {
+  if (!m) continue;
+  m.addEventListener('click', (ev) => {
+    if (ev.target === m) m.classList.remove('open');
+  });
+}
+
+// Ctrl+S / Cmd+S quick save shortcut + Escape to close top open modal
 window.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape') {
+    const confirmM = document.getElementById('confirmModal');
+    if (confirmM && confirmM.classList.contains('open')) {
+      document.getElementById('btnConfirmCancel')?.click();
+      return;
+    }
+    const unsavedM = document.getElementById('unsavedModal');
+    if (unsavedM && unsavedM.classList.contains('open')) {
+      document.getElementById('btnUnsavedCancel')?.click();
+      return;
+    }
+    for (const m of [weaponPickerModal, sensorPickerModal, diffModal, profilesModal, copyVehModal, batchModal, exportModal, importModal]) {
+      if (m && m.classList.contains('open')) {
+        m.classList.remove('open');
+        return;
+      }
+    }
+    return;
+  }
   if ((ev.ctrlKey || ev.metaKey) && String(ev.key || '').toLowerCase() === 's') {
     ev.preventDefault();
+    // Commit any active focused input/select (`change` fires on blur) before saving.
+    if (document.activeElement && typeof document.activeElement.blur === 'function') {
+      document.activeElement.blur();
+    }
     if (globalPageOpen && globalSelectedItem) {
       document.getElementById('btnSaveGlobalFile').click();
     } else if (selectedId) {

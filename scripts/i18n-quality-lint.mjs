@@ -64,9 +64,18 @@ for (const lang of ['zh', 'en']) {
 }
 const out = argAfter('--json');
 if (out) fs.writeFileSync(out, JSON.stringify(result, null, 2));
+const strictMode = process.argv.includes('--strict');
+let hardFailures = 0;
+let strictFailures = 0;
 for (const lang of ['zh', 'en']) {
   console.log('== ' + lang + ' ==');
   for (const [domain, r] of Object.entries(result[lang])) {
     console.log('  ' + domain.padEnd(16) + ' flagged ' + String(r.flaggedContexts).padStart(4) + '/' + String(r.contexts).padEnd(5) + ' ctx  rows ' + String(r.flaggedRows).padStart(6) + '/' + r.rows + '  template ' + r.template.length + '  langMix ' + r.langMix.length + '  unitConflict ' + r.unitConflict.length + '  trivial ' + r.trivial.length);
+    hardFailures += r.langMix.length + r.unitConflict.length;
+    strictFailures += r.trivial.length + r.template.length;
   }
+}
+if (hardFailures > 0 || (strictMode && strictFailures > 0)) {
+  console.error('i18n-quality-lint failed: hardFailures=' + hardFailures + ', strictFailures=' + strictFailures);
+  process.exitCode = 1;
 }

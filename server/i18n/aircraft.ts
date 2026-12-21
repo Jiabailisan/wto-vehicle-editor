@@ -307,7 +307,9 @@ export const AIRCRAFT_CONTEXT_RULES: readonly ContextParamRule[] = [
     "pathIncludes": "weaponslots",
     "name": "mass",
     "zh": "挂架 / 外挂附加质量 (kg)",
-    "effect": "该挂架或外挂武器增加的额外挂载质量，影响飞机机动与爬升。"
+    "effect": "该挂架或外挂武器增加的额外挂载质量，影响飞机机动与爬升。",
+    "enZh": "Pylon / store added mass (kg)",
+    "enEffect": "Additional mass added by this pylon or external store; affects maneuverability and climb rate."
   },
   {
     "domains": [
@@ -316,7 +318,9 @@ export const AIRCRAFT_CONTEXT_RULES: readonly ContextParamRule[] = [
     "pathIncludes": "propeller",
     "name": "mass",
     "zh": "螺旋桨质量 (kg)",
-    "effect": "影响机头重心分布与螺旋桨转动惯量。"
+    "effect": "影响机头重心分布与螺旋桨转动惯量。",
+    "enZh": "Propeller mass (kg)",
+    "enEffect": "Affects nose centre-of-gravity distribution and propeller moment of inertia."
   },
   {
     "domains": [
@@ -325,7 +329,9 @@ export const AIRCRAFT_CONTEXT_RULES: readonly ContextParamRule[] = [
     "pathIncludes": "propeller",
     "name": "pitch",
     "zh": "螺旋桨桨距角 (°)",
-    "effect": "控制螺旋桨桨叶迎角/桨距范围，影响拉力与高空推进效率。"
+    "effect": "控制螺旋桨桨叶迎角/桨距范围，影响拉力与高空推进效率。",
+    "enZh": "Propeller blade pitch angle (°)",
+    "enEffect": "Blade pitch range of the propeller; affects thrust and high-altitude propulsion efficiency."
   },
   {
     "domains": [
@@ -334,7 +340,9 @@ export const AIRCRAFT_CONTEXT_RULES: readonly ContextParamRule[] = [
     "pathIncludes": "propeller",
     "name": "pos",
     "zh": "螺旋桨桨毂中心坐标",
-    "effect": "定义螺旋桨拉力作用点相对于机身原点的三维坐标。"
+    "effect": "定义螺旋桨拉力作用点相对于机身原点的三维坐标。",
+    "enZh": "Propeller hub centre position",
+    "enEffect": "3D coordinates of the propeller thrust centre relative to the airframe origin."
   },
   {
     "domains": [
@@ -343,7 +351,9 @@ export const AIRCRAFT_CONTEXT_RULES: readonly ContextParamRule[] = [
     "pathIncludes": "cockpit",
     "name": "pos",
     "zh": "座舱视角 / 仪表坐标",
-    "effect": "定义座舱内飞行员视角或仪表部件的空间位置。"
+    "effect": "定义座舱内飞行员视角或仪表部件的空间位置。",
+    "enZh": "Cockpit view / gauge position",
+    "enEffect": "3D position of the pilot camera or instrument element inside the cockpit."
   },
   {
     "domains": [
@@ -352,7 +362,9 @@ export const AIRCRAFT_CONTEXT_RULES: readonly ContextParamRule[] = [
     "pathIncludes": "cockpit",
     "name": "range",
     "zh": "座舱仪表量程范围",
-    "effect": "定义座舱仪表指针的刻度显示范围，纯视觉参数。"
+    "effect": "定义座舱仪表指针的刻度显示范围，纯视觉参数。",
+    "enZh": "Cockpit gauge scale range",
+    "enEffect": "Display scale range of the cockpit instrument needle; purely visual."
   },
   {
     "domains": [
@@ -361,7 +373,9 @@ export const AIRCRAFT_CONTEXT_RULES: readonly ContextParamRule[] = [
     "pathIncludes": "sensors",
     "name": "blk",
     "zh": "机载雷达 / 告警传感器配置",
-    "effect": "指向该飞机搭载的机载雷达、RWR 或 MAW 传感器配置文件。"
+    "effect": "指向该飞机搭载的机载雷达、RWR 或 MAW 传感器配置文件。",
+    "enZh": "Airborne radar / warning sensor BLK",
+    "enEffect": "Path to the radar, RWR or MAW sensor configuration file mounted on this aircraft."
   },
   {
     "domains": [
@@ -370,7 +384,9 @@ export const AIRCRAFT_CONTEXT_RULES: readonly ContextParamRule[] = [
     "pathIncludes": "enginetype",
     "name": "type",
     "zh": "航空发动机类型",
-    "effect": "声明该发动机类型（如 Jet 喷气 / Inline 直列 / Radial 星型），一般保持默认。"
+    "effect": "声明该发动机类型（如 Jet 喷气 / Inline 直列 / Radial 星型），一般保持默认。",
+    "enZh": "Aircraft engine type",
+    "enEffect": "Declares the engine class (e.g. Jet, Inline, Radial); keep the default."
   }
 ];
 

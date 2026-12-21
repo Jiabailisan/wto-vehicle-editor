@@ -9,14 +9,14 @@
     "zh-CN": "游戏内载具参数修改器",
     "en": "In-Game Vehicle Parameter Editor"
   },
-  "version": "1.6.15",
+  "version": "1.6.16",
   "author": "Jiabailisan",
   "description": {
     "zh-CN": "游戏内可视化参数编辑器，支持陆军、固定翼、直升机、海军与步兵的常用参数、经济与分房权重，以及 aces.vromfs.bin 和 wpcost.blk 原始参数浏览、编辑与增量补丁生成。",
     "en": "In-game visual parameter editor for ground vehicles, fixed-wing aircraft, helicopters, naval units and infantry: curated parameters, economy/BR, raw aces.vromfs.bin and wpcost.blk inspection, editing and incremental patch generation."
   },
   "api_version": "0.1-experimental",
-  "game_versions": ["2.61.0.*"],
+  "game_versions": ["2.61.*", "2.63.*"],
   // Infantry mods must load BEFORE this one: this mod wraps BattleMatchmaker.enqueue to redirect AI
   // bot-pool entries to untouched stock clones, and a mod loaded later wraps that same method on top,
   // so its roster (customBots.humans) is added after the redirect and never seen. A missing id is

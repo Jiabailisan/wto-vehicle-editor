@@ -268,7 +268,9 @@ export const HELICOPTER_CONTEXT_RULES: readonly ContextParamRule[] = [
     "pathIncludes": "weaponslots",
     "name": "mass",
     "zh": "短翼挂架 / 导弹外挂质量 (kg)",
-    "effect": "该挂架或外挂武器增加的额外质量，影响直升机悬停推重比。"
+    "effect": "该挂架或外挂武器增加的额外质量，影响直升机悬停推重比。",
+    "enZh": "Stub-wing pylon / missile mass (kg)",
+    "enEffect": "Additional mass added by this pylon or external store; affects helicopter hover thrust-to-weight."
   },
   {
     "domains": [
@@ -277,7 +279,9 @@ export const HELICOPTER_CONTEXT_RULES: readonly ContextParamRule[] = [
     "pathIncludes": "propeller",
     "name": "mass",
     "zh": "主旋翼 / 尾桨质量 (kg)",
-    "effect": "影响旋翼转动惯量与整机重心分布。"
+    "effect": "影响旋翼转动惯量与整机重心分布。",
+    "enZh": "Main / tail rotor mass (kg)",
+    "enEffect": "Affects rotor moment of inertia and overall centre-of-gravity distribution."
   },
   {
     "domains": [
@@ -286,7 +290,9 @@ export const HELICOPTER_CONTEXT_RULES: readonly ContextParamRule[] = [
     "pathIncludes": "propeller",
     "name": "pitch",
     "zh": "旋翼总距 / 周期变距角 (°)",
-    "effect": "控制旋翼桨叶迎角范围，影响升力与机动响应。"
+    "effect": "控制旋翼桨叶迎角范围，影响升力与机动响应。",
+    "enZh": "Rotor collective / cyclic pitch (°)",
+    "enEffect": "Blade pitch range of the rotor; controls lift and agility response."
   },
   {
     "domains": [
@@ -295,7 +301,9 @@ export const HELICOPTER_CONTEXT_RULES: readonly ContextParamRule[] = [
     "pathIncludes": "propeller",
     "name": "pos",
     "zh": "旋翼 / 尾桨桨毂坐标",
-    "effect": "定义主旋翼或尾桨升力/反扭矩中心坐标。"
+    "effect": "定义主旋翼或尾桨升力/反扭矩中心坐标。",
+    "enZh": "Main / tail rotor hub position",
+    "enEffect": "3D coordinates of the main rotor lift or tail rotor anti-torque hub."
   },
   {
     "domains": [
@@ -315,7 +323,9 @@ export const HELICOPTER_CONTEXT_RULES: readonly ContextParamRule[] = [
     "pathIncludes": "sensors",
     "name": "blk",
     "zh": "机载雷达 / 告警传感器配置",
-    "effect": "指向该直升机搭载的毫米波雷达、RWR 或 MAW 传感器配置文件。"
+    "effect": "指向该直升机搭载的毫米波雷达、RWR 或 MAW 传感器配置文件。",
+    "enZh": "Helicopter radar / warning sensor BLK",
+    "enEffect": "Path to the millimetre-wave radar, RWR or MAW sensor configuration file on this helicopter."
   },
   { domains: ["helicopter"], pathIncludes: "damagepartstoavionics", name: "damage", zh: "航电受损触发伤害阈值", effect: "单次伤害达到此值时按概率触发航电失效；调大可提高航电抗毁能力。", enZh: "Avionics damage trigger threshold", enEffect: "When a single hit's damage reaches this value, avionics failure may trigger with a probability; raising it improves avionics survivability." },
   { domains: ["helicopter"], pathIncludes: "damageeffects", name: "damage", zh: "触发毁伤分支的伤害阈值", effect: "单次命中伤害达到此值时触发本条毁伤判定；调大可提高抗伤阈值、降低起火/解体概率。", enZh: "Damage-branch trigger threshold", enEffect: "This branch fires when a single hit's damage reaches the value; raising it lifts the damage threshold and lowers fire or destruction probability." },

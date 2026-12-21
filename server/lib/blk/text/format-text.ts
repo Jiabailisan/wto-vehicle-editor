@@ -56,6 +56,7 @@ function matrix(values: readonly number[]): string {
 }
 
 function real(value: number): string {
+  if (!Number.isFinite(value)) return '0.0';
   return Number.isInteger(value) ? value.toFixed(1) : String(value);
 }
 

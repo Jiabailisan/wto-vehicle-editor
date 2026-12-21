@@ -12,17 +12,38 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
+import { readArchive, getFile } from '../server/lib/vromfs/index.ts';
+import { VehicleBlkInspector } from '../server/blk-inspector.ts';
+import { formatBlkText } from '../server/lib/blk/index.ts';
 
 const gameDir = process.argv[2] || process.env.WTO_GAME_DIR || '';
 const acesDir = process.argv[3] || process.env.WTO_ACES_DIR || '';
+if (!gameDir) {
+  console.error('usage: node scripts/infantry-consumer-check.mjs <gameFolder> [unpackedAcesDir]');
+  process.exit(2);
+}
 const g = (p) => path.join(gameDir, p);
 const packHas = (p) => fs.existsSync(p);
 
 const GAME = 'game.vromfs.bin_u'; // unpacked layout mirrors game.vromfs.bin contents
+let gameArchive = null;
+const readGameText = (relFile) => {
+  const diskPath = g(path.join(GAME, relFile));
+  if (packHas(diskPath)) return fs.readFileSync(diskPath, 'utf8');
+  if (!gameArchive) {
+    const binPath = fs.existsSync(g('wtoffline/stock/game.vromfs.bin'))
+      ? g('wtoffline/stock/game.vromfs.bin')
+      : g('game.vromfs.bin');
+    assert.ok(fs.existsSync(binPath), 'missing game.vromfs.bin_u or game.vromfs.bin in: ' + gameDir);
+    gameArchive = readArchive(fs.readFileSync(binPath));
+  }
+  const normalized = relFile.replace(/\\/g, '/').replace(/^\/+/, '');
+  assert.ok(gameArchive.files.has(normalized), 'missing pack file in game.vromfs.bin: ' + normalized);
+  return Buffer.from(getFile(gameArchive, normalized)).toString('utf8');
+};
+
 const cite = (file, lineNo, needle) => {
-  const p = g(path.join(GAME, file));
-  assert.ok(packHas(p), 'missing pack file: ' + p);
-  const line = fs.readFileSync(p, 'utf8').split('\n')[lineNo - 1];
+  const line = readGameText(file).split('\n')[lineNo - 1];
   assert.ok(line && line.includes(needle), file + ':' + lineNo + ' expected to contain ' + needle + ', got: ' + line);
 };
 
@@ -38,11 +59,21 @@ cite('game/infantry/es/render/human_camera_walk.das', 76, 'projectileSpread.x');
 cite('game/infantry/es/weapon_equip_state.das', 31, 'weaponHolsterTime = weapon__holsterTime');
 cite('game/infantry/es/weapon_equip_state.das', 118, 'safediv(evt.dt, holsterTime)');
 
-// Part 2: the five audited fields must exist in stock templates (read from the unpacked aces pack)
+// Part 2: the five audited fields must exist in stock templates (read from unpacked aces dir or aces.vromfs.bin)
 const acesFile = (f) => path.join(acesDir, 'templates', 'inf', f);
+let inspector = null;
+const acesTextCache = new Map();
 const blkHas = (f, needle) => {
-  assert.ok(fs.existsSync(acesFile(f)), 'missing aces template file: ' + acesFile(f));
-  return fs.readFileSync(acesFile(f), 'utf8').includes(needle);
+  if (acesDir && fs.existsSync(acesFile(f))) {
+    return fs.readFileSync(acesFile(f), 'utf8').includes(needle);
+  }
+  if (!acesTextCache.has(f)) {
+    if (!inspector) inspector = new VehicleBlkInspector(gameDir);
+    const tree = inspector.readStockAcesBlkTree('templates/inf/' + f);
+    assert.ok(tree, 'missing templates/inf/' + f + ' in aces.vromfs.bin');
+    acesTextCache.set(f, formatBlkText(tree));
+  }
+  return acesTextCache.get(f).includes(needle);
 };
 assert.equal(blkHas('guns.blk', 'combatFiringRange'), true, 'combatFiringRange must exist in stock guns.blk');
 assert.equal(blkHas('guns.blk', 'combatShootTime'), true, 'combatShootTime must exist in stock guns.blk');
@@ -52,11 +83,7 @@ assert.equal(blkHas('weapons.blk', 'weapon__holsterTime') || blkHas('guns.blk', 
 console.log('ok: all five audited fields exist in the stock aces templates');
 
 // Factual observation (not an assertion): whether the vertical variant appears in the audited chain
-const neg = (file, needle) => {
-  const p = g(path.join(GAME, file));
-  const hit = fs.readFileSync(p, 'utf8').split('\n').some((l) => l.includes(needle));
-  return hit;
-};
+const neg = (file, needle) => readGameText(file).split('\n').some((l) => l.includes(needle));
 const verticalConsumed = neg('game/infantry/es/render/human_camera_walk.das', 'gun_spread__maxDeltaAngleVertical');
 console.log(verticalConsumed
   ? 'note (factual, no claim): gun_spread__maxDeltaAngleVertical appears in camera_walk too'

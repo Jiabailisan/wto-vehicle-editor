@@ -4,15 +4,14 @@
     border-radius: 8px; background: var(--panel); color: var(--muted); font-size: 12px; line-height: 1.55; flex: 1;
   }
   .tune-topbar { display: flex; gap: 10px; align-items: stretch; margin-bottom: 11px; flex-wrap: wrap; }
-  .tune-topbar-actions { display: flex; align-items: center; gap: 8px; }
-  .tune-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(490px, 1fr)); gap: 12px; align-items: stretch; }
+  .tune-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(490px, 100%), 1fr)); gap: 12px; align-items: stretch; }
   .tune-card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; }
   .tune-card.changed { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(224,168,59,0.25); }
   .tune-head {
     display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
     padding: 9px 13px; background: #141c26; border-bottom: 1px solid var(--border);
   }
-  .tune-title { font-weight: 600; font-size: 13px; color: var(--accent); white-space: nowrap; }
+  .tune-title { font-weight: 600; font-size: 13px; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .tune-sub { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 55%; }
   .tune-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); border-bottom: 1px solid var(--border); }
   .tune-stat { padding: 8px 13px; border-right: 1px solid var(--border); }

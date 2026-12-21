@@ -16,8 +16,8 @@ export type BlkStatement =
 export function isBinaryBlk(bytes: Uint8Array): boolean {
   if (bytes.length === 0) return false;
   const first = bytes[0]!;
-  // Binary BLK labels used by DagorEngine (see binary/format.ts BlkLabel: 0x00..0x06, zstd 0x28).
-  return first <= 0x06 || first === 0x28;
+  // Binary BLK labels supported by decodeBlk (see binary/format.ts BlkLabel: 1..6).
+  return first >= 0x01 && first <= 0x06;
 }
 
 export function parseBlkStatements(source: string): BlkStatement[] {
@@ -50,6 +50,8 @@ function appendStatementsToBlock(target: BlkBlock, statements: readonly BlkState
   }
 }
 
+const MAX_PARSE_DEPTH = 128;
+
 class BlkTextParser {
   readonly #text: string;
   #pos = 0;
@@ -61,7 +63,8 @@ class BlkTextParser {
     this.#text = text.startsWith('\uFEFF') ? text.slice(1) : text;
   }
 
-  readStatements(expectClosingBrace: boolean): BlkStatement[] {
+  readStatements(expectClosingBrace: boolean, depth = 0): BlkStatement[] {
+    if (depth > MAX_PARSE_DEPTH) this.#fail(`maximum block nesting depth (${MAX_PARSE_DEPTH}) exceeded`);
     const out: BlkStatement[] = [];
     while (true) {
       this.#skipIgnored();
@@ -81,7 +84,7 @@ class BlkTextParser {
       const ch = this.#peek();
       if (ch === '{') {
         this.#pos += 1;
-        const body = this.readStatements(true);
+        const body = this.readStatements(true, depth + 1);
         out.push({ kind: 'block', name: rawKey, body, line });
         continue;
       }
@@ -227,14 +230,36 @@ class BlkTextParser {
     return this.#text.slice(start, this.#pos);
   }
 
-  #readInt(): number {
-    const raw = this.#readToken();
-    const parsed = raw.startsWith('0x') || raw.startsWith('0X') ? Number.parseInt(raw, 16) : Number(raw);
+  #parseIntToken(raw: string, allowUnsigned32 = false): number {
+    let parsed: number;
+    if (/^[+-]?0x[0-9a-f]+$/i.test(raw)) {
+      const neg = raw.startsWith('-');
+      const digits = raw.replace(/^[+-]?0x/i, '');
+      const magnitude = Number.parseInt(digits, 16);
+      parsed = neg ? -magnitude : magnitude;
+    } else if (/^[+-]?\d+$/.test(raw)) {
+      parsed = Number(raw);
+    } else {
+      parsed = NaN;
+    }
     if (!Number.isFinite(parsed) || !Number.isInteger(parsed)) {
       const hint = isQuotedToken(raw) ? ' (do not quote numeric :i values)' : '';
       this.#fail(`invalid integer "${raw}"${hint}`);
     }
+    if (allowUnsigned32) {
+      if (parsed < -2147483648 || parsed > 0xffffffff) {
+        this.#fail(`integer "${raw}" is out of 32-bit range`);
+      }
+      return parsed;
+    }
+    if (parsed < -2147483648 || parsed > 2147483647) {
+      this.#fail(`integer "${raw}" is out of signed 32-bit range`);
+    }
     return parsed | 0;
+  }
+
+  #readInt(): number {
+    return this.#parseIntToken(this.#readToken(), false);
   }
 
   #readBigInt(): bigint {
@@ -285,21 +310,23 @@ class BlkTextParser {
 
   #readColor(): number {
     const firstRaw = this.#readToken();
-    const firstParsed =
-      firstRaw.startsWith('0x') || firstRaw.startsWith('0X')
-        ? Number.parseInt(firstRaw, 16)
-        : Number(firstRaw);
-    if (!Number.isFinite(firstParsed) || !Number.isInteger(firstParsed)) {
-      this.#fail(`invalid color component "${firstRaw}"`);
-    }
+    const firstParsed = this.#parseIntToken(firstRaw, true);
     this.#skipHorizontalAndComments();
     if (this.#peek() !== ',') {
       // Single packed 32-bit ARGB color (e.g. 0xffff8000).
       return firstParsed >>> 0;
     }
     this.#pos += 1;
-    const rest = this.#readInts(3);
-    const [r, g, b, a] = [firstParsed | 0, rest[0]!, rest[1]!, rest[2]!];
+    const g = this.#readInt();
+    this.#expectComma();
+    const b = this.#readInt();
+    this.#skipHorizontalAndComments();
+    let a = 255;
+    if (this.#peek() === ',') {
+      this.#pos += 1;
+      a = this.#readInt();
+    }
+    const r = firstParsed | 0;
     return (((a & 0xff) << 24) | ((r & 0xff) << 16) | ((g & 0xff) << 8) | (b & 0xff)) >>> 0;
   }
 

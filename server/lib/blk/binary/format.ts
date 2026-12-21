@@ -74,9 +74,13 @@ export function encodeBlk(root: BlkBlock): Uint8Array {
   return writer.toBytes();
 }
 
+const MAX_DECOMPRESSED_BLK_BYTES = 256 * 1024 * 1024;
+
 export function decompress(data: Uint8Array, dictionary?: Uint8Array): Uint8Array {
   try {
-    return dictionary ? zstdDecompressSync(data, { dictionary }) : zstdDecompressSync(data);
+    return dictionary
+      ? zstdDecompressSync(data, { dictionary, maxOutputLength: MAX_DECOMPRESSED_BLK_BYTES })
+      : zstdDecompressSync(data, { maxOutputLength: MAX_DECOMPRESSED_BLK_BYTES });
   } catch (error) {
     throw new BlkFormatError(`zstd decompression failed: ${(error as Error).message}`);
   }

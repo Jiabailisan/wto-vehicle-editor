@@ -21,6 +21,7 @@ const HEADER_SIZE = 16;
 const EXT_HEADER_SIZE = 8;
 const SIZE_MASK = 0x03ff_ffff;
 const COMPRESSION_LEVEL = 9;
+const MAX_UNPACKED_IMAGE_BYTES = 512 * 1024 * 1024;
 
 export const PackType = {
   ZstdNoCheck: 0x10,
@@ -51,18 +52,30 @@ export function parseContainer(data: Uint8Array): { info: ContainerInfo; image: 
 
   let extended: ContainerInfo['extended'] = null;
   if (magic === 'VRFx') {
+    if (data.length < HEADER_SIZE + EXT_HEADER_SIZE) {
+      throw new VromfsFormatError('file too short for VRFx extended header');
+    }
     const extSize = view.getUint16(cursor, true);
     if (extSize !== EXT_HEADER_SIZE) throw new VromfsFormatError(`unexpected extended header size ${extSize}`);
     extended = { flags: view.getUint16(cursor + 2, true), version: data.slice(cursor + 4, cursor + 8) };
     cursor += EXT_HEADER_SIZE;
   }
 
+  if (unpackedSize > MAX_UNPACKED_IMAGE_BYTES) {
+    throw new VromfsFormatError(`unpacked image size ${unpackedSize} exceeds safety cap`);
+  }
   const compressed = packType !== PackType.Plain;
   const storedSize = compressed ? packedWord & SIZE_MASK : unpackedSize;
+  if (cursor + storedSize > data.length) {
+    throw new VromfsFormatError(`payload (${storedSize} bytes at ${cursor}) runs past end of file (${data.length} bytes)`);
+  }
   const image = unpackPayload(data.subarray(cursor, cursor + storedSize), compressed, unpackedSize);
   cursor += storedSize;
 
   if (packType !== PackType.ZstdNoCheck) {
+    if (cursor + 16 > data.length) {
+      throw new VromfsFormatError('file too short for container MD5 digest');
+    }
     if (!md5(image).equals(data.subarray(cursor, cursor + 16))) throw new VromfsFormatError('image MD5 does not match the container digest');
     cursor += 16;
   }

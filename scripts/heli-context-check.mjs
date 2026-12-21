@@ -36,7 +36,9 @@ const ctx = vm.createContext({
   CustomEvent: class {}, URLSearchParams, alert() {}, confirm() { return false; }, prompt() { return null; },
 });
 vm.runInContext(i18nJs, ctx);
-try { vm.runInContext(appJs, ctx); } catch { /* DOM init tail may fail in stub; definitions are loaded */ }
+const describeEnd = appJs.indexOf('function detectVehicleDomain');
+assert.ok(describeEnd > 0, 'Could not locate describeParam boundary in web/app.js');
+vm.runInContext('\nlet lang = "zh";\n' + appJs.slice(0, describeEnd), ctx);
 
 function describe(lang, name, pathStr, domain) {
   return vm.runInContext(

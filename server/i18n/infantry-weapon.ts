@@ -981,14 +981,14 @@ export const INFANTRY_WEAPON_EN_META: Readonly<Record<string, ParamMetaEn>> = {
 
 /** Name + path scoped rules, evaluated before the dictionary (same mechanism as other domains). */
 export const INFANTRY_WEAPON_CONTEXT_RULES: readonly ContextParamRule[] = [
-  { "domains": ["infantry_weapon"], "pathIncludes": "mountpoints", "name": "type", "zh": "依托点类型", "effect": "rest = 静止依托（卧姿或倚墙），cover = 掩体依托；决定可用的架设姿态与偏转限制。" },
-  { "domains": ["infantry_weapon"], "pathIncludes": "mountpoints", "name": "recoil", "zh": "依托点后坐倍率", "effect": "在该依托点架设时的后坐力倍率，通常小于 1 以体现架设稳定性。" },
-  { "domains": ["infantry_weapon"], "pathIncludes": "gun_sound__shotpath", "name": "path", "zh": "开火音效事件路径", "effect": "开火音效指向的事件路径（/weapon/... 目录）；消音器版本另有一条 suppressor 选项。" },
-  { "domains": ["infantry_weapon"], "pathIncludes": "sound_irqs", "name": "path", "zh": "操作音效事件路径", "effect": "装填、抛壳、拉栓等操作音效指向的事件路径。" },
-  { "domains": ["infantry_weapon"], "pathIncludes": "gun__ammosetsinfo", "name": "blk", "zh": "弹种文件路径", "effect": "该弹种对应的弹药 BLK 路径，伤害、初速与穿深都写在这个文件里。" },
-  { "domains": ["infantry_weapon"], "pathIncludes": "addernames", "name": "name", "zh": "挂件属性名", "effect": "该挂件修改的目标属性名（如 gun__mass），与下面的属性值按顺序配对。" },
-  { "domains": ["infantry_weapon"], "pathIncludes": "addervalues", "name": "val", "zh": "挂件属性值", "effect": "该挂件写入目标属性的数值，与属性名列表逐项对应。" },
-  { "domains": ["infantry_weapon"], "pathIncludes": "gun__firingmodenames", "name": "mode", "zh": "射击模式显示名", "effect": "该模式在 HUD 与设置界面显示的名称键（full_auto / semi_auto / burst）。" },
+  { "domains": ["infantry_weapon"], "pathIncludes": "mountpoints", "name": "type", "zh": "依托点类型", "effect": "rest = 静止依托（卧姿或倚墙），cover = 掩体依托；决定可用的架设姿态与偏转限制。", "enZh": "Mount point type", "enEffect": "rest = static support (prone or wall), cover = cover mount; determines allowed mounting posture and traverse limits." },
+  { "domains": ["infantry_weapon"], "pathIncludes": "mountpoints", "name": "recoil", "zh": "依托点后坐倍率", "effect": "在该依托点架设时的后坐力倍率，通常小于 1 以体现架设稳定性。", "enZh": "Mount point recoil multiplier", "enEffect": "Recoil multiplier while braced on this mount point; usually below 1 for improved stability." },
+  { "domains": ["infantry_weapon"], "pathIncludes": "gun_sound__shotpath", "name": "path", "zh": "开火音效事件路径", "effect": "开火音效指向的事件路径（/weapon/... 目录）；消音器版本另有一条 suppressor 选项。", "enZh": "Shot sound event path", "enEffect": "Audio event path for firing (/weapon/...); suppressed variants carry a separate suppressor entry." },
+  { "domains": ["infantry_weapon"], "pathIncludes": "sound_irqs", "name": "path", "zh": "操作音效事件路径", "effect": "装填、抛壳、拉栓等操作音效指向的事件路径。", "enZh": "Handling sound event path", "enEffect": "Audio event path for reload, shell ejection, bolt cycling and similar handling cues." },
+  { "domains": ["infantry_weapon"], "pathIncludes": "gun__ammosetsinfo", "name": "blk", "zh": "弹种文件路径", "effect": "该弹种对应的弹药 BLK 路径，伤害、初速与穿深都写在这个文件里。", "enZh": "Ammo round BLK path", "enEffect": "Path to the bullet BLK file holding muzzle velocity, penetration and damage for this round." },
+  { "domains": ["infantry_weapon"], "pathIncludes": "addernames", "name": "name", "zh": "挂件属性名", "effect": "该挂件修改的目标属性名（如 gun__mass），与下面的属性值按顺序配对。", "enZh": "Attachment modifier field name", "enEffect": "Target gun property name modified by this attachment (e.g. gun__mass), paired in order with addervalues." },
+  { "domains": ["infantry_weapon"], "pathIncludes": "addervalues", "name": "val", "zh": "挂件属性值", "effect": "该挂件写入目标属性的数值，与属性名列表逐项对应。", "enZh": "Attachment modifier value", "enEffect": "Value written to the corresponding target property name in addernames." },
+  { "domains": ["infantry_weapon"], "pathIncludes": "gun__firingmodenames", "name": "mode", "zh": "射击模式显示名", "effect": "该模式在 HUD 与设置界面显示的名称键（full_auto / semi_auto / burst）。", "enZh": "Firing mode display key", "enEffect": "Localization key shown on HUD and settings for this firing mode (full_auto / semi_auto / burst)." },
   { "domains": ["infantry_weapon"], "pathIncludes": "sightpresets", "name": "distance", "zh": "瞄具预设归零距离（米）", "effect": "该瞄具分划对应的归零距离，切换预设即可改变瞄准点；stock 火箭筒预设约 50–500 m。", "enZh": "Sight preset zeroing distance (m)", "enEffect": "Zeroing distance behind this sight reticle marking; switching presets moves the aim point. Stock launcher presets typically 50-500 m." },
 ];
 

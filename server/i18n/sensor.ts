@@ -172,7 +172,9 @@ export const SENSOR_CONTEXT_RULES: readonly ContextParamRule[] = [
     "pathIncludes": "scanpatterns",
     "name": "type",
     "zh": "雷达扫描波束形态类型",
-    "effect": "定义该扫描扇区的波束扫描几何模式（如 pyramide 矩形扫描 / cylinder 柱面扫描）。"
+    "effect": "定义该扫描扇区的波束扫描几何模式（如 pyramide 矩形扫描 / cylinder 柱面扫描）。",
+    "enZh": "Radar scan beam pattern type",
+    "enEffect": "Beam scan geometry for this sector (e.g. pyramide rectangular scan or cylinder scan)."
   },
   {
     "domains": [
@@ -181,7 +183,9 @@ export const SENSOR_CONTEXT_RULES: readonly ContextParamRule[] = [
     "pathIncludes": "fsms",
     "name": "type",
     "zh": "雷达状态机动作类型",
-    "effect": "定义状态机节点执行的控制逻辑或跳转类型，一般保持默认。"
+    "effect": "定义状态机节点执行的控制逻辑或跳转类型，一般保持默认。",
+    "enZh": "Radar FSM action type",
+    "enEffect": "Control logic or transition action executed by this radar state-machine node; keep the default."
   }
 ];
 

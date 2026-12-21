@@ -71,6 +71,7 @@
   .veh-item.active { background: var(--accent-dim); border-color: var(--accent); }
   .veh-title { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-weight: 600; }
   .veh-sub { display: flex; justify-content: space-between; gap: 6px; margin-top: 3px; font-size: 11px; color: var(--muted); }
+  .veh-meta { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
   .mono { font-family: Consolas, "Cascadia Code", monospace; }
   .mod-dot {
     display: inline-block; padding: 1px 6px; border-radius: 4px;
@@ -221,7 +222,7 @@
 
   /* In-page modal (safe inside War Thunder embedded Chromium, never freezes!) */
   .modal-backdrop {
-    position: fixed; inset: 0; background: rgba(7, 10, 15, 0.72);
+    position: fixed; top: 0; right: 0; bottom: 0; left: 0; inset: 0; background: rgba(7, 10, 15, 0.72);
     display: none; align-items: center; justify-content: center; z-index: 100;
   }
   .modal-backdrop.open { display: flex; }

@@ -5,4 +5,8 @@ Thumbs.db
 *.swp
 node_modules/
 client/packs/aces.vromfs.bin/
+client/packs/char.vromfs.bin/
+client/packs/lang.vromfs.bin/lang/units.csv.patch.csv
+client/packs/lang.vromfs.bin/lang/units_weaponry.csv.patch.csv
+client/packs/lang.vromfs.bin/lang/inf.csv.patch.csv
 backups/

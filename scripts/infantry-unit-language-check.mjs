@@ -29,7 +29,8 @@ check('positive: stance-scoped labels', () => {
   assert.ok(q(zh, 'armorThickness', 'DamageParts/steel/body_dm', 'infantry_unit').zh.includes('钢体'));
 });
 check('negative: other domains are not hijacked', () => {
-  assert.ok(!/匍匐步行/.test(q(zh, 'walkSpeed', 'crawlState', 'gun').zh));
+  assert.ok(!/匍匐步行/.test(q(zh, 'walkSpeed', 'crawlState', 'weapon').zh));
+  assert.ok(!/匍匐步行/.test(q(zh, 'walkSpeed', 'crawlState', 'infantry_weapon').zh));
   assert.ok(!/头部可见性/.test(q(zh, 'detectionHeight', 'cockpit', 'sensor').zh));
   assert.ok(!/投掷物收起时间/.test(q(zh, 'holsterTime', 'weapons/grenade', 'weapon').zh));
   assert.ok(!/匍匐步行/.test(q(zh, 'walkSpeed', 'crawlState', 'ground').zh));

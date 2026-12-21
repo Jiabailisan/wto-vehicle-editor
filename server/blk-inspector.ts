@@ -218,8 +218,9 @@ export class VehicleBlkInspector {
   #charPack: OpenedPack | null | undefined;
   #wpcostRoot: BlkBlock | null | undefined;
   #wpcostByName: Map<string, BlkBlock> | undefined;
-  #unittagsNames: Set<string> | null | undefined;
+  #wpcostByLowerName: Map<string, BlkBlock> | undefined;
   #unittagsRoot: BlkBlock | null | undefined;
+  #unittagsByName: Map<string, BlkBlock> | undefined;
   #ammoModCache: Map<string, Readonly<Record<string, BlkValue>> | undefined> | undefined;
   #carrierCache: Map<string, { vehicle: string; iconParam?: BlkValue; mods: Map<string, Record<string, BlkValue>> } | undefined> | undefined;
   #weaponCatalogCache: ReadonlyArray<{ readonly path: string; readonly name: string; readonly category: string }> | undefined;
@@ -230,8 +231,8 @@ export class VehicleBlkInspector {
   readonly #templateTrees = new Map<string, BlkBlock | null>();
   /** Template name → the file that declares it (`null` = searched everywhere, not found). */
   readonly #templateFiles = new Map<string, string | null>();
-  /** Template name → its `_use` chain flattened into one block. */
-  readonly #effectiveTemplates = new Map<string, BlkBlock | null>();
+  /** Template name → its `_use` chain flattened into one block, plus any unresolved parents encountered. */
+  readonly #effectiveTemplates = new Map<string, { readonly block: BlkBlock; readonly unresolved: readonly string[] } | null>();
   #templateCandidatePaths: string[] | undefined;
   /** Templates a `_use` chain referred to that no candidate file declares (diagnostics). */
   readonly #unresolvedTemplates = new Set<string>();
@@ -294,8 +295,9 @@ export class VehicleBlkInspector {
     if (this.#getPack(packName) !== undefined) {
       this.#wpcostRoot = undefined;
       this.#wpcostByName = undefined;
-      this.#unittagsNames = undefined;
+      this.#wpcostByLowerName = undefined;
       this.#unittagsRoot = undefined;
+      this.#unittagsByName = undefined;
       this.#ammoModCache = undefined;
       this.#carrierCache = undefined;
       return true;
@@ -318,13 +320,38 @@ export class VehicleBlkInspector {
       this.#wpcostRoot = this.#readBlkFromPack(pack, 'config/wpcost.blk') ?? null;
       if (this.#wpcostRoot) {
         const byName = new Map<string, BlkBlock>();
+        const byLower = new Map<string, BlkBlock>();
         for (const b of this.#wpcostRoot.blocks) {
           if (!byName.has(b.name)) byName.set(b.name, b);
+          const low = b.name.toLowerCase();
+          if (!byLower.has(low)) byLower.set(low, b);
         }
         this.#wpcostByName = byName;
+        this.#wpcostByLowerName = byLower;
       }
     }
     return this.#wpcostByName;
+  }
+
+  #lookupWpcostBlock(pack: OpenedPack, vehicleId: string): BlkBlock | undefined {
+    const byName = this.#ensureWpcostIndex(pack);
+    if (!byName) return undefined;
+    const trimmed = vehicleId.trim();
+    return byName.get(trimmed) ?? this.#wpcostByLowerName?.get(trimmed.toLowerCase());
+  }
+
+  #ensureUnittagsIndex(pack: OpenedPack): Map<string, BlkBlock> | undefined {
+    if (this.#unittagsRoot === undefined) {
+      this.#unittagsRoot = this.#readBlkFromPack(pack, 'config/unittags.blk') ?? null;
+      if (this.#unittagsRoot) {
+        const byName = new Map<string, BlkBlock>();
+        for (const b of this.#unittagsRoot.blocks) {
+          if (!byName.has(b.name)) byName.set(b.name, b);
+        }
+        this.#unittagsByName = byName;
+      }
+    }
+    return this.#unittagsByName;
   }
 
   /**
@@ -439,11 +466,8 @@ export class VehicleBlkInspector {
     const pack = this.#getPack('char.vromfs.bin');
     if (!pack) return undefined;
     try {
-      if (this.#unittagsNames === undefined) {
-        const root = this.#readBlkFromPack(pack, 'config/unittags.blk');
-        this.#unittagsNames = root ? new Set(root.blocks.map((b) => b.name)) : null;
-      }
-      return this.#unittagsNames ? this.#unittagsNames.has(vehicleId) : undefined;
+      const idx = this.#ensureUnittagsIndex(pack);
+      return idx ? idx.has(vehicleId) : undefined;
     } catch {
       return undefined;
     }
@@ -458,9 +482,9 @@ export class VehicleBlkInspector {
     const pack = this.#getPack('char.vromfs.bin');
     if (!pack) return undefined;
     try {
-      if (this.#unittagsRoot === undefined) this.#unittagsRoot = this.#readBlkFromPack(pack, 'config/unittags.blk') ?? null;
-      if (!this.#unittagsRoot) return undefined;
-      const unit = this.#unittagsRoot.blocks.find((b) => b.name === vehicleId);
+      const idx = this.#ensureUnittagsIndex(pack);
+      if (!idx) return undefined;
+      const unit = idx.get(vehicleId);
       const shop = unit?.blocks.find((b) => b.name === 'Shop');
       const param = shop?.params.find((p) => p.name === name);
       if (!param) return null;
@@ -527,7 +551,7 @@ export class VehicleBlkInspector {
         const fmFileParam = root?.params.find((p) => p.name.toLowerCase() === 'fmfile' && p.value.type === 'string');
         if (fmFileParam && fmFileParam.value.type === 'string' && fmFileParam.value.value) {
           const ref = fmFileParam.value.value.replaceAll('\\', '/').replace(/^\/+/, '');
-          addIfExists(ref.startsWith('gamedata/') ? ref : `gamedata/flightmodels/${ref}`);
+          addIfExists(ref.toLowerCase().startsWith('gamedata/') ? ref : `gamedata/flightmodels/${ref}`);
         }
       } catch {
         // Ignore parse error on optional fmFile lookup
@@ -911,13 +935,13 @@ export class VehicleBlkInspector {
    * Read stock numeric root fields for a vehicle directly from `wtoffline/stock/char.vromfs.bin -> config/wpcost.blk`.
    * Returns `undefined` if stock `char.vromfs.bin` is unavailable (only active pack exists) or the vehicle block is absent.
    */
-  /** Return a stock vehicle's block from config/wpcost.blk (uncloned; callers must clone before mutating). */
+  /** Return a fresh deep-cloned stock vehicle block from config/wpcost.blk so callers can safely mutate it. */
   readStockWpcostVehicleBlock(vehicleId: string): BlkBlock | undefined {
     const pack = this.#getPack('char.vromfs.bin');
     if (!pack) return undefined;
     try {
-      const byName = this.#ensureWpcostIndex(pack);
-      return byName?.get(vehicleId.trim().toLowerCase());
+      const found = this.#lookupWpcostBlock(pack, vehicleId);
+      return found ? cloneBlock(found) : undefined;
     } catch {
       return undefined;
     }
@@ -1179,9 +1203,12 @@ export class VehicleBlkInspector {
    * parameters and blocks belong to the enclosing template).
    */
   #mergeTemplateLayer(target: BlkBlock, source: BlkBlock): void {
-    for (const param of source.params) {
-      target.params = target.params.filter((existing) => existing.name !== param.name);
-      target.params.push({ name: param.name, value: param.value });
+    if (source.params.length > 0) {
+      const overrideNames = new Set(source.params.map((param) => param.name));
+      target.params = target.params.filter((existing) => !overrideNames.has(existing.name));
+      for (const param of source.params) {
+        target.params.push({ name: param.name, value: param.value });
+      }
     }
     for (const child of source.blocks) {
       if (child.name === '_group') {
@@ -1200,7 +1227,14 @@ export class VehicleBlkInspector {
     const name = templateName.trim();
     if (!name || depth > MAX_TEMPLATE_USE_DEPTH) return undefined;
     const cached = this.#effectiveTemplates.get(name);
-    if (cached !== undefined) return cached ?? undefined;
+    if (cached !== undefined) {
+      if (cached) {
+        for (const missing of cached.unresolved) this.#unresolvedTemplates.add(missing);
+        return cached.block;
+      }
+      this.#unresolvedTemplates.add(name);
+      return undefined;
+    }
     const found = this.findTemplateBlock(name);
     if (!found) {
       this.#unresolvedTemplates.add(name);
@@ -1211,6 +1245,7 @@ export class VehicleBlkInspector {
     if (stack.includes(name)) return undefined;
     const nextStack = [...stack, name];
     const out: BlkBlock = { name, params: [], blocks: [] };
+    const localUnresolvedBefore = new Set(this.#unresolvedTemplates);
     const parents = [
       ...found.block.params
         .filter((param) => param.name === '_use' && param.value.type === 'string')
@@ -1225,7 +1260,8 @@ export class VehicleBlkInspector {
       if (effective) this.#mergeTemplateLayer(out, effective);
     }
     this.#mergeTemplateLayer(out, found.block);
-    this.#effectiveTemplates.set(name, out);
+    const unresolved = [...this.#unresolvedTemplates].filter((u) => !localUnresolvedBefore.has(u));
+    this.#effectiveTemplates.set(name, { block: out, unresolved });
     return out;
   }
 

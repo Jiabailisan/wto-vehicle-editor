@@ -46,7 +46,7 @@ export const CONTEXT_PARAM_META: readonly ContextParamRule[] = [
  ...SHARED_CONTEXT_RULES,
 ];
 
-/** Per-domain dedicated parameter dictionaries for all 7 top-level categories. */
+/** Per-domain dedicated parameter dictionaries for all 10 top-level categories. */
 export const DOMAIN_PARAM_META: Readonly<Record<ParamDomain, Readonly<Record<string, ParamMeta>>>> = {
   wpcost: WPCOST_PARAM_META,
   ground: GROUND_PARAM_META,

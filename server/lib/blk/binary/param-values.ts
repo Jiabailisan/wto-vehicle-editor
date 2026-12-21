@@ -80,11 +80,38 @@ export function appendComplex(complex: ByteWriter, value: BlkValue): number {
   const offset = complex.length;
   const size = typeByName(value.type).size;
   const view = new DataView(new ArrayBuffer(size));
+  const assertTupleLen = (expected: number, got: number): void => {
+    if (got !== expected) {
+      throw new BlkFormatError(`${value.type} requires ${expected} numbers, got ${got}`);
+    }
+  };
   switch (value.type) {
-    case 'point2': case 'point3': case 'point4': case 'matrix':
+    case 'point2':
+      assertTupleLen(2, value.value.length);
       value.value.forEach((item, i) => view.setFloat32(i * 4, item, true));
       break;
-    case 'ipoint2': case 'ipoint3': case 'ipoint4':
+    case 'point3':
+      assertTupleLen(3, value.value.length);
+      value.value.forEach((item, i) => view.setFloat32(i * 4, item, true));
+      break;
+    case 'point4':
+      assertTupleLen(4, value.value.length);
+      value.value.forEach((item, i) => view.setFloat32(i * 4, item, true));
+      break;
+    case 'matrix':
+      assertTupleLen(12, value.value.length);
+      value.value.forEach((item, i) => view.setFloat32(i * 4, item, true));
+      break;
+    case 'ipoint2':
+      assertTupleLen(2, value.value.length);
+      value.value.forEach((item, i) => view.setInt32(i * 4, item, true));
+      break;
+    case 'ipoint3':
+      assertTupleLen(3, value.value.length);
+      value.value.forEach((item, i) => view.setInt32(i * 4, item, true));
+      break;
+    case 'ipoint4':
+      assertTupleLen(4, value.value.length);
       value.value.forEach((item, i) => view.setInt32(i * 4, item, true));
       break;
     case 'int64':
@@ -92,9 +119,6 @@ export function appendComplex(complex: ByteWriter, value: BlkValue): number {
       break;
     default:
       throw new BlkFormatError(`${value.type} is not stored in the complex-data area`);
-  }
-  if (value.type === 'matrix' && value.value.length !== 12) {
-    throw new BlkFormatError(`a matrix has 12 numbers, got ${value.value.length}`);
   }
   complex.bytes(new Uint8Array(view.buffer));
   return offset;

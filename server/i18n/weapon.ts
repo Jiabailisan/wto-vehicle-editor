@@ -655,7 +655,9 @@ export const WEAPON_CONTEXT_RULES: readonly ContextParamRule[] = [
     "pathIncludes": "cumulativedamage",
     "name": "armorpower",
     "zh": "破甲射流穿深 (mm)",
-    "effect": "破甲弹（HEAT/ATGM）金属射流的垂直穿深厚度，调大直接提升破甲威力。"
+    "effect": "破甲弹（HEAT/ATGM）金属射流的垂直穿深厚度，调大直接提升破甲威力。",
+    "enZh": "Shaped-charge jet penetration (mm)",
+    "enEffect": "Vertical armour penetration of the HEAT/ATGM shaped-charge jet; raising it increases penetration."
   }
 ];
 

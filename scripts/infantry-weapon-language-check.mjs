@@ -23,7 +23,7 @@ const appJs = renderPanelAppJs();
 const end = appJs.indexOf('function detectVehicleDomain');
 const build = (lang) => {
   const fn = new Function(i18nJs + '; let lang = ' + JSON.stringify(lang) + '; ' + appJs.slice(0, end) + '; return { describeParam };')();
-  return (p) => fn.describeParam(p, 'infantry_weapon');
+  return (p, domain = 'infantry_weapon') => fn.describeParam(p, domain);
 };
 const zh = build('zh');
 const en = build('en');
@@ -58,9 +58,9 @@ const rootShot = zh({ name: 'gun__shotFreq', pathStr: '', type: 'real' });
 const nestedDev = zh({ name: 'gun_deviation__shotTau', pathStr: 'pistol_deviation_preset', type: 'real' });
 if (rootShot.zh === nestedDev.zh) fail('root/nested same-name texts must differ: ' + rootShot.zh);
 const massInf = zh({ name: 'mass', pathStr: '', type: 'real' });
-const massWeapon = zh({ name: 'mass', pathStr: 'bullet', type: 'real' }, );
-// domain check via weapon domain through raw function is out of scope; instead check infantry mass mentions the bullet.
+const massWeapon = zh({ name: 'mass', pathStr: 'bullet', type: 'real' }, 'weapon');
 if (!massInf.effect.includes('弹头') && !massInf.effect.includes('弹丸')) fail('infantry mass must describe the bullet, got: ' + massInf.effect);
+if (massInf.effect === massWeapon.effect) fail('infantry_weapon mass must stay isolated from vehicle weapon domain: ' + massInf.effect);
 
 // 3. ZH/EN parity on the same names (both languages answer, not empty).
 for (const n of ['gun__shotFreq', 'gun__reloadTime', 'combatFiringRange', 'combatShootTime', 'gun_deviation__shotTau', 'mass', 'cartridgeMass', 'HitPower0m']) {

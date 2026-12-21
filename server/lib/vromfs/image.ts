@@ -29,19 +29,33 @@ export interface ImageLayout {
 }
 
 export function parseImage(image: Uint8Array): { layout: ImageLayout; files: Map<string, Uint8Array> } {
+  if (image.length < 0x20) throw new VromfsFormatError('image too short for header');
   const view = new DataView(image.buffer, image.byteOffset, image.byteLength);
   const namesOffset = view.getUint32(0x00, true);
   const count = view.getUint32(0x04, true);
   const dataOffset = view.getUint32(0x10, true);
   if (view.getUint32(0x14, true) !== count) throw new VromfsFormatError('name count differs from data count');
   const hasDigestHeader = namesOffset === 0x30;
+  if (hasDigestHeader && image.length < 0x30) throw new VromfsFormatError('image too short for digest header');
   const digestsBegin = hasDigestHeader ? Number(view.getBigUint64(0x28, true)) : 0;
+  if (namesOffset + count * 8 > image.length) throw new VromfsFormatError('name-offset table runs past end of image');
+  if (dataOffset + count * ALIGN > image.length) throw new VromfsFormatError('data table runs past end of image');
+  if (digestsBegin && digestsBegin + count * DIGEST_SIZE > image.length) {
+    throw new VromfsFormatError('digest table runs past end of image');
+  }
 
   const files = new Map<string, Uint8Array>();
   for (let index = 0; index < count; index++) {
-    const path = readName(image, Number(view.getBigUint64(namesOffset + index * 8, true)));
+    const namePos = Number(view.getBigUint64(namesOffset + index * 8, true));
+    if (!Number.isSafeInteger(namePos) || namePos < 0 || namePos >= image.length) {
+      throw new VromfsFormatError(`file name offset ${namePos} is out of bounds`);
+    }
+    const path = readName(image, namePos);
     const offset = view.getUint32(dataOffset + index * ALIGN, true);
     const size = view.getUint32(dataOffset + index * ALIGN + 4, true);
+    if (offset + size > image.length) {
+      throw new VromfsFormatError(`file "${path}" (${size} bytes at ${offset}) runs past end of image (${image.length} bytes)`);
+    }
     const content = image.slice(offset, offset + size);
     if (digestsBegin) {
       const expected = image.subarray(digestsBegin + index * DIGEST_SIZE, digestsBegin + (index + 1) * DIGEST_SIZE);

@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  AIR_SHARED_PARAM_META,
   COMMON_PARAM_GROUPS,
   CONTEXT_PARAM_META,
   DOMAIN_PARAM_META,
@@ -16,8 +17,6 @@ import {
   DOMAIN_SECTION_RULES,
   PARAM_META_EXACT,
   PRIORITY_PARAM_NAMES,
-  SENSOR_PARAM_META,
-  WEAPON_PARAM_META,
   WPCOST_SECTION_RULES,
   GLOBAL_BAL,
   GLOBAL_FAMILY_FAM,
@@ -30,9 +29,30 @@ import {
 } from './param-i18n.ts';
 import { TUNING_CSS, TUNING_SCRIPT } from './panel-tuning.ts';
 
-export const PANEL_ASSET_VERSION = '1.6.14';
+const MOD_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const WEB_DIR = join(MOD_ROOT, 'web');
 
-const WEB_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'web');
+function readManifestVersion(): string {
+  try {
+    const manifestText = readFileSync(join(MOD_ROOT, 'mod.jsonc'), 'utf8');
+    const match = /"version"\s*:\s*"([^"]+)"/.exec(manifestText);
+    if (match?.[1]) return match[1];
+  } catch {
+    // Fallback below
+  }
+  return '1.6.15';
+}
+
+export const PANEL_ASSET_VERSION = readManifestVersion();
+
+let cachedPanelHtmlTemplate: string | undefined;
+
+function getPanelHtmlTemplate(): string {
+  if (cachedPanelHtmlTemplate === undefined) {
+    cachedPanelHtmlTemplate = readFileSync(join(WEB_DIR, 'panel.html'), 'utf8');
+  }
+  return cachedPanelHtmlTemplate;
+}
 
 /**
  * Cache busting is derived from the asset bytes, never from a hand-bumped version string.
@@ -72,7 +92,7 @@ export function renderPanelCss(): string {
 }
 
 export function renderPanelHtml(versions?: Record<string, string>): string {
-  const tpl = readFileSync(join(WEB_DIR, 'panel.html'), 'utf8');
+  const tpl = getPanelHtmlTemplate();
   const vars = versions ?? panelAssetVersions();
   let html = tpl.replaceAll('{{ASSET_VERSION}}', PANEL_ASSET_VERSION);
   for (const key of ['CSS', 'I18N', 'TUNING', 'APP']) {
@@ -81,13 +101,61 @@ export function renderPanelHtml(versions?: Record<string, string>): string {
   return html;
 }
 
+function diffRecord<T>(
+  full: Readonly<Record<string, T>>,
+  base: Readonly<Record<string, T>>,
+): { readonly delta: Record<string, T>; readonly deleted: string[] } {
+  const delta: Record<string, T> = {};
+  const deleted: string[] = [];
+  for (const [k, v] of Object.entries(full)) {
+    if (!Object.hasOwn(base, k) || JSON.stringify(base[k]) !== JSON.stringify(v)) {
+      delta[k] = v;
+    }
+  }
+  for (const k of Object.keys(base)) {
+    if (!Object.hasOwn(full, k)) deleted.push(k);
+  }
+  return { delta, deleted };
+}
+
 export function renderPanelI18nJs(): string {
   const paramMetaJson = JSON.stringify(PARAM_META_EXACT);
-  const domainParamMetaJson = JSON.stringify(DOMAIN_PARAM_META);
-  const domainParamMetaEnJson = JSON.stringify(DOMAIN_PARAM_META_EN);
+  const airSharedJson = JSON.stringify(AIR_SHARED_PARAM_META);
+
+  // Deduplicate shared dictionaries so AIR_SHARED_PARAM_META and global spreads are not serialized 3x.
+  const airDiff = diffRecord(DOMAIN_PARAM_META.aircraft, AIR_SHARED_PARAM_META);
+  const heliDiff = diffRecord(DOMAIN_PARAM_META.helicopter, AIR_SHARED_PARAM_META);
+  const globalBase: Record<string, unknown> = {
+    ...DOMAIN_PARAM_META.wpcost,
+    ...DOMAIN_PARAM_META.ground,
+    ...AIR_SHARED_PARAM_META,
+    ...DOMAIN_PARAM_META.weapon,
+  };
+  const globalDiff = diffRecord(DOMAIN_PARAM_META.global, globalBase);
+
+  const baseDomainMeta = {
+    wpcost: DOMAIN_PARAM_META.wpcost,
+    ground: DOMAIN_PARAM_META.ground,
+    naval: DOMAIN_PARAM_META.naval,
+    weapon: DOMAIN_PARAM_META.weapon,
+    sensor: DOMAIN_PARAM_META.sensor,
+    infantry_weapon: DOMAIN_PARAM_META.infantry_weapon,
+    infantry_unit: DOMAIN_PARAM_META.infantry_unit,
+  };
+
+  const enGlobalBase: Record<string, unknown> = {
+    ...(DOMAIN_PARAM_META_EN.wpcost ?? {}),
+    ...(DOMAIN_PARAM_META_EN.ground ?? {}),
+    ...(DOMAIN_PARAM_META_EN.aircraft ?? {}),
+    ...(DOMAIN_PARAM_META_EN.weapon ?? {}),
+  };
+  const enGlobalDiff = diffRecord(DOMAIN_PARAM_META_EN.global ?? {}, enGlobalBase);
+  const baseDomainMetaEn: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(DOMAIN_PARAM_META_EN)) {
+    if (k !== 'global') baseDomainMetaEn[k] = v;
+  }
+
   const domainPathRulesJson = JSON.stringify(DOMAIN_PATH_RULES);
-  const sensorMetaJson = JSON.stringify(SENSOR_PARAM_META);
-  const weaponMetaJson = JSON.stringify(WEAPON_PARAM_META);
   const contextMetaJson = JSON.stringify(CONTEXT_PARAM_META);
   const priorityJson = JSON.stringify(PRIORITY_PARAM_NAMES);
   const domainSectionsJson = JSON.stringify(DOMAIN_SECTION_RULES);
@@ -103,11 +171,26 @@ export function renderPanelI18nJs(): string {
   const weaponWfJson = JSON.stringify(WEAPON_FAMILY_WF);
 
   return `const PARAM_META_EXACT = ${paramMetaJson};
-const DOMAIN_PARAM_META = ${domainParamMetaJson};
-const DOMAIN_PARAM_META_EN = ${domainParamMetaEnJson};
+const __AIR_SHARED = ${airSharedJson};
+function __mergeMeta(bases, delta, deleted) {
+  const out = {};
+  for (let i = 0; i < bases.length; i++) Object.assign(out, bases[i]);
+  if (deleted && deleted.length) { for (let i = 0; i < deleted.length; i++) delete out[deleted[i]]; }
+  return Object.assign(out, delta);
+}
+const DOMAIN_PARAM_META = (function() {
+  const m = ${JSON.stringify(baseDomainMeta)};
+  m.aircraft = __mergeMeta([__AIR_SHARED], ${JSON.stringify(airDiff.delta)}, ${JSON.stringify(airDiff.deleted)});
+  m.helicopter = __mergeMeta([__AIR_SHARED], ${JSON.stringify(heliDiff.delta)}, ${JSON.stringify(heliDiff.deleted)});
+  m.global = __mergeMeta([m.wpcost, m.ground, __AIR_SHARED, m.weapon], ${JSON.stringify(globalDiff.delta)}, ${JSON.stringify(globalDiff.deleted)});
+  return m;
+})();
+const DOMAIN_PARAM_META_EN = (function() {
+  const m = ${JSON.stringify(baseDomainMetaEn)};
+  m.global = __mergeMeta([m.wpcost || {}, m.ground || {}, m.aircraft || {}, m.weapon || {}], ${JSON.stringify(enGlobalDiff.delta)}, ${JSON.stringify(enGlobalDiff.deleted)});
+  return m;
+})();
 const DOMAIN_PATH_RULES = ${domainPathRulesJson};
-const SENSOR_PARAM_META = ${sensorMetaJson};
-const WEAPON_PARAM_META = ${weaponMetaJson};
 const CONTEXT_PARAM_META = ${contextMetaJson};
 const PRIORITY_SET = new Set(${priorityJson}.map((s) => s.toLowerCase()));
 const DOMAIN_SECTION_RULES = ${domainSectionsJson};

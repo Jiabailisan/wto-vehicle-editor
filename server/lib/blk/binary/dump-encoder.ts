@@ -51,7 +51,9 @@ export function encodeDump(writer: ByteWriter, root: BlkBlock): void {
 
 function breadthFirst(root: BlkBlock): BlkBlock[] {
   const order = [root];
-  for (let index = 0; index < order.length; index++) order.push(...order[index]!.blocks);
+  for (let index = 0; index < order.length; index++) {
+    for (const child of order[index]!.blocks) order.push(child);
+  }
   return order;
 }
 

@@ -82,7 +82,8 @@ check('domain isolation: other domains untouched', () => {
   for (const r of INFANTRY_UNIT_CONTEXT_RULES.filter(r => r.name === 'rotateAngles' || r.name === 'rotateSpeed')) {
     assert.ok(!/回落根块|root block as fallback/.test(r.effect + r.enEffect), 'rotation reads local defaults, not root fallback: ' + r.pathIncludes);
   }
-  assert.ok(!/EMS_ROTATE_LEFT/.test(q(zh, 'rotateAngles', 'crawlState', 'gun').effect));
+  assert.ok(!/EMS_ROTATE_LEFT/.test(q(zh, 'rotateAngles', 'crawlState', 'weapon').effect));
+  assert.ok(!/EMS_ROTATE_LEFT/.test(q(zh, 'rotateAngles', 'crawlState', 'infantry_weapon').effect));
   assert.ok(!/不是百分比/.test(q(zh, 'sprintStartStaminaLevel', '', 'ground').effect));
 });
 
