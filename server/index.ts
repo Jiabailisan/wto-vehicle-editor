@@ -5323,20 +5323,24 @@ export default {
         const vehicleId = typeof payload?.vehicleId === 'string' ? payload.vehicleId.trim() : '';
         const rawPort = Number(payload?.port ?? 27088);
         const armorPort = Number.isInteger(rawPort) && rawPort >= 1024 && rawPort <= 65535 ? rawPort : 27088;
+        const pingUrl = `http://127.0.0.1:${armorPort}/api/ping`;
         const statusUrl = `http://127.0.0.1:${armorPort}/api/status`;
         const targetUrl = `http://127.0.0.1:${armorPort}/?modPort=${encodeURIComponent(String(ctx.port))}`
           + (vehicleId ? `&vehicle=${encodeURIComponent(vehicleId)}` : '');
 
         const checkAlive = async (timeoutMs = 500): Promise<boolean> => {
-          try {
-            const ctrl = new AbortController();
-            const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-            const r = await fetch(statusUrl, { signal: ctrl.signal });
-            clearTimeout(timer);
-            return r.ok;
-          } catch {
-            return false;
+          for (const probeUrl of [pingUrl, statusUrl]) {
+            try {
+              const ctrl = new AbortController();
+              const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+              const r = await fetch(probeUrl, { signal: ctrl.signal });
+              clearTimeout(timer);
+              if (r.ok) return true;
+            } catch {
+              // Try next probe
+            }
           }
+          return false;
         };
 
         let alive = await checkAlive(450);
@@ -5349,8 +5353,8 @@ export default {
             process.env.WTO_ARMOR_EDITOR_BIN || '',
             join(ctx.modDir, 'tools', exeName),
             join(ctx.modDir, exeName),
+            join(ctx.modDir, 'armor-editor', 'target', 'release', exeName),
             join(dirname(ctx.modDir), 'wto-armor-editor', 'target', 'release', exeName),
-            join(dirname(ctx.modDir), 'wto-armor-editor', 'target', 'x86_64-pc-windows-msvc', 'release', exeName),
           ].filter(Boolean);
           const foundBin = candidates.find((p) => existsSync(p));
           if (foundBin) {
@@ -5364,7 +5368,7 @@ export default {
               child.on('error', (err) => ctx.logger.warn(`failed to start wto-armor-editor: ${err.message}`));
               child.unref();
               launchedServer = true;
-              for (let attempt = 0; attempt < 25; attempt++) {
+              for (let attempt = 0; attempt < 30; attempt++) {
                 await new Promise((r) => setTimeout(r, 140));
                 if (await checkAlive(350)) {
                   alive = true;
@@ -5382,7 +5386,7 @@ export default {
         try {
           let bChild;
           if (process.platform === 'win32') {
-            bChild = spawn('rundll32.exe', ['url.dll,FileProtocolHandler', targetUrl], { detached: true, stdio: 'ignore' });
+            bChild = spawn('rundll32.exe', ['url.dll,FileProtocolHandler', targetUrl], { detached: true, stdio: 'ignore', windowsHide: true });
           } else if (process.platform === 'darwin') {
             bChild = spawn('open', [targetUrl], { detached: true, stdio: 'ignore' });
           } else {

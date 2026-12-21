@@ -2449,7 +2449,38 @@
     });
   }
 
+  function startHeartbeat() {
+    const clientId = 'tab_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+    const hbUrl = '/api/heartbeat?id=' + encodeURIComponent(clientId);
+    const byeUrl = '/api/bye?id=' + encodeURIComponent(clientId);
+    let stopped = false;
+
+    const sendPing = () => {
+      if (stopped) return;
+      fetch(hbUrl, { method: 'POST', keepalive: true }).catch(() => {});
+    };
+    sendPing();
+    const timer = setInterval(sendPing, 2000);
+
+    const sendBye = () => {
+      if (stopped) return;
+      stopped = true;
+      clearInterval(timer);
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon(byeUrl);
+      } else {
+        fetch(byeUrl, { method: 'POST', keepalive: true }).catch(() => {});
+      }
+    };
+    window.addEventListener('pagehide', sendBye);
+    window.addEventListener('beforeunload', sendBye);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') sendPing();
+    });
+  }
+
   async function boot() {
+    startHeartbeat();
     initThree();
     wireControls();
 

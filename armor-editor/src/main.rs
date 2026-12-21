@@ -12,7 +12,9 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use collres::CollisionModel;
 use dynmodel::VisualModel;
@@ -324,6 +326,69 @@ fn default_game_dir() -> PathBuf {
     }
 }
 
+struct HeartbeatState {
+    clients: HashMap<String, Instant>,
+    seen_client: bool,
+    empty_since: Option<Instant>,
+    hold_until: Instant,
+}
+
+impl HeartbeatState {
+    fn new(initial_hold_secs: u64) -> Self {
+        Self {
+            clients: HashMap::new(),
+            seen_client: false,
+            empty_since: None,
+            hold_until: Instant::now() + Duration::from_secs(initial_hold_secs),
+        }
+    }
+
+    fn ping(&mut self, client_id: String) {
+        let now = Instant::now();
+        self.clients.insert(client_id, now);
+        self.seen_client = true;
+        self.empty_since = None;
+    }
+
+    fn bye(&mut self, client_id: &str) {
+        self.clients.remove(client_id);
+        let now = Instant::now();
+        if self.clients.is_empty() && self.seen_client {
+            self.empty_since = Some(now);
+            // Allow graceful 4s reload window (F5/Ctrl+F5), do not stay pinned by old startup hold
+            self.hold_until = now;
+        }
+    }
+
+    fn extend_hold(&mut self, secs: u64) {
+        let until = Instant::now() + Duration::from_secs(secs);
+        if until > self.hold_until {
+            self.hold_until = until;
+        }
+        self.empty_since = None;
+    }
+
+    fn should_exit(&mut self) -> bool {
+        let now = Instant::now();
+        // Prune crashed/disconnected tabs after 10s without heartbeat
+        self.clients.retain(|_, last| now.duration_since(*last) < Duration::from_secs(10));
+
+        if !self.clients.is_empty() {
+            self.empty_since = None;
+            return false;
+        }
+        if now < self.hold_until {
+            return false;
+        }
+        if !self.seen_client {
+            // Never got any browser tab after startup hold expired
+            return true;
+        }
+        let since = *self.empty_since.get_or_insert(now);
+        now.duration_since(since) >= Duration::from_secs(4)
+    }
+}
+
 fn main() {
     let args: Vec<String> = env::args().collect();
 
@@ -335,6 +400,7 @@ fn main() {
     let mut game_dir = default_game_dir();
     let mut mod_url = String::from("http://127.0.0.1:27015");
     let mut port: u16 = 27088;
+    let mut auto_exit = true;
 
     let mut i = 1;
     while i < args.len() {
@@ -351,6 +417,10 @@ fn main() {
                 port = args[i + 1].parse().unwrap_or(27088);
                 i += 2;
             }
+            "--keep-alive" | "--no-auto-exit" => {
+                auto_exit = false;
+                i += 1;
+            }
             _ => i += 1,
         }
     }
@@ -366,10 +436,12 @@ fn main() {
     } else {
         exe_dir
     };
-    let web_dir = project_dir.join("web");
-    let offline_bridge = project_dir.join("offline-schema.mjs");
+    let web_dir = Arc::new(project_dir.join("web"));
+    let offline_bridge = Arc::new(project_dir.join("offline-schema.mjs"));
+    let game_dir = Arc::new(game_dir);
+    let mod_url = Arc::new(mod_url);
 
-    let t0 = std::time::Instant::now();
+    let t0 = Instant::now();
     let index = Arc::new(GameResIndex::build(&game_dir).unwrap_or_else(|e| {
         eprintln!("Warning: could not index {}: {e}", game_dir.display());
         GameResIndex {
@@ -387,231 +459,309 @@ fn main() {
 
     let mesh_cache: Arc<Mutex<HashMap<String, Vec<u8>>>> = Arc::new(Mutex::new(HashMap::new()));
     let vehicles_cache: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+    let hb_state = Arc::new(Mutex::new(HeartbeatState::new(45)));
+    let shutdown_flag = Arc::new(AtomicBool::new(false));
 
     let addr = format!("127.0.0.1:{port}");
-    let server = Server::http(&addr).expect("failed to bind HTTP server");
-    println!("[wto-armor-editor] Ready at http://{addr}/  (mod bridge: {mod_url})");
+    let server = Arc::new(Server::http(&addr).expect("failed to bind HTTP server"));
+    println!(
+        "[wto-armor-editor] Ready at http://{addr}/  (mod bridge: {mod_url}, auto-exit: {auto_exit})"
+    );
 
-    for mut req in server.incoming_requests() {
-        let url = req.url().to_string();
-        let method = req.method().clone();
-        let (path, query) = parse_query(&url);
-
-        let effective_mod_url = query
-            .get("modPort")
-            .and_then(|p| p.parse::<u16>().ok())
-            .map(|p| format!("http://127.0.0.1:{p}"))
-            .unwrap_or_else(|| mod_url.clone());
-
-        // 1. GET /api/status
-        if method == Method::Get && path == "/api/status" {
-            let mod_alive = ureq::get(&format!("{effective_mod_url}/mods/jiabailisan.vehicle-editor/api/settings"))
-                .timeout(std::time::Duration::from_millis(600))
-                .call()
-                .is_ok();
-            let body = serde_json::json!({
-                "ok": true,
-                "gameFolder": game_dir.to_string_lossy(),
-                "grpCount": index.grp_count,
-                "resCount": index.res_to_grp.len(),
-                "modUrl": effective_mod_url,
-                "modConnected": mod_alive,
-            })
-            .to_string();
-            let _ = req.respond(json_resp(body, 200));
-            continue;
-        }
-
-        // 1b. POST /api/shutdown — gracefully stop background server process
-        if method == Method::Post && path == "/api/shutdown" {
-            let _ = req.respond(json_resp(r#"{"ok":true,"message":"shutting_down"}"#.into(), 200));
-            println!("[wto-armor-editor] Shutdown requested via /api/shutdown, exiting cleanly.");
-            break;
-        }
-
-        // 2. GET /api/vehicles (Live Mod -> fallback to offline bridge)
-        if method == Method::Get && path == "/api/vehicles" {
-            let live_url = format!("{effective_mod_url}/mods/jiabailisan.vehicle-editor/api/armor/vehicles");
-            if let Ok(resp) = ureq::get(&live_url)
-                .timeout(std::time::Duration::from_millis(1500))
-                .call()
-            {
-                if let Ok(txt) = resp.into_string() {
-                    let _ = req.respond(json_resp(txt, 200));
-                    continue;
-                }
+    // Heartbeat watchdog thread: auto-exits cleanly once all browser tabs close & grace window expires
+    if auto_exit {
+        let hb_watch = Arc::clone(&hb_state);
+        let sf_watch = Arc::clone(&shutdown_flag);
+        std::thread::spawn(move || loop {
+            std::thread::sleep(Duration::from_millis(500));
+            if sf_watch.load(Ordering::Relaxed) {
+                std::process::exit(0);
             }
-            let cached = vehicles_cache.lock().unwrap().clone();
-            if let Some(txt) = cached {
-                let _ = req.respond(json_resp(txt, 200));
-                continue;
-            }
-            match run_offline_bridge(&offline_bridge, &game_dir, &["list"]) {
-                Ok(txt) => {
-                    *vehicles_cache.lock().unwrap() = Some(txt.clone());
-                    let _ = req.respond(json_resp(txt, 200));
-                }
-                Err(e) => {
-                    let _ = req.respond(json_resp(serde_json::json!({ "ok": false, "error": e }).to_string(), 503));
-                }
-            }
-            continue;
-        }
-
-        // 3. GET /api/armor/schema?id=<vehId>
-        if method == Method::Get && path == "/api/armor/schema" {
-            let Some(id) = query.get("id") else {
-                let _ = req.respond(json_resp(r#"{"ok":false,"error":"MISSING_ID"}"#.into(), 400));
-                continue;
+            let exit_now = {
+                let mut g = hb_watch.lock().unwrap();
+                g.should_exit()
             };
-            let live_url = format!(
-                "{effective_mod_url}/mods/jiabailisan.vehicle-editor/api/armor/schema?id={id}"
-            );
-            if let Ok(resp) = ureq::get(&live_url)
-                .timeout(std::time::Duration::from_millis(2500))
-                .call()
-            {
-                if let Ok(txt) = resp.into_string() {
-                    let _ = req.respond(json_resp(txt, 200));
+            if exit_now {
+                println!("[wto-armor-editor] Heartbeat ended (browser closed), exiting cleanly.");
+                std::process::exit(0);
+            }
+        });
+    }
+
+    // 4-thread HTTP worker pool so heavy /api/mesh requests never block /api/ping or /api/heartbeat!
+    let mut handles = Vec::new();
+    for _ in 0..4 {
+        let srv = Arc::clone(&server);
+        let index = Arc::clone(&index);
+        let mesh_cache = Arc::clone(&mesh_cache);
+        let vehicles_cache = Arc::clone(&vehicles_cache);
+        let hb_state = Arc::clone(&hb_state);
+        let shutdown_flag = Arc::clone(&shutdown_flag);
+        let web_dir = Arc::clone(&web_dir);
+        let offline_bridge = Arc::clone(&offline_bridge);
+        let game_dir = Arc::clone(&game_dir);
+        let mod_url = Arc::clone(&mod_url);
+
+        handles.push(std::thread::spawn(move || {
+            for mut req in srv.incoming_requests() {
+                if shutdown_flag.load(Ordering::Relaxed) {
+                    break;
+                }
+                let url = req.url().to_string();
+                let method = req.method().clone();
+                let (path, query) = parse_query(&url);
+
+                let effective_mod_url = query
+                    .get("modPort")
+                    .and_then(|p| p.parse::<u16>().ok())
+                    .map(|p| format!("http://127.0.0.1:{p}"))
+                    .unwrap_or_else(|| (*mod_url).clone());
+
+                // 0. Fast 0ms healthcheck & relaunch hold extender (never blocks on Mod callback)
+                if method == Method::Get && path == "/api/ping" {
+                    hb_state.lock().unwrap().extend_hold(20);
+                    let _ = req.respond(json_resp(r#"{"ok":true}"#.into(), 200));
                     continue;
                 }
-            }
-            match run_offline_bridge_schema(&offline_bridge, &game_dir, id) {
-                Ok(txt) => {
-                    let _ = req.respond(json_resp(txt, 200));
-                }
-                Err(e) => {
-                    let _ = req.respond(json_resp(serde_json::json!({ "ok": false, "error": e }).to_string(), 500));
-                }
-            }
-            continue;
-        }
 
-        // 3b. GET /api/armor/attacker-shells?id=<vehId>
-        if method == Method::Get && path == "/api/armor/attacker-shells" {
-            let Some(id) = query.get("id") else {
-                let _ = req.respond(json_resp(r#"{"ok":false,"error":"MISSING_ID"}"#.into(), 400));
-                continue;
-            };
-            let live_url = format!(
-                "{effective_mod_url}/mods/jiabailisan.vehicle-editor/api/armor/attacker-shells?id={id}"
-            );
-            if let Ok(resp) = ureq::get(&live_url)
-                .timeout(std::time::Duration::from_millis(2500))
-                .call()
-            {
-                if let Ok(txt) = resp.into_string() {
-                    let _ = req.respond(json_resp(txt, 200));
+                // 0b. Browser tab heartbeat
+                if method == Method::Post && path == "/api/heartbeat" {
+                    let cid = query.get("id").cloned().unwrap_or_else(|| "default".into());
+                    hb_state.lock().unwrap().ping(cid);
+                    let _ = req.respond(json_resp(r#"{"ok":true}"#.into(), 200));
                     continue;
                 }
-            }
-            let _ = req.respond(json_resp(r#"{"ok":true,"shells":[]}"#.into(), 200));
-            continue;
-        }
 
-        // 4. POST /api/armor/apply (forwards server-to-server to wto-vehicle-editor)
-        if method == Method::Post && path == "/api/armor/apply" {
-            let mut body = String::new();
-            let _ = req.as_reader().read_to_string(&mut body);
-            let live_url = format!("{effective_mod_url}/mods/jiabailisan.vehicle-editor/api/armor/apply");
-            match ureq::post(&live_url)
-                .set("Content-Type", "application/json")
-                .timeout(std::time::Duration::from_secs(15))
-                .send_string(&body)
-            {
-                Ok(resp) => {
-                    let status = resp.status();
-                    let txt = resp.into_string().unwrap_or_else(|_| r#"{"ok":false}"#.into());
-                    let _ = req.respond(json_resp(txt, status));
+                // 0c. Browser tab unload beacon
+                if method == Method::Post && path == "/api/bye" {
+                    let cid = query.get("id").cloned().unwrap_or_else(|| "default".into());
+                    hb_state.lock().unwrap().bye(&cid);
+                    let _ = req.respond(json_resp(r#"{"ok":true}"#.into(), 200));
+                    continue;
                 }
-                Err(ureq::Error::Status(code, resp)) => {
-                    let txt = resp.into_string().unwrap_or_else(|_| r#"{"ok":false}"#.into());
-                    let _ = req.respond(json_resp(txt, code));
-                }
-                Err(e) => {
-                    let err_json = serde_json::json!({
-                        "ok": false,
-                        "error": format!("MOD_UNREACHABLE: {e}"),
-                        "hint": "请确保 WT-Offline 服务端与 wto-vehicle-editor 模组正在运行，或导出 JSON 补丁"
+
+                // 1. GET /api/status
+                if method == Method::Get && path == "/api/status" {
+                    hb_state.lock().unwrap().extend_hold(20);
+                    let mod_alive = ureq::get(&format!("{effective_mod_url}/mods/jiabailisan.vehicle-editor/api/settings"))
+                        .timeout(Duration::from_millis(600))
+                        .call()
+                        .is_ok();
+                    let body = serde_json::json!({
+                        "ok": true,
+                        "gameFolder": game_dir.to_string_lossy(),
+                        "grpCount": index.grp_count,
+                        "resCount": index.res_to_grp.len(),
+                        "modUrl": effective_mod_url,
+                        "modConnected": mod_alive,
                     })
                     .to_string();
-                    let _ = req.respond(json_resp(err_json, 503));
+                    let _ = req.respond(json_resp(body, 200));
+                    continue;
                 }
-            }
-            continue;
-        }
 
-        // 5. GET /api/mesh?model=<model> -> binary WT3D stream!
-        if method == Method::Get && path == "/api/mesh" {
-            let Some(model) = query.get("model") else {
-                let _ = req.respond(json_resp(r#"{"ok":false,"error":"MISSING_MODEL"}"#.into(), 400));
-                continue;
-            };
-            let key = model.to_lowercase();
-            let cached = mesh_cache.lock().unwrap().get(&key).cloned();
-            let payload_res = match cached {
-                Some(b) => Ok(b),
-                None => build_wt3d_payload(&index, model).map(|b| {
-                    let mut guard = mesh_cache.lock().unwrap();
-                    if guard.len() >= 12 {
-                        guard.clear();
+                // 1b. POST /api/shutdown — gracefully stop background server process
+                if method == Method::Post && path == "/api/shutdown" {
+                    shutdown_flag.store(true, Ordering::Relaxed);
+                    let _ = req.respond(json_resp(r#"{"ok":true,"message":"shutting_down"}"#.into(), 200));
+                    println!("[wto-armor-editor] Shutdown requested via /api/shutdown, exiting cleanly.");
+                    std::thread::spawn(|| {
+                        std::thread::sleep(Duration::from_millis(80));
+                        std::process::exit(0);
+                    });
+                    break;
+                }
+
+                // 2. GET /api/vehicles (Live Mod -> fallback to offline bridge)
+                if method == Method::Get && path == "/api/vehicles" {
+                    let live_url = format!("{effective_mod_url}/mods/jiabailisan.vehicle-editor/api/armor/vehicles");
+                    if let Ok(resp) = ureq::get(&live_url)
+                        .timeout(Duration::from_millis(1500))
+                        .call()
+                    {
+                        if let Ok(txt) = resp.into_string() {
+                            let _ = req.respond(json_resp(txt, 200));
+                            continue;
+                        }
                     }
-                    guard.insert(key, b.clone());
-                    b
-                }),
-            };
-            match payload_res {
-                Ok(bytes) => {
-                    let resp = Response::from_data(bytes)
-                        .with_status_code(StatusCode(200))
-                        .with_header(Header::from_bytes("Content-Type", "application/octet-stream").unwrap())
-                        .with_header(Header::from_bytes("Cache-Control", "no-store").unwrap());
-                    let _ = req.respond(resp);
+                    let cached = vehicles_cache.lock().unwrap().clone();
+                    if let Some(txt) = cached {
+                        let _ = req.respond(json_resp(txt, 200));
+                        continue;
+                    }
+                    match run_offline_bridge(&offline_bridge, &game_dir, &["list"]) {
+                        Ok(txt) => {
+                            *vehicles_cache.lock().unwrap() = Some(txt.clone());
+                            let _ = req.respond(json_resp(txt, 200));
+                        }
+                        Err(e) => {
+                            let _ = req.respond(json_resp(serde_json::json!({ "ok": false, "error": e }).to_string(), 503));
+                        }
+                    }
+                    continue;
                 }
-                Err(e) => {
-                    let _ = req.respond(json_resp(serde_json::json!({ "ok": false, "error": e }).to_string(), 404));
-                }
-            }
-            continue;
-        }
 
-        // 6. Static files from web/
-        let rel = if path == "/" || path.is_empty() {
-            "index.html"
-        } else {
-            path.trim_start_matches('/')
-        };
-        if rel.contains("..") {
-            let _ = req.respond(Response::from_string("Forbidden").with_status_code(StatusCode(403)));
-            continue;
-        }
-        let file_path = web_dir.join(rel);
-        if file_path.is_file() {
-            if let Ok(bytes) = fs::read(&file_path) {
-                let ct = match file_path.extension().and_then(|e| e.to_str()).unwrap_or("") {
-                    "html" => "text/html; charset=utf-8",
-                    "css" => "text/css; charset=utf-8",
-                    "js" => "application/javascript; charset=utf-8",
-                    "svg" => "image/svg+xml",
-                    _ => "application/octet-stream",
+                // 3. GET /api/armor/schema?id=<vehId>
+                if method == Method::Get && path == "/api/armor/schema" {
+                    let Some(id) = query.get("id") else {
+                        let _ = req.respond(json_resp(r#"{"ok":false,"error":"MISSING_ID"}"#.into(), 400));
+                        continue;
+                    };
+                    let live_url = format!(
+                        "{effective_mod_url}/mods/jiabailisan.vehicle-editor/api/armor/schema?id={id}"
+                    );
+                    if let Ok(resp) = ureq::get(&live_url)
+                        .timeout(Duration::from_millis(2500))
+                        .call()
+                    {
+                        if let Ok(txt) = resp.into_string() {
+                            let _ = req.respond(json_resp(txt, 200));
+                            continue;
+                        }
+                    }
+                    match run_offline_bridge_schema(&offline_bridge, &game_dir, id) {
+                        Ok(txt) => {
+                            let _ = req.respond(json_resp(txt, 200));
+                        }
+                        Err(e) => {
+                            let _ = req.respond(json_resp(serde_json::json!({ "ok": false, "error": e }).to_string(), 500));
+                        }
+                    }
+                    continue;
+                }
+
+                // 3b. GET /api/armor/attacker-shells?id=<vehId>
+                if method == Method::Get && path == "/api/armor/attacker-shells" {
+                    let Some(id) = query.get("id") else {
+                        let _ = req.respond(json_resp(r#"{"ok":false,"error":"MISSING_ID"}"#.into(), 400));
+                        continue;
+                    };
+                    let live_url = format!(
+                        "{effective_mod_url}/mods/jiabailisan.vehicle-editor/api/armor/attacker-shells?id={id}"
+                    );
+                    if let Ok(resp) = ureq::get(&live_url)
+                        .timeout(Duration::from_millis(2500))
+                        .call()
+                    {
+                        if let Ok(txt) = resp.into_string() {
+                            let _ = req.respond(json_resp(txt, 200));
+                            continue;
+                        }
+                    }
+                    let _ = req.respond(json_resp(r#"{"ok":true,"shells":[]}"#.into(), 200));
+                    continue;
+                }
+
+                // 4. POST /api/armor/apply (forwards server-to-server to wto-vehicle-editor)
+                if method == Method::Post && path == "/api/armor/apply" {
+                    let mut body = String::new();
+                    let _ = req.as_reader().read_to_string(&mut body);
+                    let live_url = format!("{effective_mod_url}/mods/jiabailisan.vehicle-editor/api/armor/apply");
+                    match ureq::post(&live_url)
+                        .set("Content-Type", "application/json")
+                        .timeout(Duration::from_secs(15))
+                        .send_string(&body)
+                    {
+                        Ok(resp) => {
+                            let status = resp.status();
+                            let txt = resp.into_string().unwrap_or_else(|_| r#"{"ok":false}"#.into());
+                            let _ = req.respond(json_resp(txt, status));
+                        }
+                        Err(ureq::Error::Status(code, resp)) => {
+                            let txt = resp.into_string().unwrap_or_else(|_| r#"{"ok":false}"#.into());
+                            let _ = req.respond(json_resp(txt, code));
+                        }
+                        Err(e) => {
+                            let err_json = serde_json::json!({
+                                "ok": false,
+                                "error": format!("MOD_UNREACHABLE: {e}"),
+                                "hint": "请确保 WT-Offline 服务端与 wto-vehicle-editor 模组正在运行，或导出 JSON 补丁"
+                            })
+                            .to_string();
+                            let _ = req.respond(json_resp(err_json, 503));
+                        }
+                    }
+                    continue;
+                }
+
+                // 5. GET /api/mesh?model=<model> -> binary WT3D stream!
+                if method == Method::Get && path == "/api/mesh" {
+                    let Some(model) = query.get("model") else {
+                        let _ = req.respond(json_resp(r#"{"ok":false,"error":"MISSING_MODEL"}"#.into(), 400));
+                        continue;
+                    };
+                    let key = model.to_lowercase();
+                    let cached = mesh_cache.lock().unwrap().get(&key).cloned();
+                    let payload_res = match cached {
+                        Some(b) => Ok(b),
+                        None => build_wt3d_payload(&index, model).map(|b| {
+                            let mut guard = mesh_cache.lock().unwrap();
+                            if guard.len() >= 12 {
+                                guard.clear();
+                            }
+                            guard.insert(key, b.clone());
+                            b
+                        }),
+                    };
+                    match payload_res {
+                        Ok(bytes) => {
+                            let resp = Response::from_data(bytes)
+                                .with_status_code(StatusCode(200))
+                                .with_header(Header::from_bytes("Content-Type", "application/octet-stream").unwrap())
+                                .with_header(Header::from_bytes("Cache-Control", "no-store").unwrap());
+                            let _ = req.respond(resp);
+                        }
+                        Err(e) => {
+                            let _ = req.respond(json_resp(serde_json::json!({ "ok": false, "error": e }).to_string(), 404));
+                        }
+                    }
+                    continue;
+                }
+
+                // 6. Static files from web/ (or embedded fallback)
+                let rel = if path == "/" || path.is_empty() {
+                    hb_state.lock().unwrap().extend_hold(15);
+                    "index.html"
+                } else {
+                    path.trim_start_matches('/')
                 };
-                let resp = Response::from_data(bytes)
-                    .with_status_code(StatusCode(200))
-                    .with_header(Header::from_bytes("Content-Type", ct).unwrap())
-                    .with_header(Header::from_bytes("Cache-Control", "no-cache").unwrap());
-                let _ = req.respond(resp);
-                continue;
+                if rel.contains("..") {
+                    let _ = req.respond(Response::from_string("Forbidden").with_status_code(StatusCode(403)));
+                    continue;
+                }
+                let file_path = web_dir.join(rel);
+                if file_path.is_file() {
+                    if let Ok(bytes) = fs::read(&file_path) {
+                        let ct = match file_path.extension().and_then(|e| e.to_str()).unwrap_or("") {
+                            "html" => "text/html; charset=utf-8",
+                            "css" => "text/css; charset=utf-8",
+                            "js" => "application/javascript; charset=utf-8",
+                            "svg" => "image/svg+xml",
+                            _ => "application/octet-stream",
+                        };
+                        let resp = Response::from_data(bytes)
+                            .with_status_code(StatusCode(200))
+                            .with_header(Header::from_bytes("Content-Type", ct).unwrap())
+                            .with_header(Header::from_bytes("Cache-Control", "no-cache").unwrap());
+                        let _ = req.respond(resp);
+                        continue;
+                    }
+                }
+                if let Some((bytes, ct)) = embedded_asset(rel) {
+                    let resp = Response::from_data(bytes.to_vec())
+                        .with_status_code(StatusCode(200))
+                        .with_header(Header::from_bytes("Content-Type", ct).unwrap())
+                        .with_header(Header::from_bytes("Cache-Control", "no-cache").unwrap());
+                    let _ = req.respond(resp);
+                    continue;
+                }
+                let _ = req.respond(Response::from_string("Not Found").with_status_code(StatusCode(404)));
             }
-        }
-        if let Some((bytes, ct)) = embedded_asset(rel) {
-            let resp = Response::from_data(bytes.to_vec())
-                .with_status_code(StatusCode(200))
-                .with_header(Header::from_bytes("Content-Type", ct).unwrap())
-                .with_header(Header::from_bytes("Cache-Control", "no-cache").unwrap());
-            let _ = req.respond(resp);
-            continue;
-        }
-        let _ = req.respond(Response::from_string("Not Found").with_status_code(StatusCode(404)));
+        }));
+    }
+
+    for h in handles {
+        let _ = h.join();
     }
 }
 
