@@ -115,11 +115,39 @@ fn build_wt3d_payload(index: &GameResIndex, model: &str) -> Result<Vec<u8>, Stri
     let xray = find_in_loaded(&xray_name, CLASS_DYN_MODEL)
         .and_then(|(b, ofs)| VisualModel::parse(b, ofs, xskel.as_ref().or(skel.as_ref())).ok());
 
-    let bbox = coll
+    // Convert Dagor Left-Handed Y-up (+X fwd, +Y up, +Z left) -> Three.js Right-Handed Y-up (+X fwd, +Y up, +Z right)
+    // via similarity reflection S = diag(1, 1, -1, 1):
+    //   p' = (x, y, -z), n' = (nx, ny, -nz), M' = S * M * S, triangle winding (i0, i1, i2) -> (i0, i2, i1).
+    let flip_mat_z = |mut m: [f32; 16]| -> [f32; 16] {
+        m[2] = -m[2];
+        m[6] = -m[6];
+        m[8] = -m[8];
+        m[9] = -m[9];
+        m[14] = -m[14];
+        m
+    };
+    let flip_bbox_z = |b: [f32; 6]| -> [f32; 6] { [b[0], b[1], -b[5], b[3], b[4], -b[2]] };
+    let push_vec3_flip_z = |dst: &mut Vec<f32>, src: &[f32]| {
+        for c in src.chunks_exact(3) {
+            dst.push(c[0]);
+            dst.push(c[1]);
+            dst.push(-c[2]);
+        }
+    };
+    let push_idx_flip_winding = |dst: &mut Vec<u32>, src: &[u32]| {
+        for tri in src.chunks_exact(3) {
+            dst.push(tri[0]);
+            dst.push(tri[2]);
+            dst.push(tri[1]);
+        }
+    };
+
+    let raw_bbox = coll
         .as_ref()
         .map(|c| c.bbox)
         .or_else(|| vis.as_ref().map(|v| v.bbox))
         .unwrap_or([-3.0, 0.0, -2.0, 3.0, 3.0, 2.0]);
+    let bbox = flip_bbox_z(raw_bbox);
 
     let mut f32_buf: Vec<f32> = Vec::new();
     let mut u32_buf: Vec<u32> = Vec::new();
@@ -129,14 +157,14 @@ fn build_wt3d_payload(index: &GameResIndex, model: &str) -> Result<Vec<u8>, Stri
         for n in c.nodes {
             let pos_ofs = f32_buf.len();
             let pos_len = n.positions.len();
-            f32_buf.extend_from_slice(&n.positions);
+            push_vec3_flip_z(&mut f32_buf, &n.positions);
             let idx_ofs = u32_buf.len();
             let idx_len = n.indices.len();
-            u32_buf.extend_from_slice(&n.indices);
+            push_idx_flip_winding(&mut u32_buf, &n.indices);
             coll_meta.push(BinMeshNodeMeta {
                 name: n.name,
-                matrix: n.matrix,
-                bbox: Some(n.bbox),
+                matrix: flip_mat_z(n.matrix),
+                bbox: Some(flip_bbox_z(n.bbox)),
                 pos_ofs,
                 pos_len,
                 norm_ofs: None,
@@ -152,15 +180,15 @@ fn build_wt3d_payload(index: &GameResIndex, model: &str) -> Result<Vec<u8>, Stri
             for p in v.parts {
                 let pos_ofs = f32_buf.len();
                 let pos_len = p.positions.len();
-                f32_buf.extend_from_slice(&p.positions);
+                push_vec3_flip_z(&mut f32_buf, &p.positions);
                 let norm_ofs = f32_buf.len();
-                f32_buf.extend_from_slice(&p.normals);
+                push_vec3_flip_z(&mut f32_buf, &p.normals);
                 let idx_ofs = u32_buf.len();
                 let idx_len = p.indices.len();
-                u32_buf.extend_from_slice(&p.indices);
+                push_idx_flip_winding(&mut u32_buf, &p.indices);
                 out.push(BinMeshNodeMeta {
                     name: p.node_name,
-                    matrix: p.matrix,
+                    matrix: flip_mat_z(p.matrix),
                     bbox: None,
                     pos_ofs,
                     pos_len,
